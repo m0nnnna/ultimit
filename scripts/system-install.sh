@@ -115,6 +115,14 @@ if lspci -n 2>/dev/null | grep -qE ' 03(00|02): 10de:'; then
 			warn "ubuntu-drivers couldn't install the NVIDIA desktop driver; run 'sudo ubuntu-drivers install' later"
 		fi
 	fi
+	# Sleep/resume: let the kernel drive NVIDIA's suspend and resume itself, instead of the
+	# nvidia-suspend/-resume/-hibernate systemd services running beside the rest of the stack.
+	# Some machines hung completely a moment after waking with the services. Only for drivers
+	# that have the option (595 does; older ones would ignore it and then lose their services).
+	if modinfo nvidia 2>/dev/null | grep -q 'parm: *NVreg_UseKernelSuspendNotifiers'; then
+		echo "options nvidia NVreg_UseKernelSuspendNotifiers=1" >/etc/modprobe.d/ultimit-nvidia-suspend.conf
+		systemctl disable nvidia-suspend.service nvidia-resume.service nvidia-hibernate.service 2>/dev/null || true
+	fi
 fi
 
 # ------------------------------------------------------------------------------------ trim
@@ -225,6 +233,16 @@ vt = 7
 [default_session]
 command = "$P/session/ultimit-greeter-session"
 user = "$GU"
+CONF
+	# The boot splash quits with --retain-splash, which returns before plymouthd has finished
+	# exiting, so greetd can start while it still holds the console and the switch to VT7 is lost:
+	# the PC then sits on the text console with the login screen running unseen. Wait for plymouthd
+	# to be gone (5 s at most), then switch to VT7 ($$ is systemd's escape for a literal $).
+	mkdir -p /etc/systemd/system/greetd.service.d
+	cat >/etc/systemd/system/greetd.service.d/ultimit-chvt.conf <<'CONF'
+# Written by Ultimit scripts/system-install.sh
+[Service]
+ExecStartPost=-/bin/sh -c 'for n in $$(seq 50); do pidof plymouthd >/dev/null || break; sleep 0.1; done; chvt 7'
 CONF
 	systemctl disable gdm3 sddm lightdm 2>/dev/null || true
 	systemctl enable --force greetd
