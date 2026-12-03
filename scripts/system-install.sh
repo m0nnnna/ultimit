@@ -16,11 +16,14 @@
 #   --no-splash            skip the Plymouth boot splash (shell/theme/plymouth)
 #   --desktop-network      let NetworkManager run all networking (systems installed from Ubuntu's
 #                          server image use systemd-networkd, which NetworkManager can't manage)
+#   --setup-gpu            first installs only: set up the NVIDIA desktop driver when this PC has an
+#                          NVIDIA card and no graphics driver yet. Updates never pass it, so an
+#                          update can't install, swap or reconfigure the GPU driver.
 #
 # Every step is safe to repeat.
 set -euo pipefail
 PREFIX=/opt/ultimit
-TREE="" RELEASE="" APPS=now SWITCH_DM=true DESKTOP_NET=false SPLASH=true
+TREE="" RELEASE="" APPS=now SWITCH_DM=true DESKTOP_NET=false SPLASH=true SETUP_GPU=false
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--tree) TREE=$2; shift ;;
@@ -30,7 +33,8 @@ while [ $# -gt 0 ]; do
 	--keep-login-screen) SWITCH_DM=false ;;
 	--no-splash) SPLASH=false ;;
 	--desktop-network) DESKTOP_NET=true ;;
-	-h | --help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	--setup-gpu) SETUP_GPU=true ;;
+	-h | --help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) echo "unknown option: $1" >&2; exit 2 ;;
 	esac
 	shift
@@ -105,7 +109,9 @@ apt-get install -y -q "${pkgs[@]}"
 # The desktop needs NVIDIA's graphics libraries (EGL, and GBM for Wayland). Ubuntu's server
 # installer installs the compute-only driver (--gpgpu: the kernel module, no graphics), and then
 # nothing can draw. Swap it for the desktop driver ubuntu-drivers recommends.
-if lspci -n 2>/dev/null | grep -qE ' 03(00|02): 10de:'; then
+# Only on a first install (--setup-gpu): a PC that already runs Ultimit has a driver somebody chose
+# (for example one pinned because a newer branch crashed on resume), and an update must leave it.
+if $SETUP_GPU && lspci -n 2>/dev/null | grep -qE ' 03(00|02): 10de:'; then
 	# (look for the library itself: Ubuntu's own NVIDIA drivers ship it in libnvidia-gl-NNN, not libnvidia-egl-gbm1)
 	# (no "grep -q" here: ldconfig -p prints ~150 KB, so with pipefail grep quitting at the first match
 	# makes ldconfig die of SIGPIPE, the test then always says "missing" and every run swapped the driver)

@@ -30,6 +30,14 @@ Apps (`distro/packages-install.txt`, `flatpaks.txt`, `debs.txt`): an update inst
 the new release **added** to those lists, nothing else, so an app you removed stays removed.
 Flatpaks update in the Apps section.
 
+**An update never touches the GPU driver.** Setting up NVIDIA's desktop driver (and the sleep/resume
+option that goes with it) belongs to the *first install* only: the ISO and a first
+`scripts/install.sh` pass `--setup-gpu` to `scripts/system-install.sh`; updates, `ultimit-update
+--edge` and a re-run of `install.sh` don't, so a driver somebody chose (say 595 because a newer
+branch crashed on resume) stays exactly as it is. Even on a first install nothing is swapped when
+a graphics driver is already there. The one thing that can move a driver is Ubuntu's own
+Settings › Updates › System (`apt-get upgrade`), which stays inside the installed driver's branch.
+
 The repository it asks is in `/opt/ultimit/distro/update-source` (`m0nnnna/ultimit`). A fork
 points it at its own.
 

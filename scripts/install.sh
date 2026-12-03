@@ -23,6 +23,9 @@ PREFIX=/opt/ultimit
 WORK=${ULTIMIT_BUILD_DIR:-$HOME/.cache/ultimit-build}
 LIBDIR=lib/x86_64-linux-gnu
 SKIP_PACKAGES=${ULTIMIT_SKIP_PACKAGES:-}   # space separated, e.g. for test machines
+# A first install sets up the NVIDIA driver; re-running this (updates, "ultimit-update --edge") never
+# does, so it can't change a driver the user chose. Decided before anything is installed.
+FIRST_INSTALL=true; [ -x "$PREFIX/bin/ultimit" ] && FIRST_INSTALL=false
 
 # Pinned versions (the ones Ultimit is developed against)
 WLROOTS_URL=https://gitlab.freedesktop.org/wlroots/wlroots.git WLROOTS_REF=0.19.2
@@ -206,6 +209,7 @@ step "Building NekoPlayer (the music player)"
 # ------------------------------------------------------------------------------------ the desktop
 # Everything that needs root from here on (shared with the ISO installer): scripts/system-install.sh
 flags=(--tree "$ROOT")
+$FIRST_INSTALL && flags+=(--setup-gpu)
 $APPS || flags+=(--no-apps)
 $SWITCH_DM || flags+=(--keep-login-screen)
 sudo ULTIMIT_SKIP_PACKAGES="$SKIP_PACKAGES" "$ROOT/scripts/system-install.sh" "${flags[@]}" \

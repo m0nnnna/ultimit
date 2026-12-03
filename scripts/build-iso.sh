@@ -94,7 +94,7 @@ base = {
         # Ultimit, precompiled, onto the new system; then its setup inside it (packages from the
         # archive, the Ultimit login screen, fonts, helpers). Apps follow on the first boot.
         "tar -C /target -xzf /cdrom/ultimit/ultimit-%s-amd64.tar.gz" % ver,
-        "curtin in-target --target=/target -- /opt/ultimit/scripts/system-install.sh --apps-at-first-boot --desktop-network",
+        "curtin in-target --target=/target -- /opt/ultimit/scripts/system-install.sh --setup-gpu --apps-at-first-boot --desktop-network",
         "curtin in-target --target=/target -- sh -c 'cp /var/log/installer/autoinstall-user-data /var/log/ultimit-autoinstall.yaml 2>/dev/null || true'",
     ],
 }
