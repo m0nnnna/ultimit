@@ -294,6 +294,34 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 	output->wlr_output->data = NULL;
 	free(output);
 	server_update_backdrop(server);
+	output_ensure_one(server);   /* the docked-away panel comes back if it is all that is left */
+}
+
+/* Never leave every screen off. A screen turned off in displays.conf (the laptop panel while docked)
+ * is only brought up when no other output came up: judged after the whole connector scan, not as
+ * each output appears, or the panel would be switched on just because it was enumerated first. */
+void output_ensure_one(struct ul_server *server) {
+	struct ul_output *o, *off = NULL;
+	wl_list_for_each(o, &server->outputs, link) {
+		if (in_layout(o)) return;
+		if (!off && o->conf_off) off = o;
+	}
+	if (!off) return;
+	wlr_log(WLR_INFO, "Output %s is disabled in displays.conf but is the only one; enabling",
+		off->wlr_output->name);
+	struct wlr_output *wlr_output = off->wlr_output;
+	struct wlr_output_state state;
+	wlr_output_state_init(&state);
+	wlr_output_state_set_enabled(&state, true);
+	struct wlr_output_mode *mode = wlr_output_preferred_mode(wlr_output);
+	if (mode) wlr_output_state_set_mode(&state, mode);
+	bool ok = wlr_output_commit_state(wlr_output, &state);
+	wlr_output_state_finish(&state);
+	if (!ok) return;
+	off->conf_off = false;
+	struct wlr_output_layout_output *lo = wlr_output_layout_add_auto(server->output_layout, wlr_output);
+	wlr_scene_output_layout_add_output(server->scene_layout, lo, off->scene_output);
+	output_arrange(off);
 }
 
 static void new_output(struct wl_listener *listener, void *data) {
@@ -308,12 +336,6 @@ static void new_output(struct wl_listener *listener, void *data) {
 	char id[256];
 	output_identity(wlr_output, id, sizeof(id));
 	bool have_conf = config_output_lookup(wlr_output->name, id, &conf);
-	if (have_conf && !conf.enabled && wl_list_empty(&server->outputs)) {
-		/* Never start with every screen off; the next one may never come. */
-		wlr_log(WLR_INFO, "Output %s is disabled in displays.conf but is the only one; enabling",
-			wlr_output->name);
-		conf.enabled = true;
-	}
 	bool enabled = !have_conf || conf.enabled;
 
 	struct wlr_output_state state;
@@ -396,6 +418,7 @@ static void new_output(struct wl_listener *listener, void *data) {
 	output->blur = wlr_scene_optimized_blur_create(server->blur_layer, 0, 0);
 	if (!enabled) {
 		wlr_log(WLR_INFO, "Output %s: disabled (displays.conf)", wlr_output->name);
+		output->conf_off = true;   /* output_ensure_one may still switch it on */
 		return;
 	}
 	struct wlr_output_layout_output *layout_output = have_conf && conf.has_pos ?

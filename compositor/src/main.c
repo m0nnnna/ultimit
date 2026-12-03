@@ -230,6 +230,7 @@ int main(int argc, char *argv[]) {
 		wl_display_destroy(server.display);
 		return 1;
 	}
+	output_ensure_one(&server);   /* after the connector scan: never every screen off */
 
 	setenv("WAYLAND_DISPLAY", socket, true);
 	ipc_init(&server, socket);

@@ -288,6 +288,7 @@ struct ul_output {
 	struct wlr_box usable_area; /* full_area minus exclusive zones */
 	bool vrr_always; /* user turned adaptive sync on; else only for fullscreen */
 	bool primary;    /* the main display (displays.conf primary = true) */
+	bool conf_off;   /* off because displays.conf says so (output_ensure_one may override) */
 	struct wlr_box prev_area; /* full_area before a layout change (output_relocate_views) */
 	/* Cached blur of what lies under the windows, for this screen only. SceneFX keeps one
 	 * "needs redrawing" flag per blur node and the first screen to draw clears it, so a node
@@ -452,6 +453,7 @@ void config_apply_keyboard(struct ul_server *server, struct wlr_keyboard *keyboa
 bool config_output_lookup(const char *name, const char *id, struct ul_output_conf *out);
 void output_identity(struct wlr_output *wlr_output, char *buf, size_t len);
 struct ul_output *output_primary(struct ul_server *server);
+void output_ensure_one(struct ul_server *server);
 void output_remember_layout(struct ul_server *server);
 void output_relocate_views(struct ul_server *server, struct ul_output *gone);
 
