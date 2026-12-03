@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Ultimit Settings > Drivers: the root helper that installs or switches the NVIDIA driver and sets the
+     sleep/wake workaround (see drivers-helper). Every command asks for a password: there is no rules.d
+     file letting anyone skip it, because a driver change can leave a PC without graphics. -->
+<policyconfig>
+  <vendor>Ultimit</vendor>
+  <action id="org.ultimit.drivers">
+    <description>Change the graphics driver</description>
+    <message>Authentication is required to change the graphics driver</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ultimit/drivers-helper</annotate>
+  </action>
+</policyconfig>

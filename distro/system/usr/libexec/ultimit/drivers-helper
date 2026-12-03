@@ -1,0 +1,239 @@
+#!/usr/bin/python3 -I
+"""drivers-helper - the only part of Settings > Drivers that runs as root (through pkexec).
+
+  drivers-helper install PACKAGE   install or switch to that NVIDIA driver (nvidia-driver-NNN or
+                                   nvidia-driver-NNN-open). PACKAGE must be one `ubuntu-drivers
+                                   devices` offers for this PC right now; -server drivers are refused.
+                                   apt removes the branch it replaces. Takes effect after a restart.
+  drivers-helper workaround on|off the sleep/wake workaround: the modprobe option
+                                   NVreg_UseKernelSuspendNotifiers=1 and the nvidia-suspend, -resume
+                                   and -hibernate services disabled (on) or restored (off)
+
+Prints JSON lines while it works: {"stage": "...", "pct": 0..100, "msg": "..."}, then one final
+{"ok": true} or {"ok": false, "error": "..."}. Polkit action org.ultimit.drivers: every command asks
+for a password. Nothing but Settings > Drivers calls this.
+
+Test hooks (normal user only): DRIVERS_APT_GET, DRIVERS_UBUNTU_DRIVERS, DRIVERS_SYSTEMCTL,
+DRIVERS_DPKG, DRIVERS_DPKG_QUERY (the commands), DRIVERS_ROOT (a prefix for /etc, /var and /run),
+DRIVERS_MODULE_PARAMS (a file standing in for `modinfo -F parm nvidia`).
+"""
+import fcntl
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+
+_dev = os.getuid() != 0
+
+
+def _env(name, default):
+    return (_dev and os.environ.get(name)) or default
+
+
+APT_GET = _env("DRIVERS_APT_GET", "/usr/bin/apt-get")
+UBUNTU_DRIVERS = _env("DRIVERS_UBUNTU_DRIVERS", "/usr/bin/ubuntu-drivers")
+SYSTEMCTL = _env("DRIVERS_SYSTEMCTL", "/usr/bin/systemctl")
+DPKG = _env("DRIVERS_DPKG", "/usr/bin/dpkg")
+DPKG_QUERY = _env("DRIVERS_DPKG_QUERY", "/usr/bin/dpkg-query")
+ROOT = _env("DRIVERS_ROOT", "")
+MODULE_PARAMS = _env("DRIVERS_MODULE_PARAMS", "")
+
+LOCK = ROOT + "/run/ultimit-drivers.lock"
+CONF = "/etc/modprobe.d/ultimit-nvidia-suspend.conf"
+PREVIOUS = "/var/lib/ultimit/drivers-previous"
+PARAM = "NVreg_UseKernelSuspendNotifiers"
+CONF_LINE = "options nvidia %s=1\n" % PARAM
+SERVICES = ["nvidia-suspend.service", "nvidia-resume.service", "nvidia-hibernate.service"]
+DRIVER_RE = re.compile(r"^nvidia-driver-(\d+)(-open)?$")
+COMMON = ["-q", "-o", "APT::Status-Fd=1", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confold"]
+RECOVER = "Recover with: sudo ubuntu-drivers install"
+
+
+def emit(o):
+    # Settings may go away mid-change: carry on without it.
+    try:
+        sys.stdout.write(json.dumps(o) + "\n")
+        sys.stdout.flush()
+    except (BrokenPipeError, OSError, ValueError):
+        pass
+
+
+def run(argv, **kw):
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                              env=dict(os.environ, LC_ALL="C"), **kw)
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(argv, 127, "", argv[0] + ": not installed")
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def parse_devices(text):
+    """Every driver package listed for the first NVIDIA device in `ubuntu-drivers devices`."""
+    for block in re.split(r"(?m)^== .* ==$", text):
+        vendor = re.search(r"(?m)^vendor\s*:\s*(.*)$", block)
+        if vendor and "NVIDIA" in vendor.group(1):
+            return [m.group(1) for m in re.finditer(r"(?m)^driver\s*:\s*(\S+)", block)]
+    return []
+
+
+def validate(package, offered):
+    """An error sentence if `package` may not be installed, else None."""
+    if not DRIVER_RE.match(package or ""):
+        return "%r isn't a driver this page installs." % package
+    if package not in offered:
+        return "%s isn't offered for this PC." % package
+    return None
+
+
+def modules_for(package):
+    m = DRIVER_RE.match(package)
+    return "linux-modules-nvidia-%s%s-generic" % (m.group(1), "-open" if m.group(2) else "")
+
+
+def installed_driver():
+    p = run([DPKG_QUERY, "-W", "-f=${Package} ${db:Status-Abbrev}\n", "nvidia-driver-*"])
+    for line in p.stdout.splitlines():
+        f = line.split()
+        if len(f) >= 2 and f[1].startswith("ii") and DRIVER_RE.match(f[0]):
+            return f[0]
+    return None
+
+
+def module_supports_param():
+    text = read(MODULE_PARAMS) if MODULE_PARAMS else run(["/usr/sbin/modinfo", "-F", "parm", "nvidia"]).stdout
+    return PARAM in (text or "")
+
+
+def apply_workaround(on, supported, root=None):
+    """Turn the sleep/wake workaround on or off; returns the sentence to show."""
+    root = ROOT if root is None else root
+    conf = root + CONF
+    if on:
+        if not supported:
+            return "This driver doesn't support the sleep/wake workaround."
+        os.makedirs(os.path.dirname(conf), exist_ok=True)
+        with open(conf, "w") as f:
+            f.write(CONF_LINE)
+        run([SYSTEMCTL, "disable"] + SERVICES)
+        return "Sleep/wake workaround on. It takes effect at the next restart."
+    try:
+        os.unlink(conf)
+    except OSError:
+        pass
+    run([SYSTEMCTL, "enable"] + SERVICES)
+    return "Sleep/wake workaround off. It takes effect at the next restart."
+
+
+def carry_workaround(root, new_supported):
+    """After a switch: keep the workaround if it was on and the new driver has the option, else drop it."""
+    conf = root + CONF
+    if not os.path.exists(conf):
+        return ""
+    if new_supported:
+        apply_workaround(True, True, root)
+        return "Sleep/wake workaround kept."
+    apply_workaround(False, False, root)
+    return ("The new driver doesn't support the sleep/wake workaround, so it was removed "
+            "and the nvidia sleep and wake services are back on.")
+
+
+def apt(args):
+    env = dict(os.environ, LC_ALL="C", DEBIAN_FRONTEND="noninteractive", APT_LISTCHANGES_FRONTEND="none")
+    try:
+        p = subprocess.Popen([APT_GET] + COMMON + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, text=True, env=env)
+    except FileNotFoundError:
+        return False, "apt-get not found"
+    last = ""
+    for line in p.stdout:
+        line = line.rstrip("\n")
+        kind, _, rest = line.partition(":")   # dlstatus:N:PCT:TEXT / pmstatus:PKG:PCT:TEXT / pmerror:...
+        if kind in ("dlstatus", "pmstatus", "pmerror", "pmconffile"):
+            f = rest.split(":", 2)
+            try:
+                pct = float(f[1]) if len(f) > 1 else 0.0
+            except ValueError:
+                pct = 0.0
+            msg = f[2] if len(f) > 2 else ""
+            if kind == "pmerror":
+                last = msg
+            emit({"stage": "download" if kind == "dlstatus" else "install", "pct": round(pct, 1), "msg": msg})
+        elif line.strip() and (line.startswith("E:") or not last.startswith("E:")):
+            last = line.strip()
+    p.stdout.close()
+    rc = p.wait()
+    return (True, "") if rc == 0 else (False, last or "apt-get failed (exit %d)" % rc)
+
+
+def install(package):
+    p = run([UBUNTU_DRIVERS, "devices"])
+    err = validate(package, parse_devices(p.stdout) if p.returncode == 0 else [])
+    if err:
+        return False, err
+    current = installed_driver()
+    if current == package:
+        emit({"stage": "install", "pct": 100, "msg": "%s is already installed" % package})
+        return True, ""
+    prev_path = ROOT + PREVIOUS
+    old = read(prev_path)
+    if current:
+        os.makedirs(os.path.dirname(prev_path), exist_ok=True)
+        with open(prev_path, "w") as f:
+            f.write(current + "\n")
+    ok, e = apt(["install", "-y", package, modules_for(package)])
+    if not ok:
+        run([DPKG, "--configure", "-a"])
+        if current:   # the change did not happen: the record of what was there stays as it was
+            if old is None:
+                try:
+                    os.unlink(prev_path)
+                except OSError:
+                    pass
+            else:
+                with open(prev_path, "w") as f:
+                    f.write(old)
+        return False, "%s. %s" % (e.rstrip("."), RECOVER)
+    emit({"stage": "install", "pct": 100,
+          "msg": carry_workaround(ROOT, module_supports_param()) or "%s installed. Restart to use it." % package})
+    return True, ""
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) >= 2 else ""
+    if cmd == "install" and len(argv) == 3:
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)   # finish even if Settings closes
+        os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+        lock = open(LOCK, "w")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            lock.close()
+            emit({"ok": False, "error": "A driver change is already running."})
+            return 1
+        try:
+            ok, e = install(argv[2])
+        finally:
+            lock.close()
+    elif cmd == "workaround" and len(argv) == 3 and argv[2] in ("on", "off"):
+        on = argv[2] == "on"
+        msg = apply_workaround(on, module_supports_param())
+        ok, e = (not on or "doesn't support" not in msg), msg
+        emit({"stage": "workaround", "pct": 100, "msg": msg})
+    else:
+        emit({"ok": False, "error": "usage: drivers-helper install PACKAGE | workaround on|off"})
+        return 2
+    emit({"ok": True} if ok else {"ok": False, "error": e})
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
