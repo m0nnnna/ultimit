@@ -37,6 +37,7 @@ option that goes with it) belongs to the *first install* only: the ISO and a fir
 branch crashed on resume) stays exactly as it is. Even on a first install nothing is swapped when
 a graphics driver is already there. The one thing that can move a driver is Ubuntu's own
 Settings › Updates › System (`apt-get upgrade`), which stays inside the installed driver's branch.
+To install or switch a driver on purpose, use Settings › Drivers ([`docs/drivers.md`](drivers.md)).
 
 The repository it asks is in `/opt/ultimit/distro/update-source` (`m0nnnna/ultimit`). A fork
 points it at its own.

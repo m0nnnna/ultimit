@@ -64,6 +64,7 @@ out, and Settings › Updates installs it. See [`docs/updates.md`](docs/updates.
 | `docs/iso.md` | The Ultimit ISO: Ubuntu's server installer, patched to set up Ultimit |
 | `docs/games.md` | Tested games: which work, with which Proton and launch options |
 | `docs/updates.md` | Updates: Ubuntu's packages the Ubuntu way, Ultimit from GitHub releases; publishing one |
+| `docs/drivers.md` | Settings › Drivers: install or switch the NVIDIA driver, the sleep/wake workaround |
 | `scripts/install.sh` | The installer (builds the libraries, installs to `/opt/ultimit`, sets up the login screen) |
 | `assets/fonts/` | Michroma, Chakra Petch, Share Tech Mono, Oxanium, Saira, JetBrains Mono, Space Grotesk, Inter (SIL Open Font License, licences beside them) |
 
