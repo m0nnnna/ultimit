@@ -308,7 +308,7 @@ Singleton {
     readonly property var streams: fake.streams !== undefined ? fake.streams.map(o => ({
         description: o.app, name: o.app, fake: true, audio: { volume: (o.volume !== undefined ? o.volume : 70) / 100, muted: !!o.muted },
         properties: { "application.name": o.app, "media.name": o.media || "", "application.icon-name": o.icon || "" } }))
-        : Pipewire.nodes.values.filter(n => n.isStream && n.audio !== null && !n.isSink
+        : Pipewire.nodes.values.filter(n => n.isStream && n.audio !== null
         && String((n.properties || {})["media.class"] || "").indexOf("Input") < 0)
     function streamProp(n, k) { return String(((n && n.properties) || {})[k] || ""); }
     function streamName(n) {
