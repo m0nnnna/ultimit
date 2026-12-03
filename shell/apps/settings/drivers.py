@@ -5,14 +5,21 @@
                         is running, whether a restart is needed, the sleep/wake workaround
   drivers.py setup      the argv that installs the root helper and its polkit policy (run with pkexec)
 
+What is installed comes from dpkg and the card from /proc and /sys, not only from `ubuntu-drivers`, so the
+page still tells the truth (restart needed, which driver is installed) when that tool is missing or
+lists nothing, or when the installed driver is one Ubuntu no longer offers (a -server driver).
+
 Changes are made by distro/system/usr/libexec/ultimit/drivers-helper (root, through pkexec); this
 file only reads. NVIDIA only: Mesa (AMD, Intel) has nothing to choose, and `-server` drivers are
 compute-only, so they are never offered.
 
 Test hook (normal user only): DRIVERS_FAKE_DIR=<dir> reads devices.txt (ubuntu-drivers devices),
-proc-version.txt (/proc/driver/nvidia/version), policy.txt (apt-cache policy of the drivers),
-modprobe.conf, module-params.txt and previous from there instead of running anything.
+proc-version.txt (/proc/driver/nvidia/version), dpkg.txt (dpkg-query of nvidia-driver-*), policy.txt
+(apt-cache policy of the offered drivers), modprobe.conf, module-params.txt, previous and changing
+(its presence: a driver change is running) from there instead of running anything.
 """
+import fcntl
+import glob
 import json
 import os
 import re
@@ -30,10 +37,12 @@ SYSTEM_FILES = [(HELPER, "755"), (POLICY, "644")]   # no rules.d file: every cha
 PROC_VERSION = "/proc/driver/nvidia/version"
 MODPROBE_CONF = "/etc/modprobe.d/ultimit-nvidia-suspend.conf"
 PREVIOUS = "/var/lib/ultimit/drivers-previous"
+LOCK = "/run/ultimit-drivers.lock"   # held by drivers-helper while a driver change runs
 PARAM = "NVreg_UseKernelSuspendNotifiers"
 SERVICES = ["nvidia-suspend.service", "nvidia-resume.service", "nvidia-hibernate.service"]
 
 DRIVER_RE = re.compile(r"^nvidia-driver-(\d+)(-open)?$")
+INSTALLED_RE = re.compile(r"^nvidia-driver-\d+(-server)?(-open)?$")   # whatever is installed, offered or not
 VERSION_RE = re.compile(r"\d+(?:\.\d+)+")
 
 
@@ -115,11 +124,37 @@ def parse_policy(text):
     return out
 
 
-def installed_driver(policy):
-    for pkg, v in policy.items():
-        if v["installed"] and driver_info(pkg):
-            return {"package": pkg, "version": v["installed"]}
+def parse_dpkg(text):
+    """`dpkg-query -W -f='${Package} ${Version} ${db:Status-Abbrev}\\n'` -> the installed driver or None.
+    Only fully installed packages ("ii") count: removed-but-configured ("rc") and unknown ("un") do not."""
+    for line in (text or "").splitlines():
+        f = line.split()
+        if len(f) >= 3 and f[2].startswith("ii") and INSTALLED_RE.match(f[0]):
+            v = VERSION_RE.match(f[1])
+            return {"package": f[0], "version": v.group(0) if v else f[1]}
     return None
+
+
+def pci_has_nvidia():
+    """An NVIDIA display device on the PCI bus (works without any driver or ubuntu-drivers)."""
+    for d in glob.glob("/sys/bus/pci/devices/*"):
+        if (read(d + "/vendor") or "").strip() == "0x10de" and (read(d + "/class") or "").startswith("0x03"):
+            return True
+    return False
+
+
+def change_running():
+    """True while drivers-helper holds its lock (a driver change is running, maybe started by another window)."""
+    if FAKE:
+        return os.path.exists(os.path.join(FAKE, "changing"))
+    try:
+        with open(LOCK) as f:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+    return False
 
 
 def workaround_state(conf, params):
@@ -128,15 +163,18 @@ def workaround_state(conf, params):
 
 def status():
     dev = parse_devices(source("devices.txt", real_argv=["/usr/bin/ubuntu-drivers", "devices"]))
-    o = {"hasNvidia": bool(dev["gpu"]), "gpu": dev["gpu"], "offered": [], "installed": None}
+    o = {"ubuntuDrivers": bool(dev["gpu"]), "offered": [], "changing": change_running()}
     o["running"] = parse_running(source("proc-version.txt", real_path=PROC_VERSION))
+    o["installed"] = parse_dpkg(source("dpkg.txt", real_argv=["dpkg-query", "-W", "-f=${Package} ${Version} ${db:Status-Abbrev}\n",
+                                                            "nvidia-driver-*"]))
+    o["hasNvidia"] = bool(dev["gpu"] or o["running"] or o["installed"] or (not FAKE and pci_has_nvidia()))
+    o["gpu"] = dev["gpu"] or ("NVIDIA graphics card" if o["hasNvidia"] else "")
     pkgs = []
     for d in dev["drivers"]:
         info = driver_info(d["package"])
         if info and d["package"] not in [p["package"] for p in pkgs]:
             pkgs.append(dict(d, **info))
     pol = parse_policy(source("policy.txt", real_argv=["apt-cache", "policy"] + [p["package"] for p in pkgs])) if pkgs else {}
-    o["installed"] = installed_driver(pol)
     for p in sorted(pkgs, key=lambda p: (-p["branch"], not p["open"])):
         p["installed"] = bool(o["installed"]) and o["installed"]["package"] == p["package"]
         p["candidate"] = (pol.get(p["package"]) or {}).get("candidate")

@@ -9,8 +9,10 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,10 +38,10 @@ class Helper(unittest.TestCase):
         self.root = os.path.join(self.tmp, "root")
         self.log = os.path.join(self.tmp, "calls.log")
         stubs = {
-            "apt-get": 'echo "$DEBIAN_FRONTEND $*" >> "$STUB_LOG"\necho "pmstatus:pkg:50.0:Installing"\nexit ${STUB_APT_RC:-0}',
+            "apt-get": 'echo "$DEBIAN_FRONTEND $*" >> "$STUB_LOG"\nsleep ${STUB_APT_SLEEP:-0}\necho "pmstatus:pkg:50.0:Installing"\n[ -z "$STUB_MARKER" ] || echo done > "$STUB_MARKER"\nexit ${STUB_APT_RC:-0}',
             "ubuntu-drivers": 'cat "%s"' % DEVICES,
             "systemctl": 'echo "systemctl $*" >> "$STUB_LOG"',
-            "dpkg": 'echo "dpkg $*" >> "$STUB_LOG"',
+            "dpkg": 'echo "dpkg $DEBIAN_FRONTEND $*" >> "$STUB_LOG"',
             "dpkg-query": 'echo "${STUB_INSTALLED:-nvidia-driver-595-open} ii "',
         }
         for name, body in stubs.items():
@@ -180,7 +182,38 @@ class Install(Helper):
         self.assertFalse(lines[-1]["ok"])
         self.assertIn("sudo ubuntu-drivers install", lines[-1]["error"])
         self.assertEqual(self.previous(), "nvidia-driver-580-open")
-        self.assertIn("dpkg --configure -a", self.calls())
+        self.assertIn("dpkg noninteractive --force-confold --configure -a", self.calls())   # no prompts: stdin is empty
+
+    def test_switch_finishes_when_the_helper_is_killed(self):
+        # Settings destroys its job (SIGKILL to the helper) when the page is left: apt must carry on
+        marker = os.path.join(self.tmp, "apt-finished")
+        env = dict(os.environ, STUB_APT_SLEEP="1.5", STUB_MARKER=marker)
+        p = subprocess.Popen([sys.executable, "-I", HELPER, "install", "nvidia-driver-620-open"], env=env,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        deadline = time.time() + 5
+        while "install -y" not in self.calls() and time.time() < deadline:
+            time.sleep(0.05)
+        self.assertIn("install -y", self.calls())          # apt has started
+        p.kill()
+        p.wait()
+        p.stdout.close()
+        p.stderr.close()
+        deadline = time.time() + 10
+        while not os.path.exists(marker) and time.time() < deadline:
+            time.sleep(0.1)
+        self.assertTrue(os.path.exists(marker), "apt was cut off when the helper was killed")
+        log = os.path.join(self.root, "var/log/ultimit-drivers.log")
+
+        def logged():
+            try:
+                with open(log) as f:
+                    return f.read()
+            except OSError:
+                return ""
+        deadline = time.time() + 5
+        while '"ok": true' not in logged() and time.time() < deadline:
+            time.sleep(0.1)
+        self.assertIn('"ok": true', logged())               # the outcome is kept in a log for the page to find
 
     def test_install_refuses_bad_package(self):
         for bad in ("nvidia-driver-620-open; rm -rf /", "nvidia-driver-620-server-open", "nvidia-driver-470"):

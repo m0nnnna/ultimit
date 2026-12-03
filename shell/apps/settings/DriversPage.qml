@@ -35,6 +35,8 @@ Page {
     readonly property var offered: st.offered || []
     readonly property bool hasDriver: !!st.installed
     readonly property var wa: st.workaround || ({ on: false, supported: false })
+    // a change from this window (busy) or from another one (st.changing): nothing else may start, restart included
+    readonly property bool idle: busy === "" && st.changing !== true
 
     function reload() {
         if (loading) return;
@@ -145,6 +147,7 @@ Page {
                 PowerButton {
                     visible: st.needsReboot === true
                     text: "Restart"; confirm: true
+                    enabled: pg.idle      // restarting in the middle of a driver change can leave no driver at all
                     onActivated: Quickshell.execDetached(["systemctl", "reboot"])
                 }
             }
@@ -181,12 +184,20 @@ Page {
                 Timer { id: ind; property real t: 0; interval: 30; repeat: true; running: pg.busy !== "" && pg.pct < 0; onTriggered: t += 0.06 }
             }
             Text {
+                visible: st.changing === true && pg.busy === ""
+                Layout.fillWidth: true; wrapMode: Text.WordWrap
+                text: "A driver change is running. You can leave this page; it keeps going. Don't restart until it is done."
+                color: Theme.warn; font.family: Theme.ui; font.pixelSize: Theme.type.label
+            }
+            Text {
                 visible: pg.result !== "" && pg.busy === ""
                 Layout.fillWidth: true; wrapMode: Text.WordWrap
                 text: pg.result; color: pg.resultColor; font.family: Theme.ui; font.pixelSize: Theme.type.label
             }
         }
     }
+    // a change started elsewhere (another Settings window, a terminal): follow it until it is done
+    Timer { interval: 3000; repeat: true; running: pg.st.changing === true && pg.busy === ""; onTriggered: pg.reload() }
 
     // ================= one-time setup (root helper) =================
     Rectangle {
@@ -224,7 +235,11 @@ Page {
     SectionLabel { visible: st.hasNvidia === true; text: "Graphics driver"; Layout.fillWidth: true }
     Text {
         visible: st.hasNvidia === true && pg.offered.length === 0
-        text: "Ubuntu offers no desktop driver for this card."; color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
+        Layout.fillWidth: true; wrapMode: Text.WordWrap
+        text: st.ubuntuDrivers === false
+            ? "Ubuntu's driver list isn't available (is ubuntu-drivers installed?), so the driver can't be changed here. What is installed and running is shown above."
+            : "Ubuntu offers no desktop driver for this card."
+        color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
     }
     ColumnLayout {
         visible: st.hasNvidia === true
@@ -243,7 +258,7 @@ Page {
                 PowerButton {
                     visible: !modelData.installed && st.helper !== false
                     text: pg.hasDriver ? "Switch" : "Install"; confirm: true
-                    enabled: pg.busy === ""
+                    enabled: pg.idle
                     onActivated: pg.switchTo(modelData)
                 }
             }
@@ -264,7 +279,7 @@ Page {
         Layout.fillWidth: true
         text: "Sleep/wake workaround"
         checked: pg.wa.on
-        enabled: pg.busy === "" && st.helper !== false && (pg.wa.supported || pg.wa.on)
+        enabled: pg.idle && st.helper !== false && (pg.wa.supported || pg.wa.on)
         onToggled: v => pg.setWorkaround(v)
     }
     Text {

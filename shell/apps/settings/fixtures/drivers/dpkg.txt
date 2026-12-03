@@ -1,0 +1,4 @@
+nvidia-driver-620  un 
+nvidia-driver-620-open 620.73.04-0ubuntu0.26.04.1 ii 
+nvidia-driver-binary  un 
+nvidia-driver-libs  un 

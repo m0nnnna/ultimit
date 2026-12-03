@@ -90,13 +90,46 @@ class Status(FakeDir):
         json.dumps(s)
 
     def test_status_no_nvidia(self):
-        self.put("devices.txt", "")
+        for n in ("devices.txt", "proc-version.txt", "dpkg.txt", "policy.txt"):
+            self.put(n, "")
         s = drivers.status()
         self.assertFalse(s["hasNvidia"])
         self.assertEqual(s["offered"], [])
         self.assertIsNone(s["installed"])
         self.assertFalse(s["needsReboot"])
         json.dumps(s)
+
+    def test_installed_driver_that_ubuntu_does_not_offer(self):
+        # a -server driver (or a branch Ubuntu stopped listing) is still what is installed
+        self.put("dpkg.txt", "nvidia-driver-595-server-open 595.99.02-0ubuntu0.26.04.1 ii \n")
+        s = drivers.status()
+        self.assertEqual(s["installed"], {"package": "nvidia-driver-595-server-open", "version": "595.99.02"})
+        self.assertFalse(s["needsReboot"])                 # 595.99.02 is running
+        self.assertFalse(any(d["installed"] for d in s["offered"]))
+        self.put("proc-version.txt", "")
+        self.assertTrue(drivers.status()["needsReboot"])   # installed, nothing loaded
+
+    def test_only_installed_state_counts(self):
+        self.put("dpkg.txt", "nvidia-driver-620-open 620.73.04-0ubuntu0.26.04.1 rc \nnvidia-driver-595-open 595.99.02-1 ii \n")
+        self.assertEqual(drivers.status()["installed"]["package"], "nvidia-driver-595-open")
+
+    def test_status_when_ubuntu_drivers_is_missing(self):
+        self.put("devices.txt", "")                        # ubuntu-drivers gave nothing, the card is still there
+        s = drivers.status()
+        self.assertTrue(s["hasNvidia"])                    # its module is loaded
+        self.assertFalse(s["ubuntuDrivers"])
+        self.assertEqual(s["offered"], [])
+        self.assertTrue(s["needsReboot"])                  # 595 running, 620 installed: still shown
+        self.assertEqual(s["installed"]["package"], "nvidia-driver-620-open")
+        json.dumps(s)
+
+    def test_status_with_ubuntu_drivers(self):
+        self.assertTrue(drivers.status()["ubuntuDrivers"])
+
+    def test_changing_flag(self):
+        self.assertFalse(drivers.status()["changing"])
+        self.put("changing", "1\n")
+        self.assertTrue(drivers.status()["changing"])      # a driver change is running (the helper holds its lock)
 
     def test_workaround_state(self):
         s = drivers.status()

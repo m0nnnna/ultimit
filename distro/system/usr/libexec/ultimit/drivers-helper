@@ -13,6 +13,11 @@ Prints JSON lines while it works: {"stage": "...", "pct": 0..100, "msg": "..."},
 {"ok": true} or {"ok": false, "error": "..."}. Polkit action org.ultimit.drivers: every command asks
 for a password. Nothing but Settings > Drivers calls this.
 
+`install` does its work in a worker process in its own session and only relays the worker's lines:
+Settings kills this process (SIGKILL) when the page is left or Settings is closed, and a driver change
+cut off in the middle of apt can leave a PC without graphics. The worker keeps going, holds the lock
+until it is done, and records everything in /var/log/ultimit-drivers.log.
+
 Test hooks (normal user only): DRIVERS_APT_GET, DRIVERS_UBUNTU_DRIVERS, DRIVERS_SYSTEMCTL,
 DRIVERS_DPKG, DRIVERS_DPKG_QUERY (the commands), DRIVERS_ROOT (a prefix for /etc, /var and /run),
 DRIVERS_MODULE_PARAMS (a file standing in for `modinfo -F parm nvidia`).
@@ -24,6 +29,7 @@ import re
 import signal
 import subprocess
 import sys
+import time
 
 _dev = os.getuid() != 0
 
@@ -41,6 +47,7 @@ ROOT = _env("DRIVERS_ROOT", "")
 MODULE_PARAMS = _env("DRIVERS_MODULE_PARAMS", "")
 
 LOCK = ROOT + "/run/ultimit-drivers.lock"
+LOG = ROOT + "/var/log/ultimit-drivers.log"
 CONF = "/etc/modprobe.d/ultimit-nvidia-suspend.conf"
 PREVIOUS = "/var/lib/ultimit/drivers-previous"
 PARAM = "NVreg_UseKernelSuspendNotifiers"
@@ -51,21 +58,27 @@ COMMON = ["-q", "-o", "APT::Status-Fd=1", "-o", "DPkg::Lock::Timeout=300", "-o",
 RECOVER = "Recover with: sudo ubuntu-drivers install"
 
 
+SINKS = None   # in the worker: [the pipe to the process Settings reads, the log file]; else stdout
+
+
 def emit(o):
     # Settings may go away mid-change: carry on without it.
-    try:
-        sys.stdout.write(json.dumps(o) + "\n")
-        sys.stdout.flush()
-    except (BrokenPipeError, OSError, ValueError):
-        pass
+    for sink in (SINKS if SINKS is not None else [sys.stdout]):
+        try:
+            sink.write(json.dumps(o) + "\n")
+            sink.flush()
+        except (BrokenPipeError, OSError, ValueError):
+            pass
 
 
-def run(argv, **kw):
+def run(argv, env=None, timeout=None):
     try:
         return subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                              env=dict(os.environ, LC_ALL="C"), **kw)
+                              env=dict(os.environ, LC_ALL="C", **(env or {})), timeout=timeout)
     except FileNotFoundError:
         return subprocess.CompletedProcess(argv, 127, "", argv[0] + ": not installed")
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(argv, 124, "", argv[0] + ": timed out")
 
 
 def read(path):
@@ -191,7 +204,8 @@ def install(package):
             f.write(current + "\n")
     ok, e = apt(["install", "-y", package, modules_for(package)])
     if not ok:
-        run([DPKG, "--configure", "-a"])
+        # finish what apt left half-done, with nothing to ask (stdin is empty, so a prompt would fail it)
+        run([DPKG, "--force-confold", "--configure", "-a"], env={"DEBIAN_FRONTEND": "noninteractive"}, timeout=900)
         if current:   # the change did not happen: the record of what was there stays as it was
             if old is None:
                 try:
@@ -207,10 +221,44 @@ def install(package):
     return True, ""
 
 
+def worker(package, wfd):
+    """The driver change itself, in its own session. Never returns."""
+    global SINKS
+    code = 1
+    try:
+        os.setsid()
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        signal.signal(signal.SIGPIPE, signal.SIG_IGN)   # the reader may be gone: writes then just fail
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        SINKS = [os.fdopen(wfd, "w"), open(LOG, "a")]
+        SINKS[1].write("==== %s  install %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), package))
+        ok, e = install(package)
+        emit({"ok": True} if ok else {"ok": False, "error": e})
+        code = 0 if ok else 1
+    except BaseException as ex:   # nothing may escape into the parent's code after the fork
+        emit({"ok": False, "error": "The driver change stopped unexpectedly: %s" % ex})
+    finally:
+        os._exit(code)
+
+
+def relay(rfd):
+    """Pass the worker's lines on to Settings; returns the final {"ok": ...} line, or None if there was none."""
+    final = None
+    with os.fdopen(rfd, "r") as pipe:
+        for line in pipe:
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            if "ok" in o:
+                final = o
+            emit(o)
+    return final
+
+
 def main(argv):
     cmd = argv[1] if len(argv) >= 2 else ""
     if cmd == "install" and len(argv) == 3:
-        signal.signal(signal.SIGHUP, signal.SIG_IGN)   # finish even if Settings closes
         os.makedirs(os.path.dirname(LOCK), exist_ok=True)
         lock = open(LOCK, "w")
         try:
@@ -219,10 +267,18 @@ def main(argv):
             lock.close()
             emit({"ok": False, "error": "A driver change is already running."})
             return 1
-        try:
-            ok, e = install(argv[2])
-        finally:
-            lock.close()
+        rfd, wfd = os.pipe()
+        sys.stdout.flush()
+        if os.fork() == 0:
+            os.close(rfd)
+            worker(argv[2], wfd)   # does not return; it holds the lock (inherited) until it exits
+        os.close(wfd)
+        final = relay(rfd)
+        lock.close()
+        if final is None:
+            emit({"ok": False, "error": "The driver change stopped unexpectedly; see /var/log/ultimit-drivers.log"})
+            return 1
+        return 0 if final["ok"] else 1
     elif cmd == "workaround" and len(argv) == 3 and argv[2] in ("on", "off"):
         on = argv[2] == "on"
         msg = apply_workaround(on, module_supports_param())
