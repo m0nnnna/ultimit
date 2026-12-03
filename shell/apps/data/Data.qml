@@ -562,6 +562,12 @@ Singleton {
             if (!e.x) toast("AppImage", "Marked “" + e.n + "” executable and started it.");
             return;
         }
+        // Shell scripts run in a terminal like a .bat on Windows (right-click > Open with… to edit one).
+        if (e.t === "application/x-shellscript" || e.t === "text/x-shellscript" || /\.sh$/i.test(e.n)) {
+            if (dryRun) { console.log("DATA dry-run: run in terminal " + e.p); return; }
+            Quickshell.execDetached({ command: [Quickshell.shellDir + "/bin/ultimit-sh-open", e.p], workingDirectory: fsPath });
+            return;
+        }
         run(["xdg-open", e.p], "xdg-open " + e.p);
     }
     function openSelected() {

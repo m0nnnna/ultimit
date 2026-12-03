@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Run in Terminal
+Comment=Run a shell script in a terminal window, like double-clicking a .bat on Windows
+Exec=ultimit-sh-open %f
+Icon=utilities-terminal
+Terminal=false
+NoDisplay=true
+MimeType=application/x-shellscript;text/x-shellscript;

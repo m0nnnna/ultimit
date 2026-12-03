@@ -1,0 +1,40 @@
+#!/bin/sh
+# ultimit-sh-open <script.sh> [args...] - run a shell script in a terminal window, like double-clicking
+# a .bat on Windows: a console opens, the script runs in its own folder, and the window waits for Enter
+# when it ends so the output can be read. DATA runs this on double-click; the terminal is the one picked
+# in Settings (~/.config/xdg-terminals.list), else kitty, foot, ptyxis, gnome-terminal or xterm.
+# ULTIMIT_DRY_RUN=1 prints the terminal command instead of running it.
+f=$1
+case "$f" in file://*) f=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]))' "${f#file://}");; esac
+[ -f "$f" ] || { echo "ultimit-sh-open: no such file: $f" >&2; exit 1; }
+shift
+case "$f" in /*) ;; *) f="$PWD/$f";; esac
+
+# What runs inside the terminal. $0 = script, "$@" = its arguments. Executable scripts run as they are
+# (their #! line decides); others go to bash.
+inner='cd "$(dirname "$0")" || exit 1
+if [ -x "$0" ]; then "$0" "$@"; else bash "$0" "$@"; fi
+rc=$?
+printf "\n[ %s exited with code %s ]  press Enter to close " "$(basename "$0")" "$rc"
+read -r _
+exit "$rc"'
+
+# Preferred terminal: first entry of xdg-terminals.list (kitty.desktop, org.gnome.Ptyxis.desktop, ...).
+pref=
+if [ -r "$HOME/.config/xdg-terminals.list" ]; then
+	pref=$(grep -v '^#' "$HOME/.config/xdg-terminals.list" | head -n1 | sed 's/\.desktop$//' | tr 'A-Z' 'a-z')
+fi
+term=
+for t in "${pref##*.}" kitty foot ptyxis gnome-terminal xterm; do
+	[ -n "$t" ] && command -v "$t" >/dev/null 2>&1 && { term=$t; break; }
+done
+[ -n "$term" ] || { notify-send -a Ultimit "Run script" "No terminal installed. Try: sudo apt install kitty" 2>/dev/null; echo "ultimit-sh-open: no terminal installed" >&2; exit 127; }
+
+case "$term" in
+	kitty|foot|xterm) set -- "$term" -e sh -c "$inner" "$f" "$@" ;;
+	ptyxis|gnome-terminal) set -- "$term" -- sh -c "$inner" "$f" "$@" ;;
+	*) set -- "$term" -e sh -c "$inner" "$f" "$@" ;;
+esac
+[ "$ULTIMIT_DRY_RUN" = 1 ] && { printf '%s\n' "$@"; exit 0; }
+cd "$(dirname "$f")" 2>/dev/null
+exec "$@"
