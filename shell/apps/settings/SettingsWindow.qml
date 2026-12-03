@@ -27,6 +27,7 @@ Scope {
         { id: "network",    n: "Network",      file: "NetworkPage.qml" },
         { id: "bluetooth",  n: "Bluetooth",    file: "BluetoothPage.qml" },
         { id: "power",      n: "Power",        file: "PowerPage.qml" },
+        { id: "drivers",    n: "Drivers",      file: "DriversPage.qml" },
         { id: "input",      n: "Input",        file: "InputPage.qml" },
         { id: "defaults",   n: "Default apps", file: "DefaultAppsPage.qml" },
         { id: "discord",    n: "Discord",      file: "DiscordPage.qml" },
