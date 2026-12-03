@@ -1,0 +1,47 @@
+nvidia-driver-580:
+  Installed: (none)
+  Candidate: 580.196.07-0ubuntu0.26.04.1
+  Version table:
+     580.196.07-0ubuntu0.26.04.1 500
+        500 http://us.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64 Packages
+     580.178.04-0ubuntu0.26.04.1 500
+        500 http://security.ubuntu.com/ubuntu resolute-security/restricted amd64 Packages
+     580.142-0ubuntu3 500
+        500 http://us.archive.ubuntu.com/ubuntu resolute/restricted amd64 Packages
+nvidia-driver-580-open:
+  Installed: (none)
+  Candidate: 580.196.07-0ubuntu0.26.04.1
+  Version table:
+     580.196.07-0ubuntu0.26.04.1 500
+        500 http://us.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64 Packages
+     580.178.04-0ubuntu0.26.04.1 500
+        500 http://security.ubuntu.com/ubuntu resolute-security/restricted amd64 Packages
+     580.142-0ubuntu3 500
+        500 http://us.archive.ubuntu.com/ubuntu resolute/restricted amd64 Packages
+nvidia-driver-595:
+  Installed: (none)
+  Candidate: 595.112.07-0ubuntu0.26.04.1
+  Version table:
+     595.112.07-0ubuntu0.26.04.1 500
+        500 http://us.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64 Packages
+     595.99.02-0ubuntu0.26.04.1 500
+        500 http://security.ubuntu.com/ubuntu resolute-security/restricted amd64 Packages
+     595.58.03-0ubuntu2 500
+        500 http://us.archive.ubuntu.com/ubuntu resolute/restricted amd64 Packages
+nvidia-driver-595-open:
+  Installed: (none)
+  Candidate: 595.112.07-0ubuntu0.26.04.1
+  Version table:
+     595.112.07-0ubuntu0.26.04.1 500
+        500 http://us.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64 Packages
+     595.99.02-0ubuntu0.26.04.1 500
+        500 http://security.ubuntu.com/ubuntu resolute-security/restricted amd64 Packages
+     595.58.03-0ubuntu2 500
+        500 http://us.archive.ubuntu.com/ubuntu resolute/restricted amd64 Packages
+nvidia-driver-620-open:
+  Installed: 620.73.04-0ubuntu0.26.04.1
+  Candidate: 620.73.04-0ubuntu0.26.04.1
+  Version table:
+ *** 620.73.04-0ubuntu0.26.04.1 500
+        500 http://us.archive.ubuntu.com/ubuntu resolute-updates/multiverse amd64 Packages
+        100 /var/lib/dpkg/status
