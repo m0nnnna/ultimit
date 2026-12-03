@@ -49,12 +49,19 @@ Row {
                 if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) { ent.trigger(Qt.LeftButton); event.accepted = true; }
                 else if (event.key === Qt.Key_Menu) { ent.trigger(Qt.RightButton); event.accepted = true; }
             }
+            // No DBusMenu (Wine apps such as Battle.net): ask the app to draw its own menu (SNI
+            // ContextMenu) just under the icon, in global compositor coordinates.
+            function appMenu() {
+                const scr = Quickshell.screens.find(s => s.name === root.screenName);
+                const sx = scr ? scr.x : 0, sw = scr ? scr.width : 1920;
+                TrayUi.openAppMenu(ent.modelData.id, sx + ent.centerX(), (scr ? scr.y : 0) + Config.barHeight, sx, sx + sw);
+            }
             function trigger(button) {
                 tipTimer.stop(); WindowUi.hideTip();
                 const it = ent.modelData;
                 if (button === Qt.RightButton) {
                     if (it.hasMenu) TrayUi.openMenu(it, 0, root.screenName, ent.centerX());
-                    else it.secondaryActivate();
+                    else ent.appMenu();
                 } else if (button === Qt.MiddleButton) {
                     it.secondaryActivate();
                 } else if (it.onlyMenu && it.hasMenu) {

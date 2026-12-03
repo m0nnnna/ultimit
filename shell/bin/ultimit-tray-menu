@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+# ultimit-tray-menu ID X Y LEFT RIGHT - show the own context menu of a tray (StatusNotifierItem)
+# icon that has no DBusMenu: Wine apps (Battle.net, ...) work this way.
+#
+# The app is asked with ContextMenu, but Wine ignores the position given and opens its menu where
+# the X11 pointer was last seen, unfocused (so it never closes on an outside click). So: wait for
+# the menu window to map, move it under the icon (X = icon centre, Y = bar bottom, kept within
+# LEFT..RIGHT of that screen, all compositor layout pixels) and focus it. Then print
+# {"id","x","y","w","h"} (the shell puts an outside-click catcher around it) and watch: once the
+# menu loses focus it is closed. Exits when the menu is gone.
+import json, subprocess, sys, time
+
+def bus(*args):
+    r = subprocess.run(["busctl", "--user", "--json=short", *args], capture_output=True, text=True, timeout=5)
+    return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
+
+def ctl(*args):
+    return subprocess.run(["ultimitctl", *args], capture_output=True, text=True, timeout=5).stdout
+
+def windows():
+    try:
+        return {w["id"]: w for w in json.loads(ctl("state")).get("windows", [])}
+    except (ValueError, subprocess.SubprocessError):
+        return {}
+
+def find_item(want):
+    reg = bus("get-property", "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
+              "org.kde.StatusNotifierWatcher", "RegisteredStatusNotifierItems")
+    for entry in (reg or {}).get("data", []):
+        svc, _, path = entry.partition("/")
+        path = "/" + path if path else "/StatusNotifierItem"
+        got = bus("get-property", svc, path, "org.kde.StatusNotifierItem", "Id")
+        if got and got.get("data") == want:
+            return svc, path
+    return None
+
+def main():
+    if len(sys.argv) != 6:
+        sys.exit("usage: ultimit-tray-menu ID X Y LEFT RIGHT")
+    want = sys.argv[1]
+    x, y, left, right = (int(float(a)) for a in sys.argv[2:6])
+    item = find_item(want)
+    if not item:
+        sys.exit(f"ultimit-tray-menu: no tray item with id {want!r}")
+
+    before = set(windows())
+    subprocess.run(["busctl", "--user", "call", item[0], item[1], "org.kde.StatusNotifierItem",
+                    "ContextMenu", "ii", str(x), str(y)], timeout=5)
+
+    menu = None
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline and menu is None:
+        time.sleep(0.05)
+        for wid, w in windows().items():
+            if wid not in before and w.get("type") == "xwayland" and w.get("mapped", True):
+                menu = w
+                break
+    if menu is None:
+        return
+
+    wid, c = menu["id"], menu["content"]
+    w, h = c["width"], c["height"]
+    mx = max(left, min(x - w // 2, right - w))
+    ctl("move", str(wid), str(mx), str(y))
+    ctl("focus", str(wid))
+    print(json.dumps({"id": wid, "x": mx, "y": y, "w": w, "h": h}), flush=True)
+
+    away_since = None
+    while True:
+        time.sleep(0.1)
+        w = windows().get(wid)
+        if not w:
+            return
+        if w.get("focused"):
+            away_since = None
+        elif away_since is None:
+            away_since = time.monotonic()
+        elif time.monotonic() - away_since > 0.25:
+            ctl("close", str(wid))
+            return
+
+main()

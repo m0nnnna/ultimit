@@ -177,6 +177,7 @@ ShellRoot {
             OsdOverlay  { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, volume/brightness OSD
             AppMenu     { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, top bar app-name menu
             TrayMenu    { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, tray item menu
+            TrayAppCatcher { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, outside-click catcher for app-drawn tray menus
             ToastOverlay { screen: scope.modelData; screenName: scope.modelData.name }  // overlay, top-right toasts
             Flyout      { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, tray icon flyouts
             AltTab      { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, Alt+Tab window switcher (compositor-driven)
