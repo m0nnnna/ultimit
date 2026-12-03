@@ -107,7 +107,9 @@ apt-get install -y -q "${pkgs[@]}"
 # nothing can draw. Swap it for the desktop driver ubuntu-drivers recommends.
 if lspci -n 2>/dev/null | grep -qE ' 03(00|02): 10de:'; then
 	# (look for the library itself: Ubuntu's own NVIDIA drivers ship it in libnvidia-gl-NNN, not libnvidia-egl-gbm1)
-	if ! ldconfig -p | grep -q 'libnvidia-egl-gbm\.so\.1 '; then
+	# (no "grep -q" here: ldconfig -p prints ~150 KB, so with pipefail grep quitting at the first match
+	# makes ldconfig die of SIGPIPE, the test then always says "missing" and every run swapped the driver)
+	if ! ldconfig -p | grep 'libnvidia-egl-gbm\.so\.1 ' >/dev/null; then
 		step "Installing NVIDIA's desktop driver (graphics libraries)"
 		if ubuntu-drivers install </dev/null; then   # (no terminal: apt was left stopped on one)
 			note "$(dpkg-query -W -f='${Package} ' 'nvidia-driver-*' 2>/dev/null | head -c 200)"
