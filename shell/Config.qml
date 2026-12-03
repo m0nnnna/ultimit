@@ -49,8 +49,8 @@ Singleton {
     // skin's colours, "original" shows the app's own icon (Settings > Appearance). Ultimit's apps,
     // and apps the Ultimit theme draws, always keep their skin icons.
     property string appIcons: "letters"
-    // Mouse cursor style (theme/cursors), Settings > Appearance: "izy" white darts, "shard" crystal shards.
-    property string cursorStyle: "izy"
+    // Mouse cursor style (theme/cursors), Settings > Appearance: "lit" lit-edge shards (default), "izy" white darts, "shard" crystal shards, "classic".
+    property string cursorStyle: "lit"
     // ---- effects (Settings > Appearance > Effects; Fx.qml, UiSounds.qml, SysStats.qml, WallpaperArt.qml) ----
     // Soft accent glow along panel edges (rail, flyouts, launcher, notification cards): "off" | "still" | "travel"
     // (a slow light runs along the frame; it stops with motion off or while a fullscreen window is up).

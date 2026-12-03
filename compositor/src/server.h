@@ -95,6 +95,7 @@ struct ul_config {
 	bool focus_brackets;   /* the focused window gets all four HUD corner marks */
 	bool close_anim;       /* window close animation */
 	bool minimize_anim;    /* minimize/restore animation toward the rail */
+	bool click_ripple;     /* hex ring ripple at every click */
 };
 
 /* One [connector] section of ~/.config/ultimit/displays.conf (config.c),
@@ -235,9 +236,9 @@ struct ul_server {
 	/* Top-edge reveal for the shell's bar (input.c process_motion): name of the output whose
 	 * top edge the pointer is on ("" = none), so only changes are sent to subscribers. */
 	char edge_output[64];
-
 	double edge_push;  /* drag-move: px pushed against a shared output edge */
 	bool edge_stuck;   /* the barrier is holding the pointer at that edge */
+
 	/* Alt+Tab switcher (alttab.c) */
 	struct {
 		bool active;
@@ -567,6 +568,14 @@ void anim_morph(struct ul_view *view, struct wlr_box frame);
 void anim_view_destroyed(struct ul_view *view);
 void anim_finish_all(struct ul_server *server);
 bool anim_frame(struct ul_server *server);
+void anim_click_ripple(struct ul_server *server, double x, double y); /* hex ring at a click */
+struct wlr_buffer *decoration_ripple_buffer(const float accent[4], int size);
+struct wlr_buffer *buffer_from_argb(const uint8_t *pixels, int width, int height);
+void input_set_xcursor(struct ul_server *server, const char *name); /* a themed cursor, animated if it has frames */
+void input_cursor_anim_stop(void);
+bool input_cursor_on_link(void); /* the pointer shape (a link) is showing */
+void anim_hit_marker(struct ul_server *server, double x, double y); /* hit marker at a link click */
+struct wlr_buffer *decoration_hit_buffer(int size);
 
 /* decoration.c */
 void decoration_create(struct ul_view *view);

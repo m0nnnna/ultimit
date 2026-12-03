@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 #include <cairo.h>
+#include <math.h>
 #include <drm_fourcc.h>
 #include <wlr/render/wlr_texture.h>
 #include <pango/pangocairo.h>
@@ -410,6 +411,95 @@ struct wlr_buffer *decoration_titlebar_buffer(struct ul_view *view) {
 	struct cairo_buffer *buffer = calloc(1, sizeof(*buffer));
 	buffer->surface = surface;
 	wlr_buffer_init(&buffer->base, &cairo_buffer_impl, width, height);
+	return &buffer->base;
+}
+
+/* A copy of packed premultiplied ARGB8888 pixels as a buffer (the caller drops it):
+ * the frames of an animated cursor. */
+struct wlr_buffer *buffer_from_argb(const uint8_t *pixels, int width, int height) {
+	cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+	if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+		cairo_surface_destroy(surface);
+		return NULL;
+	}
+	uint8_t *dst = cairo_image_surface_get_data(surface);
+	int stride = cairo_image_surface_get_stride(surface);
+	for (int y = 0; y < height; y++) {
+		memcpy(dst + (size_t)y * stride, pixels + (size_t)y * width * 4, (size_t)width * 4);
+	}
+	cairo_surface_mark_dirty(surface);
+	struct cairo_buffer *buffer = calloc(1, sizeof(*buffer));
+	buffer->surface = surface;
+	wlr_buffer_init(&buffer->base, &cairo_buffer_impl, width, height);
+	return &buffer->base;
+}
+
+/* The link-click hit marker's texture: four diagonal ticks around a clear centre, white on a dark
+ * underlay (it must read on light and dark windows alike), `size` px square. */
+struct wlr_buffer *decoration_hit_buffer(int size) {
+	cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, size, size);
+	if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+		cairo_surface_destroy(surface);
+		return NULL;
+	}
+	cairo_t *cr = cairo_create(surface);
+	double c = size / 2.0, r0 = size * 0.26, r1 = size * 0.44, k = 0.70710678;
+	cairo_set_line_cap(cr, CAIRO_LINE_CAP_SQUARE);
+	for (int pass = 0; pass < 2; pass++) {
+		for (int sx = -1; sx <= 1; sx += 2) {
+			for (int sy = -1; sy <= 1; sy += 2) {
+				cairo_move_to(cr, c + sx * r0 * k, c + sy * r0 * k);
+				cairo_line_to(cr, c + sx * r1 * k, c + sy * r1 * k);
+			}
+		}
+		if (pass == 0) {
+			cairo_set_source_rgba(cr, 0.02, 0.03, 0.04, 0.75);
+			cairo_set_line_width(cr, 4.6);
+		} else {
+			cairo_set_source_rgba(cr, 1, 1, 1, 1);
+			cairo_set_line_width(cr, 2.2);
+		}
+		cairo_stroke(cr);
+	}
+	cairo_destroy(cr);
+	cairo_surface_flush(surface);
+	struct cairo_buffer *buffer = calloc(1, sizeof(*buffer));
+	buffer->surface = surface;
+	wlr_buffer_init(&buffer->base, &cairo_buffer_impl, size, size);
+	return &buffer->base;
+}
+
+/* The click ripple's texture: one accent hexagon outline (point up), `size` px square. */
+struct wlr_buffer *decoration_ripple_buffer(const float accent[4], int size) {
+	cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, size, size);
+	if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+		cairo_surface_destroy(surface);
+		return NULL;
+	}
+	cairo_t *cr = cairo_create(surface);
+	double c = size / 2.0, r = size / 2.0 - 3.0;
+	for (int pass = 0; pass < 2; pass++) {
+		for (int i = 0; i < 6; i++) {
+			double a = (-90 + 60 * i) * 3.14159265358979 / 180.0;
+			double x = c + r * cos(a), y = c + r * sin(a);
+			if (i == 0) cairo_move_to(cr, x, y); else cairo_line_to(cr, x, y);
+		}
+		cairo_close_path(cr);
+		cairo_set_line_join(cr, CAIRO_LINE_JOIN_MITER);
+		if (pass == 0) { /* dark underlay so it reads on light windows */
+			cairo_set_source_rgba(cr, 0.02, 0.03, 0.04, 0.7);
+			cairo_set_line_width(cr, 4.6);
+		} else {
+			cairo_set_source_rgba(cr, accent[0], accent[1], accent[2], 1.0);
+			cairo_set_line_width(cr, 2.4);
+		}
+		cairo_stroke(cr);
+	}
+	cairo_destroy(cr);
+	cairo_surface_flush(surface);
+	struct cairo_buffer *buffer = calloc(1, sizeof(*buffer));
+	buffer->surface = surface;
+	wlr_buffer_init(&buffer->base, &cairo_buffer_impl, size, size);
 	return &buffer->base;
 }
 

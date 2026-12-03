@@ -39,7 +39,7 @@ Scope {
         if (!root.envMotion) Config.motion = a.motion;
         Config.railSpin = a.railSpin;
         Config.appIcons = a.appIcons === "original" ? "original" : "letters";
-        Config.cursorStyle = ["izy", "shard", "classic"].indexOf(a.cursorStyle) >= 0 ? a.cursorStyle : "izy";
+        Config.cursorStyle = ["lit", "izy", "shard", "classic"].indexOf(a.cursorStyle) >= 0 ? a.cursorStyle : "lit";
         Config.wallpaperMotion = a.wallpaperMotion;
         if (!root.envBoot) Config.bootOnStart = a.bootOnStart;
         Config.shardDensity = clampDensity(a.shardDensity);
@@ -307,7 +307,7 @@ Scope {
             property bool motion: true
             property string railSpin: "always"
             property string appIcons: "letters"
-            property string cursorStyle: "izy"
+            property string cursorStyle: "lit"
             property bool wallpaperMotion: true
             property int shardDensity: 34
             property string wallpaper: ""

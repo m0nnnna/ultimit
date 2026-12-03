@@ -656,8 +656,10 @@ void anim_view_destroyed(struct ul_view *view) {
 /* Step every running animation; each output calls this just before it
  * renders. Several outputs stepping in the same frame is harmless: every
  * step is computed from the clock. True while anything is still moving. */
+static bool ripples_step(void);
+
 bool anim_frame(struct ul_server *server) {
-	bool busy = false;
+	bool busy = ripples_step();
 	struct ul_view *view;
 	wl_list_for_each(view, &server->views, link) {
 		if (view->anim_timer) {
@@ -683,4 +685,149 @@ void anim_finish_all(struct ul_server *server) {
 	wl_list_for_each_safe(g, tmp, &server->ghosts, link) {
 		ghost_destroy(g);
 	}
+}
+
+/* ---- click ripple ---------------------------------------------------------
+ * A hexagon outline in the skin's accent grows from the click point and fades
+ * (RIPPLE_MS, OutCubic). Stepped by the outputs' frames like the rest, with a
+ * timer for when none comes. Off with [effects] click_ripple = false, with
+ * motion off, and while a fullscreen window (a game) has focus. */
+
+#define RIPPLE_MS 520
+#define RIPPLE_PX 76
+#define RIPPLE_MAX 8
+#define HIT_MS 300       /* the hit marker (a link click): ticks kick in, hold, fade */
+#define HIT_PX 48
+
+struct ul_ripple {
+	struct wl_list link;
+	struct wlr_scene_buffer *node;
+	uint32_t start;
+	double x, y;
+	bool hit; /* a hit marker, not a hex ripple */
+};
+
+static struct wlr_buffer *hit_buf;
+
+static struct wl_list ripples = { &ripples, &ripples };
+static struct wl_event_source *ripple_timer;
+static struct wlr_buffer *ripple_buf;
+static float ripple_accent[4];
+
+static void ripple_destroy(struct ul_ripple *r) {
+	wlr_scene_node_destroy(&r->node->node);
+	wl_list_remove(&r->link);
+	free(r);
+}
+
+static bool ripples_step(void) {
+	uint32_t now = now_ms();
+	struct ul_ripple *r, *tmp;
+	bool busy = false;
+	wl_list_for_each_safe(r, tmp, &ripples, link) {
+		double p = (now - r->start) / (double)(r->hit ? HIT_MS : RIPPLE_MS);
+		if (p >= 1.0) {
+			ripple_destroy(r);
+			continue;
+		}
+		busy = true;
+		if (r->hit) {
+			/* kicks in from 1.5x to 1x over the first 30 %, holds to 50 %, then fades out */
+			double k = ease(p / 0.3);
+			int hs = (int)(HIT_PX * (1.5 - 0.5 * (k > 1 ? 1 : k)));
+			double a = p < 0.5 ? 1.0 : 1.0 - (p - 0.5) / 0.5;
+			wlr_scene_buffer_set_dest_size(r->node, hs, hs);
+			wlr_scene_node_set_position(&r->node->node, (int)(r->x - hs / 2.0), (int)(r->y - hs / 2.0));
+			wlr_scene_buffer_set_opacity(r->node, (float)a);
+			continue;
+		}
+		double e = ease(p);
+		int size = (int)(RIPPLE_PX * (0.2 + 0.8 * e));
+		wlr_scene_buffer_set_dest_size(r->node, size, size);
+		wlr_scene_node_set_position(&r->node->node, (int)(r->x - size / 2.0), (int)(r->y - size / 2.0));
+		wlr_scene_buffer_set_opacity(r->node, (float)(1.0 - p * p));
+	}
+	return busy;
+}
+
+static int ripple_tick(void *data) {
+	struct ul_server *server = data;
+	if (ripples_step()) {
+		wl_event_source_timer_update(ripple_timer, FALLBACK_MS);
+	}
+	(void)server;
+	return 0;
+}
+
+void anim_click_ripple(struct ul_server *server, double x, double y) {
+	if (!server->config.click_ripple || !animations_enabled() ||
+			(server->focused_view && server->focused_view->fullscreen)) {
+		return;
+	}
+	if (wl_list_length(&ripples) >= RIPPLE_MAX) {
+		return;
+	}
+	const float *a = server->skin.accent;
+	if (ripple_buf && memcmp(ripple_accent, a, sizeof(ripple_accent)) != 0) {
+		wlr_buffer_drop(ripple_buf);
+		ripple_buf = NULL;
+	}
+	if (!ripple_buf) {
+		ripple_buf = decoration_ripple_buffer(a, RIPPLE_PX);
+		if (!ripple_buf) {
+			return;
+		}
+		memcpy(ripple_accent, a, sizeof(ripple_accent));
+	}
+	struct ul_ripple *r = calloc(1, sizeof(*r));
+	r->node = wlr_scene_buffer_create(server->layers[UL_LAYER_OVERLAY], ripple_buf);
+	if (!r->node) {
+		free(r);
+		return;
+	}
+	r->node->point_accepts_input = no_input;
+	r->start = now_ms();
+	r->x = x;
+	r->y = y;
+	wl_list_insert(&ripples, &r->link);
+	if (!ripple_timer) {
+		ripple_timer = wl_event_loop_add_timer(wl_display_get_event_loop(server->display), ripple_tick, server);
+	}
+	ripples_step();
+	wl_event_source_timer_update(ripple_timer, FALLBACK_MS);
+}
+
+/* The hit marker: four white diagonal ticks around the click point, the same call-out as a
+ * crosshair hit. Shown instead of the ripple when the click lands on a link (the pointer shape). */
+void anim_hit_marker(struct ul_server *server, double x, double y) {
+	if (!server->config.click_ripple || !animations_enabled() ||
+			(server->focused_view && server->focused_view->fullscreen)) {
+		return;
+	}
+	if (wl_list_length(&ripples) >= RIPPLE_MAX) {
+		return;
+	}
+	if (!hit_buf) {
+		hit_buf = decoration_hit_buffer(HIT_PX);
+		if (!hit_buf) {
+			return;
+		}
+	}
+	struct ul_ripple *r = calloc(1, sizeof(*r));
+	r->node = wlr_scene_buffer_create(server->layers[UL_LAYER_OVERLAY], hit_buf);
+	if (!r->node) {
+		free(r);
+		return;
+	}
+	r->node->point_accepts_input = no_input;
+	r->hit = true;
+	r->start = now_ms();
+	r->x = x;
+	r->y = y;
+	wl_list_insert(&ripples, &r->link);
+	if (!ripple_timer) {
+		ripple_timer = wl_event_loop_add_timer(wl_display_get_event_loop(server->display), ripple_tick, server);
+	}
+	ripples_step();
+	wl_event_source_timer_update(ripple_timer, FALLBACK_MS);
 }

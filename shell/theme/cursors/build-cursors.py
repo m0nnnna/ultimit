@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build the Ultimit Xcursor theme set (Izy or Shard style) (UltimitCursor-<Skin>).
+"""Build the Ultimit Xcursor theme set (Lit, Izy, Shard or Classic style) (UltimitCursor-<Skin>).
 
 Usage: build-cursors.py OUTDIR [--sheets DIR] [--skins Mine,Amber,...] [--theme Theme.qml]
-                          [--style izy|shard]
+                          [--style lit|izy|shard|classic]
 
 Draws every cursor with pycairo as vector paths at 24/32/36/48/64 px (no bitmap
 downscaling) and writes the Xcursor files itself (no xcursorgen needed).
@@ -12,10 +12,12 @@ Original artwork in the desktop's language: two-tone crystal shards (lit face
 in the skin's accent, shadow face sunk toward its panel colour), hairlines,
 chamfered chips and corner brackets, with one thin contrast outline.
 
-The default style, "izy" ("cursorStyle" in shell.json, or --style), draws a
-white two-tone dart with an accent rim and an accent wedge, plain badges (no
-chips) and round busy rings. The other cursors (text, resize, move, ...) keep
-the Shard shapes, drawn white with an accent rim. "shard" is the original set.
+The default style, "lit" ("cursorStyle" in shell.json, or --style), is Shard plus a bright
+edge on every upward-facing side of the arrow (light from above, as on the windows), a link
+pointer that is the arrow inside corner brackets, and hex-ring busy cursors (a running segment
+for wait, a ring that draws itself for progress). "izy" draws a white two-tone dart with an
+accent rim, plain badges and round busy rings; "shard" is the original set; "classic" the
+familiar arrow with a neko paw.
 """
 import json
 import colorsys
@@ -33,8 +35,8 @@ NOMINAL = 24
 U = 52.0            # drawing canvas in design units
 C = 26.0            # centre
 OUTLINE = "#050607"
-STYLES = ("izy", "shard", "classic")
-STYLE = "izy"
+STYLES = ("lit", "izy", "shard", "classic")
+STYLE = "lit"
 LIGHT = "#f4f6f9"   # izy: lit face of the white shapes
 MID = "#b3bac4"     # izy: their shadow face
 BEAN = "#ef6f9a"    # classic: the paw's toe beans
@@ -96,13 +98,13 @@ def user_accent():
 
 
 def user_style():
-    """Cursor style ("cursorStyle" in shell.json); Izy when unset or unknown."""
+    """Cursor style ("cursorStyle" in shell.json); Lit when unset or unknown."""
     p = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "ultimit", "shell.json")
     try:
         v = json.load(open(p)).get("cursorStyle", "")
     except Exception:
-        return "izy"
-    return v if v in STYLES else "izy"
+        return "lit"
+    return v if v in STYLES else "lit"
 
 
 # ---------------------------------------------------------------- helpers
@@ -153,9 +155,10 @@ def P(*sub, **kw):
     return d
 
 
-def L(pts, w=1.8, color="accent", alpha=1.0, close=False, cap="butt", outline=False):
+def L(pts, w=1.8, color="accent", alpha=1.0, close=False, cap="butt", outline=False, fade=False):
+    """`fade`: the dark outline fades with `alpha` too (it stays solid otherwise)."""
     return dict(kind="line", pts=list(pts), w=w, color=color, alpha=alpha,
-                close=close, cap=cap, outline=outline)
+                close=close, cap=cap, outline=outline, fade=fade)
 
 
 # ---------------------------------------------------------------- geometry
@@ -170,14 +173,31 @@ BC = (38.0, 38.0)    # badge centre
 LW = 3.0             # line weight (design units; ~1.4 px at 24 px)
 
 
-def shard(pts, lit):
+def shard(pts, lit, hl=False):
     """Two-tone shard: silhouette `pts`, `lit` is the lit face (rest is shadow).
-    Izy: white faces with an accent rim. Classic: white faces, dark outline, no rim."""
+    Izy: white faces with an accent rim. Classic: white faces, dark outline, no rim.
+    Lit (the default): Shard's faces plus a bright line on the edges that face up, when `hl`."""
     if STYLE == "izy":
         return P(pts, fill="mid", shade=lit, edge=True, lit=True, litc="light")
     if STYLE == "classic":
         return P(pts, fill="light", shade=lit, edge=False, lit=True, litc="mid")
-    return P(pts, fill="shade", shade=lit, edge=False, lit=True)
+    return P(pts, fill="shade", shade=lit, edge=False, lit=True, hl=hl and STYLE == "lit")
+
+
+def top_edges(pts, min_up=0.35):
+    """Edges of the polygon `pts` whose outward normal points up (light comes from above):
+    [(a, b)] shifted a hair inward so the highlight sits inside the outline."""
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))
+    sgn = 1.0 if area > 0 else -1.0
+    out = []
+    for a, b in zip(pts, pts[1:] + pts[:1]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(dx, dy) or 1.0
+        nx, ny = sgn * dy / ln, -sgn * dx / ln       # outward normal
+        if -ny >= min_up:
+            k = 0.9
+            out.append(((a[0] - nx * k, a[1] - ny * k), (b[0] - nx * k, b[1] - ny * k)))
+    return out
 
 
 def LC():
@@ -198,7 +218,7 @@ def arrow_shapes():
         wedge = [on(n, t, 0.06), on(n, lw, 0.30), ax(0.62), on(n, rw, 0.16)]
         return [P(DART, fill="light", shade=[t, rw, on(n, rw, 0.5)], edge=True, lit=True, litc="mid", ew=1.15),
                 P(wedge, fill="accent", edge=False, outline=False)]
-    return [shard(ARROW, ARROW[:3])]
+    return [shard(ARROW, ARROW[:3], hl=True)]
 
 
 def at(pts, c=BC):
@@ -262,7 +282,7 @@ def pointer():
     # cartoon hand, and not mistaken for the tilted arrow.
     tx, ty = POINTER_HS
     spike = shard([(tx, ty), (tx + 10.5, ty + 29), (tx, ty + 22.5), (tx - 10.5, ty + 29)],
-                  [(tx, ty), (tx, ty + 22.5), (tx - 10.5, ty + 29)])
+                  [(tx, ty), (tx, ty + 22.5), (tx - 10.5, ty + 29)], hl=True)
     rays = [L([(tx + 4.5 * math.cos(math.radians(a)), ty + 4.5 * math.sin(math.radians(a))),
                (tx + 9 * math.cos(math.radians(a)), ty + 9 * math.sin(math.radians(a)))],
               w=LW, outline=True) for a in (-90, -150, -30)]
@@ -379,6 +399,98 @@ def badge_cursor(kind):
     elif kind == "dndmove":
         s += [P(at([(0, -4.6), (4.6, 0), (0, 4.6), (-4.6, 0)]), fill="accent", edge=False, outline=False)]
     return s
+
+
+# ---------------------------------------------------------------- lit
+# Shard's shapes plus: a bright top edge (the windows' light-from-above rule), a link pointer that
+# is the arrow wrapped in corner brackets, and hex rings that run (wait) or draw themselves (progress).
+LIT_HS = (28.0, 28.0)           # the arrow keeps its size; the image is a bigger canvas so the brackets fit
+LIT_CANVAS = 1.6                # the link pointer's image is this much bigger than the nominal size
+LIT_H = 19.0                    # bracket half-size at rest (design units)
+
+
+def lit_arrow(pts):
+    return [(LIT_HS[0] + (x - ARROW_HS[0]), LIT_HS[1] + (y - ARROW_HS[1])) for x, y in pts]
+
+
+def lit_pointer(h=LIT_H, alpha=1.0):
+    """Link/hover pointer: the arrow inside four corner brackets centred on its tip (the hotspot).
+    `h` is the brackets' half-size and `alpha` their opacity (the arrow stays solid)."""
+    arrow = [shard(lit_arrow(ARROW), lit_arrow(ARROW[:3]), hl=True)]
+    cx, cy = LIT_HS
+    a = 8.0
+    out = []
+    for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        px, py = cx + sx * h, cy + sy * h
+        out.append(L([(px - sx * a, py), (px, py), (px, py - sy * a)], w=3.0, alpha=alpha,
+                     cap="square", outline=True, fade=True))
+    return out + arrow
+
+
+def lit_pointer_frames(n=12):
+    """The loop while hovering a link: the brackets breathe (tighten and relax) like a target lock."""
+    out = []
+    for f in range(n):
+        k = 0.5 - 0.5 * math.cos(2 * math.pi * f / n)       # 0 -> 1 -> 0
+        out.append(lit_pointer(LIT_H - 4.0 * k, 1.0 - 0.25 * k))
+    return out
+
+
+def lit_pointer_in(n=6):
+    """Played once when the pointer lands on a link: the brackets fade in while closing from outside."""
+    out = []
+    for f in range(n):
+        t = (f + 1) / float(n)
+        e = 1 - (1 - t) ** 3
+        out.append(lit_pointer(LIT_H + 6.0 * (1 - e), e))
+    return out
+
+
+def lit_pointer_out(n=5):
+    """Played once when the pointer leaves a link: the brackets open outward and fade."""
+    out = []
+    for f in range(n):
+        t = (f + 1) / float(n)
+        out.append(lit_pointer(LIT_H + 6.0 * t, max(0.0, 1.0 - t)))
+    return out
+
+
+def hex_path(cx, cy, r, t0, t1, steps=14):
+    """Points along the hexagon's perimeter from fraction t0 to t1 (of one lap, from the top vertex)."""
+    pts = hexpts(cx, cy, r, -90)
+    pts = pts + [pts[0]]
+    out = []
+    for i in range(steps + 1):
+        t = (t0 + (t1 - t0) * i / steps) % 1.0 * 6
+        k = int(t) % 6
+        f = t - int(t)
+        a, b = pts[k], pts[k + 1]
+        out.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f))
+    return out
+
+
+def lit_ring(cx, cy, r, w, frame, n, drawn):
+    """Faint full hexagon, plus a bright run: a travelling segment (drawn=False) or a line that
+    draws itself round the hexagon and then holds (drawn=True)."""
+    base = hex_path(cx, cy, r, 0.0, 1.0, 30)
+    shapes = [L(base, w=w * 0.6, alpha=0.32, outline=True)]
+    p = frame / float(n)
+    if drawn:
+        k = min(1.0, p / 0.75)
+        if k > 0.01:
+            shapes.append(L(hex_path(cx, cy, r, 0.0, k * 0.999, max(2, int(30 * k))), w=w, cap="square", outline=True))
+    else:
+        shapes.append(L(hex_path(cx, cy, r, p, p + 0.28, 12), w=w, cap="square", outline=True))
+    return shapes
+
+
+def lit_wait_frames(n=24):
+    return [lit_ring(C, C, 18, 4.4, f, n, False) + [diamond(3.2)] for f in range(n)]
+
+
+def lit_progress_frames(n=24):
+    return [arrow_shapes() + [chip()] + lit_ring(BC[0] + 0.5, BC[1] + 0.5, 5.4, 2.6, f, n, True)
+            for f in range(n)]
 
 
 # ---------------------------------------------------------------- izy
@@ -558,9 +670,11 @@ def classic_progress_frames(n=12):
 def build_registry():
     R = {}
 
-    def add(name, shapes, hs, aliases=(), anim=None):
+    def add(name, shapes, hs, aliases=(), anim=None, canvas=1.0, delay=None):
         frames = shapes if anim else [shapes]
-        R[name] = dict(frames=frames, hs=hs, delay=60 if anim else 0, aliases=list(aliases))
+        if delay is None:
+            delay = (45 if name == "pointer" else 40 if STYLE == "lit" else 60) if anim else 0
+        R[name] = dict(frames=frames, hs=hs, delay=delay, aliases=list(aliases), canvas=canvas)
 
     ctr = (C, C)
     izy = STYLE == "izy"
@@ -571,13 +685,21 @@ def build_registry():
         ["left_ptr", "arrow", "top_left_arrow", "right_ptr", "center_ptr"])
     add("text", ibeam(), ctr, ["xterm", "ibeam"])
     add("vertical-text", ibeam(90), ctr, ["vertical_text"])
-    add("pointer", (classic_hand("point") if classic else (izy_badge_cursor("link") if izy else pointer())),
-        POINTER_HS_C if classic else (arrow_hs if izy else POINTER_HS),
+    lit = STYLE == "lit"
+    add("pointer", (classic_hand("point") if classic else (izy_badge_cursor("link") if izy else
+                                                           (lit_pointer_frames() if lit else pointer()))),
+        POINTER_HS_C if classic else (arrow_hs if izy else (LIT_HS if lit else POINTER_HS)),
         ["hand1", "hand2", "pointing_hand", "hand",
-         "9d800788f1b08800ae810202380a0822", "e29285e634086352946a0e7090d73106"])
-    add("wait", (classic_wait_frames() if classic else (izy_wait_frames() if izy else wait_frames())),
+         "9d800788f1b08800ae810202380a0822", "e29285e634086352946a0e7090d73106"], anim=lit, canvas=LIT_CANVAS if lit else 1.0)
+    if lit:
+        # Played by the compositor around the looping "pointer": once on entering a link, once on leaving.
+        add("ul-pointer-in", lit_pointer_in(), LIT_HS, anim=True, canvas=LIT_CANVAS, delay=28)
+        add("ul-pointer-out", lit_pointer_out(), LIT_HS, anim=True, canvas=LIT_CANVAS, delay=28)
+    add("wait", (classic_wait_frames() if classic else (izy_wait_frames() if izy else
+                                                        (lit_wait_frames() if lit else wait_frames()))),
         ctr, ["watch"], anim=True)
-    add("progress", (classic_progress_frames() if classic else (izy_progress_frames() if izy else progress_frames())),
+    add("progress", (classic_progress_frames() if classic else (izy_progress_frames() if izy else
+                                                                (lit_progress_frames() if lit else progress_frames()))),
         arrow_hs, ["left_ptr_watch", "half-busy", "08e8e1c95fe2fc01f976f1e063a24ccd",
                    "3ecb610c1bf2410f44200f48c40d3599"], anim=True)
     add("crosshair", crosshair(), ctr, ["cross", "tcross"])
@@ -674,11 +796,12 @@ def hotspot_px(hs, size):
     return max(0, int(round(hs[0] * k))), max(0, int(round(hs[1] * k)))
 
 
-def render(skin, shapes, hs, size, pad=0):
+def render(skin, shapes, hs, size, pad=0, canvas=1.0):
     k = size / U
     hx, hy = hotspot_px(hs, size)
     tx, ty = hx + 0.5 - hs[0] * k, hy + 0.5 - hs[1] * k
-    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, size + 2 * pad, size + 2 * pad)
+    side = int(round(size * canvas))
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, side + 2 * pad, side + 2 * pad)
     c = cairo.Context(surf)
     c.set_antialias(cairo.ANTIALIAS_BEST)
     c.translate(tx + pad, ty + pad)
@@ -702,6 +825,7 @@ def render(skin, shapes, hs, size, pad=0):
             c.set_line_width((edge_w * sh.get("ew", 1.0) if sh["edge"] else 0) + 2 * out_w)
             c.stroke()
         else:
+            c.set_source_rgba(*skin.outline, sh["alpha"] if sh.get("fade") else 1.0)
             c.move_to(*sh["pts"][0])
             for p in sh["pts"][1:]:
                 c.line_to(*p)
@@ -748,6 +872,14 @@ def render(skin, shapes, hs, size, pad=0):
                 c.set_line_join(cairo.LINE_JOIN_MITER)
                 c.set_line_width(edge_w * sh.get("ew", 1.0))
                 c.stroke()
+            if sh.get("hl"):
+                c.set_source_rgba(1, 1, 1, 0.92)
+                c.set_line_cap(cairo.LINE_CAP_ROUND)
+                c.set_line_width(max(0.9 * s * px, 1.0 * px))
+                for a, b in top_edges(sh["sub"][0]):
+                    c.move_to(*a)
+                    c.line_to(*b)
+                    c.stroke()
         else:
             c.move_to(*sh["pts"][0])
             for p in sh["pts"][1:]:
@@ -763,15 +895,16 @@ def render(skin, shapes, hs, size, pad=0):
     return surf, (hx, hy)
 
 
-def is_clipped(skin, shapes, hs, size):
+def is_clipped(skin, shapes, hs, size, canvas=1.0):
     """Render on a padded canvas; True if any visible ink falls outside size x size."""
     pad = 8
-    surf, _ = render(skin, shapes, hs, size, pad)
-    n = size + 2 * pad
+    surf, _ = render(skin, shapes, hs, size, pad, canvas)
+    side = int(round(size * canvas))
+    n = side + 2 * pad
     d, st = surf.get_data(), surf.get_stride()
     for y in range(n):
         for x in range(n):
-            if (x < pad or y < pad or x >= pad + size or y >= pad + size) and d[y * st + x * 4 + 3] > 12:
+            if (x < pad or y < pad or x >= pad + side or y >= pad + side) and d[y * st + x * 4 + 3] > 12:
                 return True
     return False
 
@@ -812,8 +945,8 @@ def build_theme(skin_name, outdir, registry, keep=None, warn=None):
         images = []
         for size in SIZES:
             for fi, shapes in enumerate(cur["frames"]):
-                surf, (hx, hy) = render(skin, shapes, cur["hs"], size)
-                if warn is not None and fi == 0 and is_clipped(skin, shapes, cur["hs"], size):
+                surf, (hx, hy) = render(skin, shapes, cur["hs"], size, 0, cur.get("canvas", 1.0))
+                if warn is not None and fi == 0 and is_clipped(skin, shapes, cur["hs"], size, cur.get("canvas", 1.0)):
                     warn.append("%s/%s frame %d @%d touches the canvas edge" % (tname, name, fi, size))
                 if keep is not None:
                     rendered[(name, size, fi)] = (surf, (hx, hy))
@@ -829,6 +962,7 @@ def build_theme(skin_name, outdir, registry, keep=None, warn=None):
         desc = ("Ultimit Classic cursors (%s skin): the familiar arrow, a neko paw pointer and an I-beam, "
                 "white on a dark outline" if STYLE == "classic"
                 else "Ultimit Izy cursors (%s skin): white darts with an accent rim" if STYLE == "izy"
+                else "Ultimit Lit cursors (%s skin): lit-edge crystal shards, bracketed links, hex-ring busy" if STYLE == "lit"
                 else "Ultimit Shard cursors (%s skin): two-tone crystal shards and accent hairlines")
         f.write("[Icon Theme]\nName=%s\nComment=%s\nInherits=Adwaita\n" % (tname, desc % skin_name))
     if keep is not None:

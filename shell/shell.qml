@@ -85,10 +85,10 @@ ShellRoot {
         function get(): string { return Theme.accentOverride === "" ? "skin" : Theme.accentOverride; }
     }
 
-    IpcHandler {   // mouse cursor style: qs ipc call cursor set izy|shard|classic | get
+    IpcHandler {   // mouse cursor style: qs ipc call cursor set lit|izy|shard|classic | get
         target: "cursor"
         function set(style: string): string {
-            if (["izy", "shard", "classic"].indexOf(style) < 0) return "error: izy, shard or classic";
+            if (["lit", "izy", "shard", "classic"].indexOf(style) < 0) return "error: lit, izy, shard or classic";
             Config.cursorStyle = style;   // Persist saves it; install-cursors.sh applies at next login
             return "ok";
         }

@@ -365,7 +365,7 @@ void input_update_pointer_focus(struct ul_server *server, uint32_t time_msec) {
 		wlr_seat_pointer_notify_motion(server->seat, time_msec, sx, sy);
 		check_constraint(server, surface, sx, sy);
 	} else {
-		wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr, edge_cursor(edges));
+		input_set_xcursor(server, edge_cursor(edges));
 		/* notify_: a drag in progress also leaves the surface it was over. */
 		wlr_seat_pointer_notify_clear_focus(server->seat);
 	}
@@ -759,6 +759,12 @@ static void cursor_button(struct wl_listener *listener, void *data) {
 		}
 	}
 
+	if (input_cursor_on_link()) {
+		anim_hit_marker(server, server->cursor->x, server->cursor->y);
+	} else {
+		anim_click_ripple(server, server->cursor->x, server->cursor->y);
+	}
+
 	double sx, sy;
 	struct ul_view *view;
 	struct wlr_surface *surface = surface_at(server, server->cursor->x, server->cursor->y,
@@ -866,13 +872,149 @@ static void cursor_frame(struct wl_listener *listener, void *data) {
 	wlr_seat_pointer_notify_frame(server->seat);
 }
 
+/* ---- animated cursors -------------------------------------------------------
+ * wlr_cursor_set_xcursor shows only the first frame of a themed cursor, so the busy cursors
+ * (wait, progress) would stand still. Cursors with several frames are stepped here instead:
+ * each frame becomes a buffer once, and a timer swaps them at the theme's delays.
+ * The link pointer ("pointer") also gets a fade: a theme that ships "ul-pointer-in" and
+ * "ul-pointer-out" has the first played once when the pointer lands on a link (then "pointer"
+ * loops) and the second played once when it leaves, before the next cursor shows. */
+
+#define CURSOR_FRAMES_MAX 48
+static int cursor_anim_tick(void *data);
+static struct {
+	struct ul_server *server;
+	struct wl_event_source *timer;
+	struct wlr_buffer *buf[CURSOR_FRAMES_MAX];
+	int hx[CURSOR_FRAMES_MAX], hy[CURSOR_FRAMES_MAX];
+	uint32_t delay[CURSOR_FRAMES_MAX];
+	int n, cur;
+	bool loop;
+	enum { AFTER_NONE, AFTER_POINTER, AFTER_PENDING } after;
+	char pending[64];  /* the cursor to show once the fade-out is done */
+	char shown[64];    /* the shape the client last asked for */
+	bool on_link;      /* that shape is "pointer" and not on its way out */
+} ca;
+
+void input_cursor_anim_stop(void) {
+	if (ca.timer) {
+		wl_event_source_timer_update(ca.timer, 0);
+	}
+	for (int i = 0; i < ca.n; i++) {
+		wlr_buffer_drop(ca.buf[i]);
+		ca.buf[i] = NULL;
+	}
+	ca.n = 0;
+	ca.after = AFTER_NONE;
+}
+
+bool input_cursor_on_link(void) {
+	return ca.on_link;
+}
+
+static void cursor_show_frame(void) {
+	wlr_cursor_set_buffer(ca.server->cursor, ca.buf[ca.cur], ca.hx[ca.cur], ca.hy[ca.cur], 1.0f);
+	uint32_t d = ca.delay[ca.cur];
+	wl_event_source_timer_update(ca.timer, d ? d : 60);
+}
+
+/* Start the frames of `name`; false if it has none to step (nothing is changed then). */
+static bool cursor_play(struct ul_server *server, const char *name, bool loop) {
+	struct wlr_xcursor *xc = wlr_xcursor_manager_get_xcursor(server->cursor_mgr, name, 1);
+	if (!xc || xc->image_count < 2 || xc->image_count > CURSOR_FRAMES_MAX) {
+		return false;
+	}
+	input_cursor_anim_stop();
+	for (unsigned i = 0; i < xc->image_count; i++) {
+		struct wlr_xcursor_image *im = xc->images[i];
+		ca.buf[i] = buffer_from_argb(im->buffer, im->width, im->height);
+		if (!ca.buf[i]) {
+			ca.n = i;
+			input_cursor_anim_stop();
+			return false;
+		}
+		ca.hx[i] = im->hotspot_x;
+		ca.hy[i] = im->hotspot_y;
+		ca.delay[i] = im->delay;
+	}
+	ca.n = xc->image_count;
+	ca.cur = 0;
+	ca.loop = loop;
+	ca.server = server;
+	if (!ca.timer) {
+		ca.timer = wl_event_loop_add_timer(wl_display_get_event_loop(server->display), cursor_anim_tick, NULL);
+	}
+	cursor_show_frame();
+	return true;
+}
+
+static void cursor_set_now(struct ul_server *server, const char *name) {
+	if (!cursor_play(server, name, true)) {
+		input_cursor_anim_stop();
+		wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr, name);
+	}
+}
+
+static int cursor_anim_tick(void *data) {
+	if (ca.n < 2) {
+		return 0;
+	}
+	if (ca.cur + 1 < ca.n) {
+		ca.cur++;
+		cursor_show_frame();
+		return 0;
+	}
+	if (ca.loop) {
+		ca.cur = 0;
+		cursor_show_frame();
+		return 0;
+	}
+	/* a one-shot ended */
+	struct ul_server *server = ca.server;
+	int after = ca.after;
+	char pending[64];
+	snprintf(pending, sizeof(pending), "%s", ca.pending);
+	if (after == AFTER_POINTER) {
+		cursor_set_now(server, "pointer");
+	} else if (after == AFTER_PENDING) {
+		ca.on_link = false;
+		cursor_set_now(server, pending);
+	}
+	return 0;
+}
+
+void input_set_xcursor(struct ul_server *server, const char *name) {
+	bool to_link = strcmp(name, "pointer") == 0;
+	bool was_link = ca.on_link;
+	snprintf(ca.shown, sizeof(ca.shown), "%s", name);
+	if (to_link) {
+		if (was_link) {
+			return; /* already there (the client repeats the request) */
+		}
+		ca.on_link = true;
+		if (cursor_play(server, "ul-pointer-in", false)) {
+			ca.after = AFTER_POINTER;
+			return;
+		}
+		cursor_set_now(server, name);
+		return;
+	}
+	if (was_link && cursor_play(server, "ul-pointer-out", false)) {
+		ca.on_link = false;
+		ca.after = AFTER_PENDING;
+		snprintf(ca.pending, sizeof(ca.pending), "%s", name);
+		return;
+	}
+	ca.on_link = false;
+	cursor_set_now(server, name);
+}
+
 static void request_set_shape(struct wl_listener *listener, void *data) {
 	struct ul_server *server = wl_container_of(listener, server, request_set_shape);
 	struct wlr_cursor_shape_manager_v1_request_set_shape_event *event = data;
 	if (server->cursor_mode == UL_CURSOR_PASSTHROUGH &&
 			event->seat_client == server->seat->pointer_state.focused_client) {
-		wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr,
-			wlr_cursor_shape_v1_name(event->shape));
+		input_set_xcursor(server, wlr_cursor_shape_v1_name(event->shape));
 	}
 }
 
@@ -1132,6 +1274,8 @@ static void request_cursor(struct wl_listener *listener, void *data) {
 	struct wlr_seat_pointer_request_set_cursor_event *event = data;
 	if (server->cursor_mode == UL_CURSOR_PASSTHROUGH &&
 			event->seat_client == server->seat->pointer_state.focused_client) {
+		input_cursor_anim_stop();
+		ca.on_link = false;
 		wlr_cursor_set_surface(server->cursor, event->surface,
 			event->hotspot_x, event->hotspot_y);
 	}
@@ -1190,6 +1334,8 @@ bool input_set_cursor_theme(struct ul_server *server, const char *name, int size
 	}
 	struct wlr_xcursor_manager *old = server->cursor_mgr;
 	server->cursor_mgr = mgr;
+	input_cursor_anim_stop();
+	ca.on_link = false;
 	wlr_cursor_set_xcursor(server->cursor, mgr, "default");
 	wlr_xcursor_manager_destroy(old);
 	setenv("XCURSOR_THEME", name, true);

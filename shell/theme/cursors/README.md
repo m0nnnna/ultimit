@@ -1,4 +1,4 @@
-# Ultimit cursors (Izy, Shard and Classic)
+# Ultimit cursors (Lit, Izy, Shard and Classic)
 
 Xcursor themes for the Ultimit desktop, one per skin in `shell/Theme.qml`:
 `UltimitCursor-Mine`, `UltimitCursor-Amber`, `UltimitCursor-Silver`, `UltimitCursor-Verdant`
@@ -17,8 +17,23 @@ white and grey. Drawn as vector paths with pycairo at 24 (nominal), 32, 36, 48 a
 1.5x and HiDPI scales get a drawn size, not a scaled one); wait/progress are animated 12-frame hex
 rings (60 ms/frame) with one bright segment running round.
 
-Default style, **Izy** (Settings > Appearance > Mouse cursor, `"cursorStyle": "izy"` in
-shell.json, or `--style izy`; `"shard"` picks the Shard set above; `"classic"` the Classic set
+Default style, **Lit** (`"cursorStyle": "lit"`, or `--style lit`): Shard's crystal shapes with the
+windows' light-from-above rule: a bright line on every upward-facing edge of the arrow. The link
+pointer is the arrow inside four big corner brackets centred on its tip (the hotspot) that breathe
+(tighten and relax) over a 12-frame loop; the image is 1.45x the nominal size so the arrow keeps its
+normal size. The compositor fades them: a theme that ships `ul-pointer-in` and `ul-pointer-out` has
+the first played once on landing on a link (then `pointer` loops) and the second once on leaving
+(input.c; wlroots itself only shows a cursor's first frame, so the compositor steps all multi-frame
+cursors). A click on a link also pops a hit marker (four white diagonal ticks, anim.c) in place of
+the hex ripple. Wait is a
+hexagon ring with a bright segment running round it, progress an arrow whose badge ring draws
+itself. Everything else (text, resize, move, badges) is Shard's. The click ripple that goes with it
+is the compositor's, not the theme's: a hexagon in the skin's accent grows from every click
+(`[effects] click_ripple = false` turns it off; it also follows the motion setting and stays off
+while a fullscreen window, a game, has focus).
+
+**Izy** (`"cursorStyle": "izy"` in
+shell.json, or `--style izy`; Settings > Appearance > Mouse cursor picks any style; `"shard"` picks the Shard set above; `"classic"` the Classic set
 below). A white dart with a thin rim and a wedge in the notch in the skin's accent, plain accent
 badges beside it (link chain, ?, +, ⊘, square, ...) instead of chips, and dashed round rings for
 wait/progress. The other cursors keep their shapes, drawn white with an accent rim. Everything has
