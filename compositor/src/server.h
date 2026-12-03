@@ -61,6 +61,7 @@ enum ul_snap_zone {
 };
 
 #define UL_SNAP_MAX 8          /* most widths in the Super+Left/Right cycle ([windows] snap_widths) */
+#define UL_SNAP_BARRIER 60     /* px of push needed to drag a window across an edge shared with another output */
 #define UL_SNAP_EDGE 6         /* px from the screen edge that arms drag-to-snap */
 #define UL_ALTTAB_MAX 64
 #define UL_ALTTAB_DELAY_MS 150 /* a quicker Alt+Tab never shows the overlay */
@@ -235,6 +236,8 @@ struct ul_server {
 	 * top edge the pointer is on ("" = none), so only changes are sent to subscribers. */
 	char edge_output[64];
 
+	double edge_push;  /* drag-move: px pushed against a shared output edge */
+	bool edge_stuck;   /* the barrier is holding the pointer at that edge */
 	/* Alt+Tab switcher (alttab.c) */
 	struct {
 		bool active;

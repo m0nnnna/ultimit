@@ -4,6 +4,7 @@
  * constraints (locking or confining the cursor to the game window).
  */
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -410,19 +411,21 @@ void input_snap_preview_hide(struct ul_server *server) {
 
 /* Where would the dragged window land if released now? Left/right screen
  * edge: that half of the output; top edge: maximized. Edges shared with
- * another output don't count, so crossing monitors never snaps. */
+ * another output only count while the edge barrier holds the pointer there. */
 static void update_snap_zone(struct ul_server *server) {
 	double cx = server->cursor->x, cy = server->cursor->y;
 	struct ul_output *out = output_at(server, cx, cy);
 	enum ul_snap_zone zone = UL_ZONE_NONE;
 	if (out && server->grabbed_view && !server->grabbed_view->fullscreen) {
 		struct wlr_box a = out->full_area;
-		if (cx <= a.x + UL_SNAP_EDGE && !output_at(server, a.x - 1, cy)) {
+		/* A shared edge arms only while the pointer is held there by the barrier. */
+		bool st = server->edge_stuck;
+		if (cx <= a.x + UL_SNAP_EDGE && (st || !output_at(server, a.x - 1, cy))) {
 			zone = UL_ZONE_LEFT;
 		} else if (cx >= a.x + a.width - 1 - UL_SNAP_EDGE &&
-				!output_at(server, a.x + a.width, cy)) {
+				(st || !output_at(server, a.x + a.width, cy))) {
 			zone = UL_ZONE_RIGHT;
-		} else if (cy <= a.y + UL_SNAP_EDGE && !output_at(server, cx, a.y - 1)) {
+		} else if (cy <= a.y + UL_SNAP_EDGE && (st || !output_at(server, cx, a.y - 1))) {
 			zone = UL_ZONE_MAXIMIZE;
 		}
 	}
@@ -585,6 +588,35 @@ static void process_motion(struct ul_server *server, uint32_t time_msec) {
 	edge_check(server);
 }
 
+/* Dragging a window across an edge shared with another output: hold the pointer at the
+ * edge until it has been pushed UL_SNAP_BARRIER px past it, so the edge snap zone has
+ * time to arm (and a deliberate push still crosses to the next monitor). */
+static void edge_barrier(struct ul_server *server, double *dx, double *dy) {
+	double cx = server->cursor->x, cy = server->cursor->y;
+	struct ul_output *from = output_at(server, cx, cy);
+	struct ul_output *to = output_at(server, cx + *dx, cy + *dy);
+	if (!from || !to || from == to) {
+		server->edge_push = 0;
+		server->edge_stuck = false;
+		return;
+	}
+	server->edge_push += hypot(*dx, *dy);
+	if (server->edge_push >= UL_SNAP_BARRIER) {
+		server->edge_push = 0;
+		server->edge_stuck = false;
+		return; /* pushed through */
+	}
+	struct wlr_box a = from->full_area;
+	double nx = cx + *dx, ny = cy + *dy;
+	if (nx < a.x) nx = a.x;
+	if (nx > a.x + a.width - 1) nx = a.x + a.width - 1;
+	if (ny < a.y) ny = a.y;
+	if (ny > a.y + a.height - 1) ny = a.y + a.height - 1;
+	*dx = nx - cx;
+	*dy = ny - cy;
+	server->edge_stuck = true;
+}
+
 static void handle_motion(struct ul_server *server, struct wlr_input_device *device,
 		uint32_t time_msec, double dx, double dy, double udx, double udy) {
 	idle_activity(server);
@@ -632,6 +664,9 @@ static void handle_motion(struct ul_server *server, struct wlr_input_device *dev
 			return;
 		}
 	}
+	if (server->cursor_mode == UL_CURSOR_MOVE) {
+		edge_barrier(server, &dx, &dy);
+	}
 	wlr_cursor_move(server->cursor, device, dx, dy);
 	wlr_scene_node_set_position(&server->drag_icons->node,
 		(int)server->cursor->x, (int)server->cursor->y);
@@ -663,6 +698,8 @@ static void end_interactive(struct ul_server *server) {
 	server->cursor_mode = UL_CURSOR_PASSTHROUGH;
 	server->grabbed_view = NULL;
 	server->restore_on_drag = false;
+	server->edge_push = 0;
+	server->edge_stuck = false;
 	input_snap_preview_hide(server);
 }
 
