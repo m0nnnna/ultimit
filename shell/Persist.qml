@@ -65,6 +65,7 @@ Scope {
         Config.reactAudio = r.audio !== false;
         Config.reactWorkspace = r.workspace !== false;
         Config.tickerOn = a.tickerOn !== false;
+        Config.weatherUnit = ["c", "f"].indexOf(a.weatherUnit) >= 0 ? a.weatherUnit : "auto";
         Config.tickerNotifs = a.tickerNotifs !== false;
         Config.uiSounds = a.uiSounds === true;
         Config.uiSoundVolume = Math.max(0, Math.min(100, Math.round(a.uiSoundVolume)));
@@ -79,6 +80,7 @@ Scope {
         if (a.decodeText !== Config.decodeText) { a.decodeText = Config.decodeText; changed = true; }
         if (JSON.stringify(a.wallpaperReact) !== JSON.stringify(r)) { a.wallpaperReact = r; changed = true; }
         if (a.tickerOn !== Config.tickerOn) { a.tickerOn = Config.tickerOn; changed = true; }
+        if (a.weatherUnit !== Config.weatherUnit) { a.weatherUnit = Config.weatherUnit; changed = true; }
         if (a.tickerNotifs !== Config.tickerNotifs) { a.tickerNotifs = Config.tickerNotifs; changed = true; }
         if (a.uiSounds !== Config.uiSounds) { a.uiSounds = Config.uiSounds; changed = true; }
         if (a.uiSoundVolume !== Config.uiSoundVolume) { a.uiSoundVolume = Config.uiSoundVolume; changed = true; }
@@ -99,6 +101,7 @@ Scope {
         }
         Feeds.urls = root.envFeeds ? root.envFeedList() : root.cleanFeeds(a.feeds);
         Feeds.start();
+        Weather.start();
     }
     function envFeedList() { const e = Quickshell.env("ULTIMIT_FEEDS").trim(); return e === "-" ? [] : cleanFeeds(e.split(/[\s,]+/)); }
     // Keep only http(s) URLs, no duplicates.
@@ -332,6 +335,7 @@ Scope {
             property bool decodeText: true
             property var wallpaperReact: ({ pointer: true, audio: true, workspace: true })
             property bool tickerOn: true          // news ticker in the top bar
+            property string weatherUnit: "auto"   // auto | c | f
             property bool tickerNotifs: true      // notifications crawl in it
             property bool uiSounds: false
             property int uiSoundVolume: 40

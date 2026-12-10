@@ -47,3 +47,6 @@ singleton Anim 1.0 Anim.qml
 HouseCard 1.0 HouseCard.qml
 LockView 1.0 LockView.qml
 LockFx 1.0 LockFx.qml
+WeatherIcon 1.0 WeatherIcon.qml
+RainLayer 1.0 RainLayer.qml
+WeatherCard 1.0 WeatherCard.qml

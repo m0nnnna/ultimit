@@ -171,9 +171,10 @@ Singleton {
     // Right side of the top bar, left to right. Each name is a component file
     // components/bar/<Name>Item.qml (the "plugin" slot sits before the first one: TopBar.qml pluginSlot).
     // Add an item: drop a file in components/bar/ and list its name here.
-    property var barItems: ["Privacy", "Network", "Bluetooth", "Sound", "Battery", "Bell", "Claude", "Tray", "Clock"]
+    property var barItems: ["Privacy", "Network", "Bluetooth", "Sound", "Battery", "Bell", "Tray", "Weather", "Clock"]
     // News ticker inside the top bar (Settings > News).
     property bool tickerOn: true
+    property string weatherUnit: "auto"   // auto (by locale) | c | f
     // Desktop notifications also crawl in the ticker, newest first, until read or this old.
     property bool tickerNotifs: true
     property int tickerNotifMinutes: 10

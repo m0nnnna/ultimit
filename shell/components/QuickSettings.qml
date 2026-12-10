@@ -43,7 +43,7 @@ PanelWindow {
     Connections {
         target: SysState
         function onQsOpenChanged() {
-            if (SysState.qsOpen) { win.pwFor = ""; win.wifiOpen = false; win.btOpen = false; win.outOpen = false; win.tipText = ""; powerRow.disarmAll(); keys.forceActiveFocus(); }
+            if (SysState.qsOpen) { Weather.touch(); win.pwFor = ""; win.wifiOpen = false; win.btOpen = false; win.outOpen = false; win.tipText = ""; powerRow.disarmAll(); keys.forceActiveFocus(); }
         }
     }
     Connections {
@@ -334,6 +334,9 @@ PanelWindow {
                         font.family: Theme.ui; font.pixelSize: Theme.type.body
                     }
                 }
+
+                // ================= weather =================
+                WeatherCard { width: parent.width; active: SysState.qsOpen }
 
                 // ================= toggle tiles =================
                 Grid {
