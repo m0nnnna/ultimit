@@ -30,6 +30,7 @@
  *   close_animation = true        a closing window collapses into its accent line
  *   minimize_animation = true     minimize/restore shrink into / grow out of the rail
  *   click_ripple = true           a hex ring ripples out from every click (never over a game)
+ *   hit_marker = true             a click on a link pops hit-marker ticks instead of the ripple
  *
  * The focus fade and the animations also follow ULTIMIT_ANIMATIONS=0 and the shell's
  * motion setting. Missing file or keys fall back to these defaults.
@@ -76,6 +77,7 @@ static void set_defaults(struct ul_config *c) {
 		.close_anim = true,
 		.minimize_anim = true,
 		.click_ripple = true,
+		.hit_marker = true,
 	};
 	snprintf(c->layout, sizeof(c->layout), "us");
 }
@@ -168,6 +170,7 @@ void config_load(struct ul_server *server) {
 			else if (strcmp(key, "close_animation") == 0) c->close_anim = parse_bool(val);
 			else if (strcmp(key, "minimize_animation") == 0) c->minimize_anim = parse_bool(val);
 			else if (strcmp(key, "click_ripple") == 0) c->click_ripple = parse_bool(val);
+			else if (strcmp(key, "hit_marker") == 0) c->hit_marker = parse_bool(val);
 		}
 	}
 	fclose(f);

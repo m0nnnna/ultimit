@@ -25,7 +25,8 @@ normal size. The compositor fades them: a theme that ships `ul-pointer-in` and `
 the first played once on landing on a link (then `pointer` loops) and the second once on leaving
 (input.c; wlroots itself only shows a cursor's first frame, so the compositor steps all multi-frame
 cursors). A click on a link also pops a hit marker (four white diagonal ticks, anim.c) in place of
-the hex ripple. Wait is a
+the hex ripple (`[effects] hit_marker = false`, or Appearance > Mouse cursor, turns it off and the ripple
+stays). Wait is a
 hexagon ring with a bright segment running round it, progress an arrow whose badge ring draws
 itself. Everything else (text, resize, move, badges) is Shard's. The click ripple that goes with it
 is the compositor's, not the theme's: a hexagon in the skin's accent grows from every click

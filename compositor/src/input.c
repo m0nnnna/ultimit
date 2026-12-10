@@ -759,7 +759,7 @@ static void cursor_button(struct wl_listener *listener, void *data) {
 		}
 	}
 
-	if (input_cursor_on_link()) {
+	if (server->config.hit_marker && input_cursor_on_link()) {
 		anim_hit_marker(server, server->cursor->x, server->cursor->y);
 	} else {
 		anim_click_ripple(server, server->cursor->x, server->cursor->y);

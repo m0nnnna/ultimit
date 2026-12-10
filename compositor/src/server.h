@@ -96,6 +96,7 @@ struct ul_config {
 	bool close_anim;       /* window close animation */
 	bool minimize_anim;    /* minimize/restore animation toward the rail */
 	bool click_ripple;     /* hex ring ripple at every click */
+	bool hit_marker;       /* hit marker ticks at a click on a link */
 };
 
 /* One [connector] section of ~/.config/ultimit/displays.conf (config.c),

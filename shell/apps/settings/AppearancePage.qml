@@ -236,6 +236,7 @@ Page {
     }
 
     EffectsSection { Layout.fillWidth: true }
+    HitMarkerRow { Layout.fillWidth: true }
 
     SectionLabel { text: "System" }
     // Reduced motion when off: window open/close/minimize, the focus sweep, panel transitions,

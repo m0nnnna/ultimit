@@ -800,7 +800,7 @@ void anim_click_ripple(struct ul_server *server, double x, double y) {
 /* The hit marker: four white diagonal ticks around the click point, the same call-out as a
  * crosshair hit. Shown instead of the ripple when the click lands on a link (the pointer shape). */
 void anim_hit_marker(struct ul_server *server, double x, double y) {
-	if (!server->config.click_ripple || !animations_enabled() ||
+	if (!server->config.hit_marker || !animations_enabled() ||
 			(server->focused_view && server->focused_view->fullscreen)) {
 		return;
 	}
