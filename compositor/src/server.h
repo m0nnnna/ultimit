@@ -298,6 +298,13 @@ struct ul_output {
 	bool blur_pending;
 	bool panel_blur_off; /* a fullscreen window is on this screen: shell panels over it aren't blurred */
 	struct wl_list layer_surfaces[4]; /* ul_layer_surface.link, per zwlr layer */
+	/* ULTIMIT_FRAME_STATS=1: frame pacing counters, logged every 2 s (output_frame_stats) */
+	struct {
+		int64_t last_ns, window_ns;
+		int events, drawn, late, build_fail;
+		int64_t sum_gap_ns, max_gap_ns, sum_cpu_ns, max_cpu_ns;
+		int64_t dmg_area; int dmg_n, dmg_x, dmg_y, dmg_w, dmg_h; /* damage of the last drawn frame */
+	} stats;
 
 	struct wl_listener frame;
 	struct wl_listener request_state;

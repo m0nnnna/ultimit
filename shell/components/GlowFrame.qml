@@ -61,7 +61,7 @@ Item {
             strokeWidth: w; strokeColor: root.tone(0.16); fillColor: "transparent"; capStyle: ShapePath.RoundCap
             strokeStyle: ShapePath.DashLine
             dashPattern: [root.lightLen / w, Math.max(1, root.perim - root.lightLen) / w]
-            dashOffset: -Fx.glowPhase * root.perim / w
+            dashOffset: root.moving ? -Fx.glowPhase * root.perim / w : 0   // not read while still: a hidden frame must not repaint its window at the clock's rate
             PathPolyline { path: root.pts }
         }
         ShapePath {
@@ -69,7 +69,7 @@ Item {
             strokeWidth: w; strokeColor: root.tone(0.7); fillColor: "transparent"; capStyle: ShapePath.RoundCap
             strokeStyle: ShapePath.DashLine
             dashPattern: [root.lightLen * 0.5 / w, Math.max(1, root.perim - root.lightLen * 0.5) / w]
-            dashOffset: -Fx.glowPhase * root.perim / w - root.lightLen * 0.25 / w
+            dashOffset: root.moving ? -Fx.glowPhase * root.perim / w - root.lightLen * 0.25 / w : 0
             PathPolyline { path: root.pts }
         }
     }

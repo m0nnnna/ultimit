@@ -6,6 +6,7 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include "server.h"
 #include "theme.h"
@@ -193,10 +194,63 @@ static struct ul_view *fullscreen_view_on(struct ul_output *output) {
 	return NULL;
 }
 
+static int64_t mono_ns(void) {
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+}
+
+static bool frame_stats_enabled(void) {
+	static int on = -1;
+	if (on < 0) {
+		const char *e = getenv("ULTIMIT_FRAME_STATS");
+		on = e && *e && strcmp(e, "0") != 0;
+	}
+	return on;
+}
+
+/* Count one frame event: the gap since the previous one, how long building and committing it
+ * took on the CPU (cpu_ns), and whether a frame was drawn. A gap over 1.5 refresh periods is
+ * "late": a missed vblank. Logs a summary every 2 s. */
+static void output_frame_stats(struct ul_output *o, int64_t t0, int64_t cpu_ns, bool drawn, bool failed) {
+	int64_t period = o->wlr_output->refresh > 0 ? 1000000000000LL / o->wlr_output->refresh : 16666667;
+	if (o->stats.last_ns) {
+		int64_t gap = t0 - o->stats.last_ns;
+		o->stats.sum_gap_ns += gap;
+		if (gap > o->stats.max_gap_ns) o->stats.max_gap_ns = gap;
+		if (gap * 2 > period * 3) o->stats.late++;
+	} else {
+		o->stats.window_ns = t0;
+	}
+	o->stats.last_ns = t0;
+	o->stats.events++;
+	if (drawn) o->stats.drawn++;
+	if (failed) o->stats.build_fail++;
+	o->stats.sum_cpu_ns += cpu_ns;
+	if (cpu_ns > o->stats.max_cpu_ns) o->stats.max_cpu_ns = cpu_ns;
+	if (t0 - o->stats.window_ns >= 2000000000LL) {
+		double secs = (t0 - o->stats.window_ns) / 1e9;
+		int n = o->stats.events > 1 ? o->stats.events - 1 : 1;
+		wlr_log(WLR_INFO, "frame-stats %s: %.1f events/s, %.1f drawn/s (refresh %.1f Hz), "
+			"gap avg %.2f max %.2f ms, late %d, cpu avg %.2f max %.2f ms, build-fail %d, last damage %d rect(s) at %d,%d %dx%d",
+			o->wlr_output->name, o->stats.events / secs, o->stats.drawn / secs,
+			o->wlr_output->refresh / 1000.0, o->stats.sum_gap_ns / 1e6 / n,
+			o->stats.max_gap_ns / 1e6, o->stats.late,
+			o->stats.sum_cpu_ns / 1e6 / o->stats.events, o->stats.max_cpu_ns / 1e6,
+			o->stats.build_fail, o->stats.dmg_n, o->stats.dmg_x, o->stats.dmg_y,
+			o->stats.dmg_w, o->stats.dmg_h);
+		memset(&o->stats, 0, sizeof o->stats);
+		o->stats.last_ns = t0;
+		o->stats.window_ns = t0;
+	}
+}
+
 static void output_frame(struct wl_listener *listener, void *data) {
 	struct ul_output *output = wl_container_of(listener, output, frame);
 	struct wlr_output *wlr_output = output->wlr_output;
 	struct wlr_scene_output *scene_output = output->scene_output;
+	int64_t stat_t0 = frame_stats_enabled() ? mono_ns() : 0;
+	bool stat_drawn = false, stat_failed = false;
 
 	/* Window animations step here, right before the frame is built, so
 	 * they move once per frame at this monitor's rate. */
@@ -219,7 +273,16 @@ static void output_frame(struct wl_listener *listener, void *data) {
 			wlr_output_state_set_adaptive_sync_enabled(&state, want_vrr);
 		}
 
-		if (wlr_scene_output_build_state(scene_output, &state, NULL)) {
+		stat_drawn = true;
+		if (stat_t0) {
+			pixman_box32_t *e = pixman_region32_extents(&scene_output->damage_ring.current);
+			output->stats.dmg_n = pixman_region32_n_rects(&scene_output->damage_ring.current);
+			output->stats.dmg_x = e->x1; output->stats.dmg_y = e->y1;
+			output->stats.dmg_w = e->x2 - e->x1; output->stats.dmg_h = e->y2 - e->y1;
+		}
+		if (!wlr_scene_output_build_state(scene_output, &state, NULL)) {
+			stat_failed = true;
+		} else {
 			state.tearing_page_flip = game && view_wants_tearing(game);
 			bool ok = wlr_output_commit_state(wlr_output, &state);
 			if (!ok && (state.tearing_page_flip || vrr_change)) {
@@ -245,6 +308,9 @@ static void output_frame(struct wl_listener *listener, void *data) {
 	 * its frames are paced by the game. */
 	if (moving && !game) {
 		wlr_output_schedule_frame(wlr_output);
+	}
+	if (stat_t0) {
+		output_frame_stats(output, stat_t0, mono_ns() - stat_t0, stat_drawn, stat_failed);
 	}
 }
 

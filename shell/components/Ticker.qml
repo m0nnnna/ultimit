@@ -87,7 +87,9 @@ Item {
             // or while a fullscreen window is up on any screen.
             NumberAnimation on x {
                 id: crawl
-                running: Config.motion && viewport.width > 0
+                // Not while the ticker is hidden (Config.tickerOn off, or the bar slid away): a hidden
+                // item's animation still runs, and every step repaints the whole bar.
+                running: Config.motion && root.visible && viewport.width > 0
                 paused: running && (hover.containsMouse || root.covered || Config.desktopPaused)
                 from: viewport.width
                 to: -msg.implicitWidth
