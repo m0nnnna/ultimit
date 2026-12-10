@@ -25,6 +25,7 @@ StatusIcon 1.0 StatusIcon.qml
 TrayMenu 1.0 TrayMenu.qml
 TrayAppCatcher 1.0 TrayAppCatcher.qml
 WallpaperArt 1.0 WallpaperArt.qml
+SnowLayer 1.0 SnowLayer.qml
 PhotoFrame 1.0 PhotoFrame.qml
 LockSurface 1.0 LockSurface.qml
 PopupMenu 1.0 PopupMenu.qml

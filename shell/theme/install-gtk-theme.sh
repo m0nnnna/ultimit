@@ -26,7 +26,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --skin) SKIN=$2; shift ;;
     --copy) ;;
-    *) echo "usage: $0 [--skin mine|amber|silver|verdant|sakura|paper|void]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--skin mine|amber|silver|verdant|sakura|paper|void|frostbite|blizzard]" >&2; exit 2 ;;
   esac
   shift
 done

@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en" data-skin="frostbite">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ULTIMIT SNOW - mockup</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;600;700&family=Saira:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* ULTIMIT SNOW: two skins (frostbite = night, blizzard = day) on the usual token set.
+   Same bones as mockup.html: chamfered panels, left rail, top bar, ticker, shard wallpaper.
+   What changes: palette, frost edges, snowfall, crystal (6-fold) rings instead of hexes. */
+:root[data-skin="frostbite"] {
+  --bg1: #040913; --bg2: #14304c;
+  --panel: rgba(9,20,36,.72); --panel-2: rgba(190,225,255,.06);
+  --rail: rgba(5,12,24,.8);
+  --fg: #eaf4ff; --dim: #8aa5c0;
+  --line: rgba(190,225,255,.18); --line-strong: rgba(190,225,255,.55);
+  --accent: #7fe0ff; --on-accent: #04101c; --accent2: #7dffc4;
+  --ok: #8fe3b0; --warn: #ffd98f; --bad: #ff8a8a;
+  --snow: 240,248,255; --crystal: 170,220,255; --glow: 127,224,255;
+  --frost: rgba(220,240,255,.9); --shadow: rgba(0,10,30,.55);
+  color-scheme: dark;
+}
+:root[data-skin="blizzard"] {
+  --bg1: #f4f9fe; --bg2: #b7cde3;
+  --panel: rgba(250,253,255,.78); --panel-2: rgba(30,70,120,.06);
+  --rail: rgba(236,244,251,.82);
+  --fg: #10202f; --dim: #54687d;
+  --line: rgba(30,70,110,.18); --line-strong: rgba(30,70,110,.5);
+  --accent: #1f6aa8; --on-accent: #ffffff; --accent2: #2aa58a;
+  --ok: #1f8a52; --warn: #a66b00; --bad: #c0392b;
+  --snow: 120,168,215; --crystal: 70,120,170; --glow: 31,106,168;
+  --frost: rgba(255,255,255,.95); --shadow: rgba(40,80,125,.22);
+  color-scheme: light;
+}
+:root {
+  --display: "Oxanium", "Eurostile", sans-serif;
+  --ui: "Saira", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --railw: 84px; --barh: 34px; --tickh: 26px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg1); color: var(--fg); font: 14px var(--ui); overflow: hidden; }
+#os { position: relative; height: 100%; overflow: hidden;
+  background: linear-gradient(180deg, var(--bg1) 0%, var(--bg2) 100%); transition: background .6s; }
+#wall, #snowfront { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#snowfront { pointer-events: none; z-index: 9000; }
+.cham { clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+
+/* ---- aurora / horizon ---- */
+#aurora { position: absolute; inset: 0 0 38% 0; pointer-events: none; opacity: .9; transition: opacity .6s;
+  background:
+   radial-gradient(60% 60% at 25% 20%, rgba(80,255,190,.22), transparent 70%),
+   radial-gradient(55% 55% at 70% 10%, rgba(90,170,255,.26), transparent 70%),
+   radial-gradient(40% 40% at 50% 35%, rgba(170,120,255,.14), transparent 70%);
+  filter: blur(18px); animation: sway 16s ease-in-out infinite alternate; }
+[data-skin="blizzard"] #aurora { opacity: .55;
+  background: radial-gradient(70% 60% at 50% 0%, rgba(255,255,255,.9), transparent 70%),
+              radial-gradient(40% 40% at 80% 20%, rgba(120,180,230,.35), transparent 70%); }
+@keyframes sway { from { transform: translateX(-3%) skewX(-2deg); } to { transform: translateX(3%) skewX(2deg); } }
+#drift { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; pointer-events: none; }
+#drift svg { width: 100%; height: 100%; display: block; }
+#drift .a { fill: rgba(var(--snow), .10); } #drift .b { fill: rgba(var(--snow), .22); } #drift .c { fill: rgba(var(--snow), .55); }
+[data-skin="blizzard"] #drift .a { fill: rgba(120,160,200,.16); } [data-skin="blizzard"] #drift .b { fill: rgba(255,255,255,.7); } [data-skin="blizzard"] #drift .c { fill: #fff; }
+
+/* ---- top bar ---- */
+#bar { position: absolute; left: var(--railw); right: 0; top: 0; height: var(--barh); z-index: 5000;
+  display: flex; align-items: center; gap: 18px; padding: 0 16px; background: var(--panel);
+  backdrop-filter: blur(14px) saturate(1.3); border-bottom: 1px solid var(--line); }
+#bar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent); opacity: .5; }
+#bar .app { font: 600 12px var(--display); letter-spacing: .18em; color: var(--accent); }
+#bar .menu { color: var(--dim); font-size: 13px; display: flex; gap: 16px; }
+#bar .sp { flex: 1; }
+#bar .st { font: 12px var(--mono); color: var(--dim); display: flex; gap: 14px; align-items: center; }
+#bar .st b { color: var(--fg); font-weight: 500; }
+#bar .temp { color: var(--accent); }
+#bar .clock { font: 600 13px var(--display); letter-spacing: .08em; }
+
+/* ---- rail ---- */
+#rail { position: absolute; left: 0; top: 0; bottom: 0; width: var(--railw); z-index: 5001;
+  background: var(--rail); backdrop-filter: blur(16px); border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; align-items: center; padding: 14px 0; gap: 10px; }
+#rail .logo { width: 46px; height: 46px; margin-bottom: 8px; }
+#rail .sep { width: 36px; height: 1px; background: var(--line); margin: 4px 0; }
+.rb { width: 52px; height: 52px; display: grid; place-items: center; position: relative; color: var(--dim);
+  background: var(--panel-2); border: 1px solid var(--line); cursor: pointer; transition: .18s; }
+.rb svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.rb:hover { color: var(--accent); border-color: var(--line-strong); box-shadow: 0 0 18px rgba(var(--glow), .35); }
+.rb.on { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 16px rgba(var(--glow), .3), inset 0 0 14px rgba(var(--glow), .12); }
+.rb.on::before { content: ""; position: absolute; left: -15px; top: 12px; bottom: 12px; width: 3px; background: var(--accent);
+  box-shadow: 0 0 10px var(--accent); }
+.rb .tip { position: absolute; left: 62px; top: 50%; transform: translateY(-50%); padding: 3px 8px; white-space: nowrap;
+  font: 11px var(--mono); letter-spacing: .12em; background: var(--panel); border: 1px solid var(--line); color: var(--fg);
+  opacity: 0; pointer-events: none; transition: .15s; }
+.rb:hover .tip { opacity: 1; }
+#rail .grow { flex: 1; }
+
+/* ---- windows ---- */
+.win { position: absolute; z-index: 100; background: var(--panel); backdrop-filter: blur(22px) saturate(1.4);
+  border: 1px solid var(--line); box-shadow: 0 24px 60px var(--shadow); }
+.win::before { /* frosted top edge: bright rim + tiny ice teeth */
+  content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 10px; pointer-events: none; z-index: 2;
+  background:
+   linear-gradient(180deg, var(--frost), transparent),
+   repeating-linear-gradient(90deg, transparent 0 14px, rgba(var(--snow), .9) 14px 15px);
+  opacity: .5; -webkit-mask: linear-gradient(180deg, #000 0, transparent 100%); mask: linear-gradient(180deg, #000 0, transparent 100%); }
+.win .ttl { height: 32px; display: flex; align-items: center; padding: 0 12px; gap: 10px; border-bottom: 1px solid var(--line);
+  font: 600 11px var(--display); letter-spacing: .24em; color: var(--accent); }
+.win .ttl .x { margin-left: auto; display: flex; gap: 6px; }
+.win .ttl .x i { width: 10px; height: 10px; border: 1px solid var(--line-strong); display: block; }
+.win .ttl .x i:last-child { background: var(--accent); border-color: var(--accent); }
+.win.focus { border-color: var(--line-strong); box-shadow: 0 24px 70px var(--shadow), 0 0 40px rgba(var(--glow), .14); }
+.sn { position: absolute; width: 90px; height: 14px; pointer-events: none; }
+
+/* DATA window */
+#w-data { left: 140px; top: 72px; width: 600px; height: 390px; }
+#w-data .body { display: grid; grid-template-columns: 150px 1fr; height: calc(100% - 32px); }
+.side { border-right: 1px solid var(--line); padding: 10px 0; font-size: 13px; }
+.side div { padding: 6px 14px; color: var(--dim); display: flex; gap: 8px; align-items: center; }
+.side div.on { color: var(--fg); background: linear-gradient(90deg, rgba(var(--glow), .2), transparent); box-shadow: inset 2px 0 var(--accent); }
+.side h6 { margin: 12px 14px 4px; font: 10px var(--mono); letter-spacing: .2em; color: var(--dim); opacity: .7; }
+.files { padding: 14px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-content: start; }
+.f { text-align: center; font-size: 12px; padding: 10px 4px; border: 1px solid transparent; }
+.f:hover { background: var(--panel-2); border-color: var(--line); }
+.f.sel { background: rgba(var(--glow), .14); border-color: var(--accent); }
+.f svg { width: 46px; height: 40px; display: block; margin: 0 auto 6px; }
+.f small { display: block; color: var(--dim); font: 10px var(--mono); }
+.crumb { padding: 8px 14px; font: 12px var(--mono); color: var(--dim); border-bottom: 1px solid var(--line); grid-column: 1 / -1; }
+.crumb b { color: var(--accent); font-weight: 500; }
+
+/* terminal / system window */
+#w-sys { right: 56px; top: 190px; width: 430px; height: 290px; }
+#w-sys .body { padding: 14px 16px; font: 12.5px/1.65 var(--mono); }
+.g { color: var(--dim); } .a { color: var(--accent); } .k { color: var(--accent2); }
+.meter { display: grid; grid-template-columns: 54px 1fr 44px; gap: 10px; align-items: center; margin: 6px 0; }
+.seg { display: flex; gap: 3px; height: 10px; }
+.seg i { flex: 1; background: var(--panel-2); border: 1px solid var(--line); transform: skewX(-20deg); }
+.seg i.f { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 8px rgba(var(--glow), .55); }
+.seg i.w { background: var(--warn); border-color: var(--warn); }
+
+/* notification */
+#toast { position: absolute; right: 22px; top: 52px; width: 300px; z-index: 5200; padding: 12px 14px 12px 16px;
+  background: var(--panel); border: 1px solid var(--line-strong); backdrop-filter: blur(18px); box-shadow: 0 18px 40px var(--shadow); }
+#toast::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent2); box-shadow: 0 0 12px var(--accent2); }
+#toast h5 { margin: 0 0 4px; font: 600 11px var(--display); letter-spacing: .2em; color: var(--accent2); }
+#toast p { margin: 0; font-size: 13px; color: var(--fg); }
+#toast small { color: var(--dim); font: 11px var(--mono); }
+
+/* wordmark + ticker */
+#mark { position: absolute; right: 38px; bottom: calc(var(--tickh) + 30px); text-align: right; z-index: 20; pointer-events: none; }
+#mark .w { font: 700 34px var(--display); letter-spacing: .22em; color: var(--fg); position: relative; display: inline-block;
+  text-shadow: 0 0 28px rgba(var(--glow), .5), 0 1px 0 rgba(var(--snow), .8); }
+#mark .w em { font-style: normal; color: var(--accent); font-weight: 400; }
+#mark .w b { color: var(--accent); }
+#mark .c { margin-top: 8px; font: 500 11px var(--mono); letter-spacing: .5em; color: var(--fg); opacity: .85;
+  text-shadow: 0 0 6px var(--bg1), 0 0 12px var(--bg1), 0 1px 0 rgba(var(--snow), .4); }
+#ticker { position: absolute; left: var(--railw); right: 0; bottom: 0; height: var(--tickh); z-index: 5000; display: flex; align-items: center;
+  background: var(--panel); border-top: 1px solid var(--line); backdrop-filter: blur(14px); overflow: hidden; font: 12px var(--mono); }
+#ticker .k { padding: 0 14px; height: 100%; display: flex; align-items: center; background: var(--accent); color: var(--on-accent);
+  letter-spacing: .22em; font-weight: 500; flex: none; }
+#ticker .m { display: inline-block; white-space: nowrap; color: var(--dim); animation: tick 75s linear infinite; }
+#ticker .m span { color: var(--fg); margin-right: 10px; } #ticker .m i { color: var(--accent); margin: 0 18px; font-style: normal; }
+@keyframes tick { from { transform: translateX(70vw); } to { transform: translateX(-100%); } }
+/* frost creeping in from the screen corners */
+#frost { position: absolute; inset: 0; pointer-events: none; z-index: 10;
+  background:
+   radial-gradient(ellipse 38% 46% at 100% 0, rgba(var(--snow), .20), transparent 70%),
+   radial-gradient(ellipse 30% 40% at 100% 100%, rgba(var(--snow), .16), transparent 70%),
+   radial-gradient(ellipse 26% 36% at 0 100%, rgba(var(--snow), .14), transparent 70%); }
+[data-skin="blizzard"] #frost { opacity: .7; }
+/* snow settled on the top edge of each window */
+.win::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 9px; pointer-events: none; z-index: 3;
+  background:
+   radial-gradient(circle at 12px 0, rgb(var(--snow)) 7px, transparent 7.5px) 0 0 / 31px 9px repeat-x,
+   radial-gradient(circle at 10px 0, rgba(var(--snow), .85) 5px, transparent 5.5px) 9px 0 / 23px 7px repeat-x,
+   linear-gradient(180deg, rgb(var(--snow)) 0 2px, transparent 2px);
+  filter: drop-shadow(0 1px 2px rgba(var(--glow), .5)); }
+.win.focus::before { opacity: .65; }
+
+/* controls (mockup only) */
+#ctl { position: absolute; z-index: 9500; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px;
+  background: var(--panel); border: 1px solid var(--line-strong); backdrop-filter: blur(18px); box-shadow: 0 10px 40px var(--shadow); }
+#ctl button { all: unset; cursor: pointer; padding: 7px 14px; font: 600 11px var(--display); letter-spacing: .2em; color: var(--dim); border: 1px solid transparent; }
+#ctl button:hover { color: var(--fg); }
+#ctl button.on { color: var(--on-accent); background: var(--accent); }
+#ctl label { display: flex; align-items: center; gap: 8px; padding: 0 10px; font: 10px var(--mono); letter-spacing: .15em; color: var(--dim); border-left: 1px solid var(--line); }
+#ctl input { width: 90px; accent-color: var(--accent); }
+
+@media (max-width: 1100px) { #w-sys { display: none; } #w-data { width: calc(100% - 200px); } #toast { width: 240px; } #mark .w { font-size: 26px; } }
+@media (max-height: 760px) { #w-data { height: 330px; } .files { grid-template-columns: repeat(3, 1fr); } }
+@media (prefers-reduced-motion: reduce) { #aurora { animation: none; } #ticker .m { animation: none; transform: translateX(14px); } }
+</style>
+
+<div id="os">
+  <canvas id="wall"></canvas>
+  <div id="aurora"></div>
+  <div id="drift"><svg viewBox="0 0 1600 300" preserveAspectRatio="none">
+    <path class="a" d="M0 150 C200 90 380 170 600 120 S1000 60 1250 130 S1500 100 1600 120 V300 H0Z"/>
+    <path class="b" d="M0 200 C260 150 420 230 700 190 S1100 140 1350 200 S1520 180 1600 190 V300 H0Z"/>
+    <path class="c" d="M0 250 C300 220 520 280 820 245 S1200 215 1600 250 V300 H0Z"/></svg></div>
+
+  <div id="rail">
+    <svg class="logo" viewBox="0 0 48 48" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round">
+      <path d="M24 3 42 13.5v21L24 45 6 34.5v-21Z"/><path d="M24 12v24M13.6 18l20.8 12M34.4 18 13.6 30"/>
+      <path d="M24 12l-3-3M24 12l3-3M24 36l-3 3M24 36l3 3" /><circle cx="24" cy="24" r="2.4" fill="var(--accent)"/></svg>
+    <div class="rb on"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="tip">DATA</span></div>
+    <div class="rb"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16"/><path d="M7 9l3 3-3 3M13 15h4"/></svg><span class="tip">TERMINAL</span></div>
+    <div class="rb"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span class="tip">WEB</span></div>
+    <div class="rb"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14"/><path d="m3 7 9 7 9-7"/></svg><span class="tip">MAIL</span></div>
+    <div class="rb"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/></svg><span class="tip">AUDIO</span></div>
+    <div class="sep"></div>
+    <div class="rb"><svg viewBox="0 0 24 24"><path d="M4 8h16l-1.5 11h-13zM8 8a4 4 0 0 1 8 0"/></svg><span class="tip">STORE</span></div>
+    <div class="rb"><svg viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M12 3l-2.5 2M12 3l2.5 2M12 21l-2.5-2M12 21l2.5-2"/></svg><span class="tip">EMBER</span></div>
+    <div class="grow"></div>
+    <div class="rb"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><span class="tip">SETTINGS</span></div>
+  </div>
+
+  <div id="frost"></div>
+  <div id="bar">
+    <span class="app">DATA</span><span class="menu"><span>File</span><span>Edit</span><span>View</span><span>Go</span></span>
+    <span class="sp"></span>
+    <span class="st"><span class="temp">&#10052; -4&deg;C</span><span>NET <b>&#8595;42</b></span><span>VOL <b>60</b></span><span>BAT <b>87%</b></span></span>
+    <span class="clock" id="clock">19:42</span>
+  </div>
+
+  <div class="win focus cham" id="w-data">
+    <div class="ttl">DATA <span style="color:var(--dim);font-weight:400;letter-spacing:.1em">/ home / mino / winter</span><span class="x"><i></i><i></i></span></div>
+    <div class="body">
+      <div class="side"><h6>PLACES</h6><div class="on">&#9670; Home</div><div>&#9670; Pictures</div><div>&#9670; Downloads</div><div>&#9670; Projects</div><h6>DEVICES</h6><div>&#9671; Cold Storage</div><div>&#9671; Backup</div></div>
+      <div>
+        <div class="crumb">~ / <b>winter</b> / snapshots</div>
+        <div class="files" id="files"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="win cham" id="w-sys">
+    <div class="ttl">SYSTEM<span class="x"><i></i><i></i></span></div>
+    <div class="body">
+      <div><span class="g">$</span> <span class="a">ultimitctl</span> skin set <span class="k">frostbite</span></div>
+      <div class="g">skin &rarr; <span id="skinname" class="k">frostbite</span> &middot; auto 07:00 / 19:00</div>
+      <div style="height:6px"></div>
+      <div class="meter"><span class="g">CPU</span><div class="seg" data-n="14" data-f="5"></div><span>27%</span></div>
+      <div class="meter"><span class="g">MEM</span><div class="seg" data-n="14" data-f="8"></div><span>8.1G</span></div>
+      <div class="meter"><span class="g">GPU</span><div class="seg" data-n="14" data-f="3"></div><span>14%</span></div>
+      <div class="meter"><span class="g">TEMP</span><div class="seg" data-n="14" data-f="4"></div><span>41&deg;C</span></div>
+      <div style="height:4px"></div>
+      <div class="g">snowfall <span class="a">on</span> &middot; crystals <span class="a">on</span> &middot; boot <span class="a">thaw</span></div>
+    </div>
+  </div>
+
+  <div id="toast" class="cham"><h5>&#10052; FIRST SNOW</h5><p>Backup finished. 12 snapshots, all verified.</p><small>BACKUP &middot; just now</small></div>
+
+  <div id="mark"><div class="w">[ ULTIMIT <b>SNOW</b> ]</div><div class="c">COLD  &middot;  CLEAR  &middot;  FAST</div></div>
+
+  <div id="ticker"><div class="k">NEWS</div><div class="m"><span>Winter solstice in 12 days</span><i>&#10052;</i><span>Kernel 7.0.1 lands with scheduler fixes</span><i>&#10052;</i><span>3 updates ready</span><i>&#10052;</i><span>Cold snap: the rail keeps its glow</span><i>&#10052;</i><span>Backup verified</span></div></div>
+
+  <div id="ctl">
+    <button data-s="frostbite" class="on">FROSTBITE</button><button data-s="blizzard">BLIZZARD</button><button data-s="auto">AUTO</button>
+    <label>SNOW <input id="dens" type="range" min="0" max="260" value="120"></label>
+  </div>
+  <canvas id="snowfront"></canvas>
+</div>
+
+<script>
+const root = document.documentElement, $ = s => document.querySelector(s);
+const wall = $('#wall'), wx = wall.getContext('2d'), front = $('#snowfront'), fx = front.getContext('2d');
+let W, H, flakes = [], shards = [], rings = [], dens = 120, auto = false;
+const rgb = n => getComputedStyle(root).getPropertyValue(n).trim();
+
+function fit() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  for (const c of [wall, front]) { c.width = innerWidth * d; c.height = innerHeight * d; c.getContext('2d').setTransform(d, 0, 0, d, 0, 0); }
+  W = innerWidth; H = innerHeight; seed();
+}
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function seed() {
+  shards = Array.from({ length: 22 }, () => ({ x: rnd(0, W), y: rnd(0, H * .75), r: rnd(40, 150), a: rnd(0, 6.28), v: rnd(-.0006, .0006), o: rnd(.05, .16) }));
+  rings = Array.from({ length: 5 }, () => ({ x: rnd(W * .15, W * .95), y: rnd(H * .1, H * .7), r: rnd(70, 190), a: rnd(0, 6.28), v: rnd(-.0004, .0004) }));
+  flakes = Array.from({ length: 260 }, () => mk(true));
+}
+function mk(any) { const z = Math.random(); return { x: rnd(0, W), y: any ? rnd(0, H) : -10, z, r: .8 + z * 2.6, vy: .25 + z * 1.1, ph: rnd(0, 6.28), sw: rnd(.2, 1) }; }
+
+function crystal(c, x, y, r, a, col, lw) { // 6-fold ice crystal
+  c.save(); c.translate(x, y); c.rotate(a); c.strokeStyle = col; c.lineWidth = lw; c.beginPath();
+  for (let i = 0; i < 6; i++) {
+    c.save(); c.rotate(i * Math.PI / 3);
+    c.moveTo(0, 0); c.lineTo(r, 0);
+    for (const t of [.45, .72]) { const bx = r * t, bl = r * (.28 - t * .12); c.moveTo(bx, 0); c.lineTo(bx + bl * .7, bl * .6); c.moveTo(bx, 0); c.lineTo(bx + bl * .7, -bl * .6); }
+    c.restore();
+  }
+  c.stroke(); c.beginPath(); c.arc(0, 0, r * .96, 0, 6.283); c.globalAlpha *= .35; c.stroke(); c.restore();
+}
+
+function drawWall() {
+  wx.clearRect(0, 0, W, H);
+  const crys = rgb('--crystal'), dark = root.dataset.skin === 'frostbite' || (root.dataset.skin === 'auto');
+  for (const s of shards) { // soft ice shards
+    s.a += s.v; wx.save(); wx.translate(s.x, s.y); wx.rotate(s.a); wx.globalAlpha = s.o;
+    wx.beginPath(); wx.moveTo(0, -s.r); wx.lineTo(s.r * .5, s.r * .2); wx.lineTo(-s.r * .3, s.r * .55); wx.closePath();
+    const g = wx.createLinearGradient(0, -s.r, 0, s.r); g.addColorStop(0, `rgba(${crys},.9)`); g.addColorStop(1, `rgba(${crys},0)`);
+    wx.fillStyle = g; wx.fill(); wx.strokeStyle = `rgba(${crys},.5)`; wx.lineWidth = 1; wx.stroke(); wx.restore();
+  }
+  for (const r of rings) { r.a += r.v; wx.globalAlpha = .22; crystal(wx, r.x, r.y, r.r, r.a, `rgb(${crys})`, 1); wx.globalAlpha = .1; crystal(wx, r.x, r.y, r.r * 1.35, -r.a * .6, `rgb(${crys})`, 1); }
+  wx.globalAlpha = 1;
+}
+function drawSnow(t) {
+  fx.clearRect(0, 0, W, H); const sn = rgb('--snow'), n = Math.min(dens, flakes.length);
+  for (let i = 0; i < n; i++) {
+    const f = flakes[i]; f.y += f.vy; f.x += Math.sin(t / 1100 + f.ph) * .4 * f.sw + .15;
+    if (f.y > H + 8) Object.assign(f, mk(false)); if (f.x > W + 8) f.x = -8;
+    fx.fillStyle = `rgba(${sn},${.35 + f.z * .55})`; fx.beginPath(); fx.arc(f.x, f.y, f.r, 0, 6.283); fx.fill();
+  }
+}
+let last = 0; function loop(t) { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { drawWall(); } drawSnow(t); requestAnimationFrame(loop); }
+
+// files
+const F = [['frost-01.png', 'img'], ['aurora.jpg', 'img'], ['cabin', 'dir'], ['ridge.mp4', 'vid'], ['notes.md', 'doc'], ['solstice', 'dir'], ['night-sky.raw', 'img'], ['skins.json', 'doc'], ['thaw.wav', 'aud'], ['drift.psd', 'img'], ['trail', 'dir'], ['readme', 'doc']];
+const ico = { dir: '<path d="M4 10h14l4 5h22v22H4z" />', img: '<rect x="6" y="6" width="34" height="28"/><path d="m8 30 10-10 8 8 6-6 8 8"/><circle cx="31" cy="14" r="3"/>', vid: '<rect x="6" y="8" width="34" height="26"/><path d="m20 14 12 7-12 7z"/>', doc: '<path d="M10 4h20l8 8v26H10z"/><path d="M30 4v8h8M16 20h16M16 27h16"/>', aud: '<path d="M18 30V8l16-3v22"/><circle cx="14" cy="30" r="4"/><circle cx="30" cy="27" r="4"/>' };
+$('#files').innerHTML = F.map((f, i) => `<div class="f ${i == 1 ? 'sel' : ''}"><svg viewBox="0 0 46 42" fill="none" stroke="${f[1] == 'dir' ? 'var(--accent)' : 'var(--dim)'}" stroke-width="1.6" stroke-linejoin="round">${ico[f[1]]}</svg>${f[0]}<small>${(i * 37 % 90 + 4)} KB</small></div>`).join('');
+document.querySelectorAll('.seg').forEach(s => { const n = +s.dataset.n, f = +s.dataset.f; s.innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < f ? (i > n - 4 ? 'w' : 'f') : ''}"></i>`).join(''); });
+
+// skin switching: frostbite / blizzard / auto (by clock)
+function setSkin(s) {
+  document.querySelectorAll('#ctl button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  auto = s === 'auto'; const eff = auto ? ((h => h >= 7 && h < 19 ? 'blizzard' : 'frostbite')(new Date().getHours())) : s;
+  root.dataset.skin = eff; $('#skinname').textContent = eff; seed();
+}
+document.querySelectorAll('#ctl button').forEach(b => b.onclick = () => setSkin(b.dataset.s));
+$('#dens').oninput = e => dens = +e.target.value;
+addEventListener('resize', fit);
+setInterval(() => $('#clock').textContent = new Date().toTimeString().slice(0, 5), 5000); $('#clock').textContent = new Date().toTimeString().slice(0, 5);
+const q = new URLSearchParams(location.search).get('skin'); if (q) setSkin(q);
+fit(); requestAnimationFrame(loop);
+</script>

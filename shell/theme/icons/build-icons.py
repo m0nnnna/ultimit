@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """build-icons.py - build the four Ultimit freedesktop icon themes from SVG templates.
 
-    build-icons.py OUTDIR [--skin mine|amber|silver|verdant|sakura|paper|void] [--sheet FILE.html]
+    build-icons.py OUTDIR [--skin mine|amber|silver|verdant|sakura|paper|void|frostbite|blizzard] [--sheet FILE.html]
 
 Reads ./templates/<context>/<name>.svg (placeholder colours, see make-templates.py),
 substitutes the per-skin palette and writes OUTDIR/Ultimit-<Skin>/ :
@@ -39,6 +39,10 @@ SKINS = {
                     folder="#f7b6d0", panel="#1e0915", inherits="Yaru-dark,Adwaita,hicolor"),
     "paper":   dict(accent="#0e7c70", fg="#1e1b15", dim="#675f4e", fill="#0e7c70", fillop="0.14",
                     folder="#0e7c70", panel="#fbf8f1", inherits="Yaru,Adwaita,hicolor"),
+    "frostbite": dict(accent="#7fe0ff", fg="#eaf4ff", dim="#8aa5c0", fill="#7fe0ff", fillop="0.15",
+                    folder="#a5ddf5", panel="#091424", inherits="Yaru-dark,Adwaita,hicolor"),
+    "blizzard": dict(accent="#1f6aa8", fg="#10202f", dim="#54687d", fill="#1f6aa8", fillop="0.14",
+                    folder="#1f6aa8", panel="#fafdff", inherits="Yaru,Adwaita,hicolor"),
     "void":    dict(accent="#4f9dff", fg="#e8ecf2", dim="#7c8596", fill="#4f9dff", fillop="0.15",
                     folder="#7fb6ff", panel="#000000", inherits="Yaru-dark,Adwaita,hicolor"),
 }

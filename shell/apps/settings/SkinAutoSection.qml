@@ -10,7 +10,7 @@ ColumnLayout {
     spacing: 14
 
     readonly property var a: Theme.skinAuto
-    readonly property var skinOptions: Object.keys(Theme.skins).map(k => ({ id: k, label: k }))
+    readonly property var skinOptions: Object.keys(Theme.skins).map(k => ({ id: k, label: k.charAt(0).toUpperCase() + k.slice(1) }))
     function set(patch) { Theme.skinAuto = Theme.cleanAuto(Object.assign({}, Theme.skinAuto, patch)); }
 
     SectionLabel { text: "Day / night" }
@@ -25,10 +25,8 @@ ColumnLayout {
         visible: root.a.enabled
         Layout.fillWidth: true
         spacing: 10
-        Text { text: "DAY SKIN"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 2.2 }
-        Chips { Layout.fillWidth: true; options: root.skinOptions; current: root.a.day; onPicked: id => root.set({ day: id }) }
-        Text { text: "NIGHT SKIN"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 2.2 }
-        Chips { Layout.fillWidth: true; options: root.skinOptions; current: root.a.night; onPicked: id => root.set({ night: id }) }
+        Dropdown { Layout.fillWidth: true; label: "Day skin"; options: root.skinOptions; current: root.a.day; onPicked: id => root.set({ day: id }) }
+        Dropdown { Layout.fillWidth: true; label: "Night skin"; options: root.skinOptions; current: root.a.night; onPicked: id => root.set({ night: id }) }
         RowLayout {
             spacing: 10
             Text { text: "DAY FROM"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 2.2 }

@@ -27,6 +27,8 @@ PanelWindow {
     WallpaperArt { id: cv; anchors.fill: parent; visible: !win.picture; active: win.visible && !win.picture && !win.covered && !Config.desktopPaused
                    animate: Config.motion && Config.wallpaperMotion
                    reactPointer: Config.reactPointer; reactAudio: Config.reactAudio }
+    // Snow over the shards or the picture (Frostbite / Blizzard; hidden on every other skin).
+    SnowLayer { anchors.fill: parent; running: win.visible && !win.covered && !Config.desktopPaused && Config.motion && Config.wallpaperMotion }
     // Reactive shards (settings: Appearance > Effects). The position is only stored; the art reads it
     // on its own step. A picture wallpaper has nothing to react.
     HoverHandler {

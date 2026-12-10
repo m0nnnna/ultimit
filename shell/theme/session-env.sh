@@ -19,6 +19,8 @@ case "$_ul_skin" in
 	sakura)  export GTK_THEME=Ultimit-Sakura;  _ul_scheme=prefer-dark ;;
 	paper)   export GTK_THEME=Ultimit-Paper;   _ul_scheme=prefer-light ;;
 	void)    export GTK_THEME=Ultimit-Void;    _ul_scheme=prefer-dark ;;
+	frostbite) export GTK_THEME=Ultimit-Frostbite; _ul_scheme=prefer-dark ;;
+	blizzard)  export GTK_THEME=Ultimit-Blizzard;  _ul_scheme=prefer-light ;;
 	*)       export GTK_THEME=Ultimit-Mine;    _ul_scheme=prefer-dark ;;
 esac
 
@@ -53,7 +55,7 @@ if [ -z "$QS_ICON_THEME" ]; then
 	if [ -z "$_us_skin" ] && [ -r "$HOME/.config/ultimit/shell.json" ]; then
 		_us_skin=$(sed -n 's/.*"skin"[[:space:]]*:[[:space:]]*"\([a-z]*\)".*/\1/p' "$HOME/.config/ultimit/shell.json" | head -n 1)
 	fi
-	case "$_us_skin" in mine|amber|silver|verdant|sakura|paper|void) ;; *) _us_skin=mine ;; esac
+	case "$_us_skin" in mine|amber|silver|verdant|sakura|paper|void|frostbite|blizzard) ;; *) _us_skin=mine ;; esac
 	_us_theme="Ultimit-$(printf %s "$_us_skin" | cut -c1 | tr a-z A-Z)$(printf %s "$_us_skin" | cut -c2-)"
 	if [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/$_us_theme/index.theme" ] \
 	   || [ -f "/usr/share/icons/$_us_theme/index.theme" ]; then

@@ -141,7 +141,7 @@ def skin():
     except (OSError, ValueError, AttributeError):
         s = ""
     s = os.environ.get("ULTIMIT_SKIN") or s
-    return s if s in ("mine", "amber", "silver", "verdant", "sakura", "paper", "void") else "mine"
+    return s if s in ("mine", "amber", "silver", "verdant", "sakura", "paper", "void", "frostbite", "blizzard") else "mine"
 
 
 def palette(name):

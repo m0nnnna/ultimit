@@ -12,7 +12,7 @@ import Quickshell
 Singleton {
     id: root
 
-    // One of: "mine", "amber", "silver", "verdant", "sakura", "paper", "void"
+    // One of: "mine", "amber", "silver", "verdant", "sakura", "paper", "void", "frostbite", "blizzard"
     property string skin: {
         const e = Quickshell.env("ULTIMIT_SKIN");
         return (e && e in root.skins) ? e : "mine";
@@ -81,6 +81,26 @@ Singleton {
             ok: "#2f7d32", warn: "#9a6200", bad: "#b3261e",
             shard: "255,253,247", edge: "96,80,52", shade: "110,92,58", hexc: "70,58,36",
             light: true
+        },
+        frostbite: {
+            bg1: "#040913", bg2: "#14304c",
+            panel: [9, 20, 36, .62], panel2: [190, 225, 255, .06], rail: [5, 12, 24, .72],
+            fg: "#eaf4ff", dim: "#8aa5c0",
+            line: [190, 225, 255, .18], lineStrong: [190, 225, 255, .55],
+            accent: "#7fe0ff", onAccent: "#04101c",
+            ok: "#8fe3b0", warn: "#ffd98f", bad: "#ff8a8a",
+            shard: "225,242,255", edge: "190,225,255", shade: "0,20,50", hexc: "170,220,255",
+            light: false, snow: "240,248,255"
+        },
+        blizzard: {
+            bg1: "#f4f9fe", bg2: "#b7cde3",
+            panel: [250, 253, 255, .66], panel2: [30, 70, 120, .05], rail: [236, 244, 251, .76],
+            fg: "#10202f", dim: "#54687d",
+            line: [30, 70, 110, .16], lineStrong: [30, 70, 110, .5],
+            accent: "#1f6aa8", onAccent: "#ffffff",
+            ok: "#1f8a52", warn: "#a66b00", bad: "#c0392b",
+            shard: "255,255,255", edge: "60,100,145", shade: "70,110,155", hexc: "40,80,120",
+            light: true, snow: "120,168,215"
         },
         void: {
             bg1: "#000000", bg2: "#06080e",
@@ -201,6 +221,8 @@ Singleton {
     readonly property string shade: cur.shade
     readonly property string hexc: cur.hexc
     readonly property bool light: cur.light
+    // Falling snow on the wallpaper (components/SnowLayer.qml): the flakes' "r,g,b", "" = none.
+    readonly property string snow: cur.snow ?? ""
 
     // ---- fonts (installed system-wide via fontconfig) ----
     // The family triple comes from the chosen font set (Settings > Appearance, "fontSet" in

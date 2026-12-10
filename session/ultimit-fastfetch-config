@@ -17,6 +17,8 @@ case "$skin" in
 	sakura)  accent="255;95;162";  dim="210;155;182" ;;
 	paper)   accent="14;124;112";  dim="103;95;78" ;;
 	void)    accent="79;157;255";  dim="124;133;150" ;;
+	frostbite) accent="127;224;255"; dim="138;165;192" ;;
+	blizzard)  accent="31;106;168";  dim="84;104;125" ;;
 	*)       skin=mine; accent="212;235;255"; dim="141;148;158" ;;
 esac
 # Your own accent (Settings > Appearance) wins over the skin's.

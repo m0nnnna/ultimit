@@ -30,28 +30,35 @@ Page {
     Component.onCompleted: scan.go()
 
     SectionLabel { text: "Skin" }
-    GridLayout {
+    // Nine skins and counting: a dropdown, with the picked skin's swatch beside it.
+    readonly property var skinList: [
+        { id: "mine",    n: "Mine",    a: "#050607", b: "#2a2f37", c: "#d4ebff" },
+        { id: "amber",   n: "Amber",   a: "#b84d05", b: "#f8cf96", c: "#ffb04a" },
+        { id: "silver",  n: "Silver",  a: "#aeb5bf", b: "#f6f7f9", c: "#2c5b88" },
+        { id: "verdant", n: "Verdant", a: "#062a0c", b: "#79d24f", c: "#b9ff8c" },
+        { id: "sakura",  n: "Sakura",  a: "#14040d", b: "#8c2a5c", c: "#ff5fa2" },
+        { id: "paper",   n: "Paper",   a: "#d6cdb6", b: "#fbf8f1", c: "#0e7c70" },
+        { id: "void",    n: "Void",    a: "#000000", b: "#06080e", c: "#4f9dff" },
+        { id: "frostbite", n: "Frostbite", a: "#040913", b: "#14304c", c: "#7fe0ff" },
+        { id: "blizzard",  n: "Blizzard",  a: "#b7cde3", b: "#f4f9fe", c: "#1f6aa8" }
+    ]
+    readonly property var curSkin: skinList.find(k => k.id === Theme.skin) ?? skinList[0]
+    RowLayout {
         Layout.fillWidth: true
-        columnSpacing: 10; rowSpacing: 10
-        columns: Math.max(1, Math.floor((width + 10) / 130))
-        Repeater {
-            model: [
-                { id: "mine",    n: "Mine",    a: "#050607", b: "#2a2f37", c: "#d4ebff" },
-                { id: "amber",   n: "Amber",   a: "#b84d05", b: "#f8cf96", c: "#ffb04a" },
-                { id: "silver",  n: "Silver",  a: "#aeb5bf", b: "#f6f7f9", c: "#2c5b88" },
-                { id: "verdant", n: "Verdant", a: "#062a0c", b: "#79d24f", c: "#b9ff8c" },
-                { id: "sakura",  n: "Sakura",  a: "#14040d", b: "#8c2a5c", c: "#ff5fa2" },
-                { id: "paper",   n: "Paper",   a: "#d6cdb6", b: "#fbf8f1", c: "#0e7c70" },
-                { id: "void",    n: "Void",    a: "#000000", b: "#06080e", c: "#4f9dff" }
-            ]
-            delegate: SkinCard {
-                required property var modelData
-                Layout.fillWidth: true
-                name: modelData.n
-                colorA: modelData.a; colorB: modelData.b; stripe: modelData.c
-                selected: Theme.skin === modelData.id
-                onClicked: Theme.skin = modelData.id
-            }
+        spacing: 16
+        Dropdown {
+            Layout.alignment: Qt.AlignTop
+            label: "Choose a skin"
+            options: pg.skinList.map(k => ({ id: k.id, label: k.n }))
+            current: Theme.skin
+            onPicked: id => Theme.skin = id
+        }
+        SkinCard {
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredWidth: 130
+            name: pg.curSkin.n
+            colorA: pg.curSkin.a; colorB: pg.curSkin.b; stripe: pg.curSkin.c
+            selected: true
         }
     }
 
@@ -234,9 +241,9 @@ Page {
         current: Config.cursorStyle
         onPicked: id => Config.cursorStyle = id
     }
+    HitMarkerRow { Layout.fillWidth: true }
 
     EffectsSection { Layout.fillWidth: true }
-    HitMarkerRow { Layout.fillWidth: true }
 
     SectionLabel { text: "System" }
     // Reduced motion when off: window open/close/minimize, the focus sweep, panel transitions,

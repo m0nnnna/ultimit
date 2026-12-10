@@ -31,7 +31,8 @@ PanelWindow {
     readonly property var skinList: [
         { id: "mine", n: "Mine" }, { id: "amber", n: "Amber" },
         { id: "silver", n: "Silver" }, { id: "verdant", n: "Verdant" },
-        { id: "sakura", n: "Sakura" }, { id: "paper", n: "Paper" }, { id: "void", n: "Void" }
+        { id: "sakura", n: "Sakura" }, { id: "paper", n: "Paper" }, { id: "void", n: "Void" },
+        { id: "frostbite", n: "Frostbite" }, { id: "blizzard", n: "Blizzard" }
     ]
     // kind: "item" | "sep"
     readonly property var desktopItems: [

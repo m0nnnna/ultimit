@@ -55,6 +55,16 @@ SKINS = {
         line=(40, 32, 16, .16), line2=(40, 32, 16, .50),
         accent=(14, 124, 112), on_acc=(255, 255, 255),
         ok=(47, 125, 50), warn=(154, 98, 0), bad=(179, 38, 30), light=True),
+    "frostbite": dict(
+        panel=(9, 20, 36), fg=(234, 244, 255), dim=(138, 165, 192),
+        line=(190, 225, 255, .18), line2=(190, 225, 255, .55),
+        accent=(127, 224, 255), on_acc=(4, 16, 28),
+        ok=(143, 227, 176), warn=(255, 217, 143), bad=(255, 138, 138), light=False),
+    "blizzard": dict(
+        panel=(250, 253, 255), fg=(16, 32, 47), dim=(84, 104, 125),
+        line=(30, 70, 110, .16), line2=(30, 70, 110, .50),
+        accent=(31, 106, 168), on_acc=(255, 255, 255),
+        ok=(31, 138, 82), warn=(166, 107, 0), bad=(192, 57, 43), light=True),
     "void": dict(
         panel=(0, 0, 0), fg=(232, 236, 242), dim=(124, 133, 150),
         line=(160, 185, 225, .14), line2=(160, 185, 225, .42),
@@ -62,7 +72,8 @@ SKINS = {
         ok=(95, 224, 176), warn=(255, 207, 112), bad=(255, 107, 122), light=False),
 }
 NAMES = {"mine": "Mine", "amber": "Amber", "silver": "Silver", "verdant": "Verdant",
-         "sakura": "Sakura", "paper": "Paper", "void": "Void"}
+         "sakura": "Sakura", "paper": "Paper", "void": "Void",
+         "frostbite": "Frostbite", "blizzard": "Blizzard"}
 
 # Mirror of Theme.qml fontSets: the families the CSS names first.
 FONTSETS = {
