@@ -40,6 +40,10 @@ export XDG_DATA_DIRS
 # Shard cursor themes (one per skin); skipped when unchanged.
 "$ROOT/shell/theme/cursors/install-cursors.sh" >/dev/null 2>&1 || true
 . "$ROOT/shell/theme/session-env.sh"
+# Per-user environment overrides (KEY=value lines), e.g. QSG_RHI_BACKEND=vulkan.
+if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/ultimit/session.env" ]; then
+	set -a; . "${XDG_CONFIG_HOME:-$HOME/.config}/ultimit/session.env"; set +a
+fi
 # Apps that don't inherit this environment read the themes from gsettings.
 case "$QS_ICON_THEME" in Ultimit-*) gsettings set org.gnome.desktop.interface icon-theme "$QS_ICON_THEME" 2>/dev/null ;; esac
 gsettings set org.gnome.desktop.interface gtk-theme "$GTK_THEME" 2>/dev/null

@@ -148,12 +148,16 @@ if built wlroots "$WLROOTS_BUILT"; then note "already installed"; else
 fi
 
 step "Building SceneFX $SCENEFX_REF"
-# our patch: backdrop blur drew a stray box on rotated outputs (the stencil ignored the rotation)
-SCENEFX_BUILT="$SCENEFX_REF+rotblur"
+# our patches: backdrop blur drew a stray box on rotated outputs (the stencil ignored the rotation);
+# NVIDIA leaks a driver record per GPU wait, so skip waits on signalled fences and EGLImage
+# re-binds of our own render targets, and keep the (robust) EGL context current between passes
+# instead of unbinding it each time -- every unbind leaks too (the compositor grew ~4 MB/min with video)
+SCENEFX_BUILT="$SCENEFX_REF+rotblur+waitleak2"
 if built scenefx "$SCENEFX_BUILT"; then note "already installed"; else
 	d=$(src scenefx "$SCENEFX_URL" "$SCENEFX_REF")
 	git -C "$d" checkout -q -- .
 	patch -d "$d" -p1 < "$ROOT/scripts/patches/scenefx-rotated-blur.patch"
+	patch -d "$d" -p1 < "$ROOT/scripts/patches/scenefx-nvidia-wait-leak.patch"
 	setup "$d/build" "$d" --prefix="$PREFIX" --libdir="$LIBDIR" --buildtype=release \
 		-Dexamples=false -Dc_link_args="-Wl,-rpath,$PREFIX/$LIBDIR"
 	ninja -C "$d/build" -j "$JOBS"

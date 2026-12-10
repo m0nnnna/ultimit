@@ -1,0 +1,83 @@
+--- a/render/fx_renderer/fx_pass.c
++++ b/render/fx_renderer/fx_pass.c
+@@ -2,6 +2,7 @@
+ #include <stdlib.h>
+ #include <assert.h>
+ #include <pixman.h>
++#include <poll.h>
+ #include <time.h>
+ #include <unistd.h>
+ #include <wlr/render/allocator.h>
+@@ -326,16 +327,26 @@
+ 			return;
+ 		}
+ 
+-		EGLSyncKHR sync = wlr_egl_create_sync(renderer->egl, sync_file_fd);
+-		close(sync_file_fd);
+-		if (sync == EGL_NO_SYNC_KHR) {
+-			return;
+-		}
+-
+-		bool ok = wlr_egl_wait_sync(renderer->egl, sync);
+-		wlr_egl_destroy_sync(renderer->egl, sync);
+-		if (!ok) {
+-			return;
++		// Skip the GPU wait when the client's fence has already signalled (the
++		// usual case: the same buffer is redrawn every frame). On NVIDIA every
++		// eglWaitSyncKHR leaks a driver-side record, which grew the compositor
++		// by megabytes per hour with a video on screen.
++		struct pollfd sync_pollfd = { .fd = sync_file_fd, .events = POLLIN };
++		bool signalled = poll(&sync_pollfd, 1, 0) == 1 && (sync_pollfd.revents & POLLIN);
++		if (signalled) {
++			close(sync_file_fd);
++		} else {
++			EGLSyncKHR sync = wlr_egl_create_sync(renderer->egl, sync_file_fd);
++			close(sync_file_fd);
++			if (sync == EGL_NO_SYNC_KHR) {
++				return;
++			}
++
++			bool ok = wlr_egl_wait_sync(renderer->egl, sync);
++			wlr_egl_destroy_sync(renderer->egl, sync);
++			if (!ok) {
++				return;
++			}
+ 		}
+ 	}
+ 
+--- a/render/fx_renderer/fx_texture.c
++++ b/render/fx_renderer/fx_texture.c
+@@ -385,6 +385,14 @@
+ 	} else {
+ 		// External changes are immediately made visible by the GL implementation
+ 		invalid = !buffer->external_only;
++		// Buffers we render into ourselves (output swapchain and blur effect
++		// buffers, sampled again by every blur pass) need no re-bind: GL writes
++		// through the renderbuffer sibling are visible through the texture
++		// sibling. On NVIDIA each re-bind of an image still in use records a
++		// wait the driver never frees, leaking memory on every frame.
++		if (buffer->fbo != 0) {
++			invalid = false;
++		}
+ 	}
+ 
+ 	if (invalid) {
+--- a/render/egl.c
++++ b/render/egl.c
+@@ -742,6 +742,16 @@ bool wlr_egl_restore_context(struct wlr_egl_context *context) {
+ 		return true;
+ 	}
+ 
++	// Leave our context current instead of unbinding it when nothing else was
++	// current before. On NVIDIA every unbind forces a submission kickoff that
++	// appends ~24 bytes to a driver-side vector that is never shrunk; with an
++	// unbind after every render pass and texture import this grew the
++	// compositor by ~4 MB/min. Re-binding a context that is already current
++	// is a no-op and does not kick off anything.
++	if (context->context == EGL_NO_CONTEXT) {
++		return true;
++	}
++
+ 	return eglMakeCurrent(display, context->draw_surface,
+ 			context->read_surface, context->context);
+ }
