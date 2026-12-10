@@ -214,6 +214,7 @@ int main(int argc, char *argv[]) {
 	layer_init(&server);
 	input_init(&server);
 	lock_init(&server);
+	gamepad_init(&server);
 	xwayland_init(&server);
 
 	struct wl_event_loop *loop = wl_display_get_event_loop(server.display);
@@ -254,6 +255,7 @@ int main(int argc, char *argv[]) {
 
 	anim_finish_all(&server);
 	ipc_finish(&server);
+	gamepad_finish(&server);
 	lock_finish(&server);
 	output_finish(&server);
 	wl_display_destroy_clients(server.display);

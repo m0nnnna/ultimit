@@ -469,6 +469,8 @@ void lock_init(struct ul_server *server);
 void lock_finish(struct ul_server *server);
 void lock_arrange(struct ul_server *server);
 void idle_activity(struct ul_server *server);
+void gamepad_init(struct ul_server *server);
+void gamepad_finish(struct ul_server *server);
 void idle_update_inhibit(struct ul_server *server);
 
 struct out;

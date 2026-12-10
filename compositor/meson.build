@@ -87,6 +87,7 @@ executable(
 		'src/anim.c',
 		'src/ipc.c',
 		'src/lock.c',
+		'src/gamepad.c',
 		'src/config.c',
 		'src/xdg.c',
 		'src/xwayland.c',
