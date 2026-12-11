@@ -11,6 +11,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <wlr/types/wlr_idle_inhibit_v1.h>
 #include <wlr/types/wlr_idle_notify_v1.h>
@@ -101,11 +102,61 @@ static void detach_lock(struct ul_server *server) {
 	server->lock = NULL;
 }
 
+/* ---- frame callbacks under the cover --------------------------------------
+ *
+ * wlr_scene only sends frame callbacks to buffers it can see: wlr_scene_output_send_frame_done
+ * skips buffers whose primary output is not that output, and wlr_scene_buffer_send_frame_done
+ * skips any buffer with an empty visible region. The cover hides every surface but the lock's,
+ * so a client that keeps rendering under it never hears back. With a blocking swap that is
+ * fatal: Qt on NVIDIA turns its non-blocking swap off (swap interval 1), so eglSwapBuffers waits
+ * in wl_display_dispatch_queue for the previous frame's callback, forever. The shell's render
+ * thread for a covered window (LockFx's overlay in hold/armed) hangs in it, the GUI thread then
+ * hangs in a synchronous expose waiting for that render thread, and the lock screen can never
+ * send its unlock (the session stays black with only a cursor). While locked, covered surfaces
+ * get their frame callbacks from a slow timer instead: they keep running, throttled to 20 Hz,
+ * and nothing they draw is shown. */
+#define LOCK_FRAME_MS 50
+
+static void covered_frame_done(struct wlr_scene_buffer *buffer, int sx, int sy, void *data) {
+	if (buffer->primary_output != NULL) {
+		return;   /* on screen: the output's own frame event serves it */
+	}
+	/* Not wlr_scene_buffer_send_frame_done(): it does nothing for a buffer with an empty
+	 * visible region, which is exactly what a covered buffer has. */
+	struct wlr_scene_surface *scene_surface = wlr_scene_surface_try_from_buffer(buffer);
+	if (scene_surface != NULL) {
+		wlr_surface_send_frame_done(scene_surface->surface, data);
+	}
+}
+
+static int lock_frame_tick(void *data) {
+	struct ul_server *server = data;
+	if (!server->locked) {
+		return 0;
+	}
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	wlr_scene_node_for_each_buffer(&server->scene->tree.node, covered_frame_done, &now);
+	wl_event_source_timer_update(server->lock_frame_timer, LOCK_FRAME_MS);
+	return 0;
+}
+
+static void lock_frames_start(struct ul_server *server) {
+	if (!server->lock_frame_timer) {
+		server->lock_frame_timer = wl_event_loop_add_timer(
+			wl_display_get_event_loop(server->display), lock_frame_tick, server);
+	}
+	wl_event_source_timer_update(server->lock_frame_timer, LOCK_FRAME_MS);
+}
+
 static void lock_unlock(struct wl_listener *listener, void *data) {
 	struct ul_server *server = wl_container_of(listener, server, lock_unlock);
 	detach_lock(server);
 	server->locked = false;
 	wlr_scene_node_set_enabled(&server->lock_cover->node, false);
+	if (server->lock_frame_timer) {
+		wl_event_source_timer_update(server->lock_frame_timer, 0);
+	}
 	wlr_seat_keyboard_notify_clear_focus(server->seat);
 	if (server->focused_view) {
 		struct ul_view *view = server->focused_view;
@@ -180,6 +231,7 @@ static void new_lock(struct wl_listener *listener, void *data) {
 	server->lock = lock;
 	server->locked = true;
 	wlr_scene_node_set_enabled(&server->lock_cover->node, true);
+	lock_frames_start(server);
 	wlr_seat_keyboard_notify_clear_focus(server->seat);
 	wlr_seat_pointer_clear_focus(server->seat);
 
@@ -277,6 +329,7 @@ void lock_init(struct ul_server *server) {
 	wlr_scene_node_set_enabled(&server->lock_cover->node, server->locked);
 	if (server->locked) {
 		wlr_log(WLR_INFO, "Starting locked (restarted after a crash)");
+		lock_frames_start(server);
 	}
 
 	server->lock_manager = wlr_session_lock_manager_v1_create(server->display);
@@ -292,6 +345,10 @@ void lock_init(struct ul_server *server) {
 void lock_finish(struct ul_server *server) {
 	if (server->lock) {
 		detach_lock(server);
+	}
+	if (server->lock_frame_timer) {
+		wl_event_source_remove(server->lock_frame_timer);
+		server->lock_frame_timer = NULL;
 	}
 	wl_list_remove(&server->new_lock.link);
 	wl_list_remove(&server->new_inhibitor.link);

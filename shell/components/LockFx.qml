@@ -126,7 +126,9 @@ Scope {
                 visible: fx.mode === "unlock" && fx.snowy
                 // big enough that the flake's inner body (about a third of its radius) clears the corners
                 readonly property real rad: Math.hypot(width, height) * 1.75 * fx.bloom + 1
-                readonly property var outline: fx.flake(width / 2, height / 2, rad, fx.spinA)
+                // only rebuilt per frame while it is shown (not through lock/hold/armed)
+                readonly property var outline: visible ? fx.flake(width / 2, height / 2, rad, fx.spinA)
+                                                       : fx.flake(width / 2, height / 2, 1, 0)
                 ShapePath {
                     fillColor: "#000000"; strokeColor: "transparent"
                     fillRule: ShapePath.OddEvenFill

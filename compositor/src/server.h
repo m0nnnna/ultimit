@@ -260,6 +260,7 @@ struct ul_server {
 	struct wlr_session_lock_v1 *lock;
 	bool locked;
 	struct wlr_scene_rect *lock_cover;
+	struct wl_event_source *lock_frame_timer; /* frame callbacks for surfaces under the cover */
 	struct wl_listener new_lock;
 	struct wl_listener lock_new_surface;
 	struct wl_listener lock_unlock;

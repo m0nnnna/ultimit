@@ -77,7 +77,8 @@ Scope {
     Timer {
         id: unlockTimer
         interval: 650
-        onTriggered: { fx.playUnlock(); root.unlock(); }
+        // unlock first: nothing in the effect may stand between the password and the session
+        onTriggered: { root.unlock(); fx.playUnlock(); }
     }
     // The lock surfaces are up: LockFx (black + line, under the cover) is no longer needed.
     Timer { id: releaseFx; interval: 400; onTriggered: fx.release() }
