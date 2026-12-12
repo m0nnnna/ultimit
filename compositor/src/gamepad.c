@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <wayland-server-core.h>
 #include <wlr/backend/session.h>
@@ -39,6 +40,19 @@ struct ul_pad {
 };
 
 static struct wl_list pads = {&pads, &pads};
+
+/* Nodes already looked at that are not gamepads (or could not be opened, e.g. libinput
+ * holds them): remembered by identity so the rescan does not ask logind for them again.
+ * Re-asking every 5 s meant ~20 blocking TakeDevice calls on the main loop, each failing
+ * with "Device already taken" and two log lines. A replugged device gets a new inode. */
+struct ul_seen {
+	struct wl_list link;
+	char path[64];
+	dev_t rdev;
+	ino_t ino;
+	bool present;
+};
+static struct wl_list seen = {&seen, &seen};
 static struct wl_event_source *rescan_timer;
 
 static bool test_bit(int bit, const unsigned long *array) {
@@ -112,6 +126,8 @@ static bool is_gamepad(int fd) {
 static void scan(struct ul_server *server) {
 	DIR *d = opendir("/dev/input");
 	if (!d) return;
+	struct ul_seen *sn, *stmp;
+	wl_list_for_each(sn, &seen, link) sn->present = false;
 	struct dirent *de;
 	while ((de = readdir(d))) {
 		if (strncmp(de->d_name, "event", 5) != 0) continue;
@@ -123,6 +139,25 @@ static void scan(struct ul_server *server) {
 			if (!strcmp(p->path, path)) { known = true; break; }
 		}
 		if (known) continue;
+		struct stat st;
+		if (stat(path, &st) != 0) continue;
+		struct ul_seen *sn, *hit = NULL;
+		wl_list_for_each(sn, &seen, link) {
+			if (!strcmp(sn->path, path)) { hit = sn; break; }
+		}
+		if (hit && hit->rdev == st.st_rdev && hit->ino == st.st_ino) {
+			hit->present = true;
+			continue;
+		}
+		if (!hit && (hit = calloc(1, sizeof(*hit)))) {
+			snprintf(hit->path, sizeof(hit->path), "%s", path);
+			wl_list_insert(&seen, &hit->link);
+		}
+		if (hit) {
+			hit->rdev = st.st_rdev;
+			hit->ino = st.st_ino;
+			hit->present = true;
+		}
 		/* Through the session when there is one (seatd/logind grants the node), else directly. */
 		struct wlr_device *dev = server->session ? wlr_session_open_file(server->session, path) : NULL;
 		int fd = dev ? dev->fd : open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
@@ -138,6 +173,7 @@ static void scan(struct ul_server *server) {
 			else close(fd);
 			continue;
 		}
+		if (hit) { wl_list_remove(&hit->link); free(hit); }
 		pad->server = server;
 		pad->fd = fd;
 		pad->dev = dev;
@@ -157,6 +193,9 @@ static void scan(struct ul_server *server) {
 		wlr_log(WLR_INFO, "Watching gamepad %s for idle", path);
 	}
 	closedir(d);
+	wl_list_for_each_safe(sn, stmp, &seen, link) {
+		if (!sn->present) { wl_list_remove(&sn->link); free(sn); }
+	}
 }
 
 static int rescan(void *data) {
@@ -176,4 +215,6 @@ void gamepad_finish(struct ul_server *server) {
 	rescan_timer = NULL;
 	struct ul_pad *pad, *tmp;
 	wl_list_for_each_safe(pad, tmp, &pads, link) pad_destroy(pad);
+	struct ul_seen *sn, *stmp;
+	wl_list_for_each_safe(sn, stmp, &seen, link) { wl_list_remove(&sn->link); free(sn); }
 }
