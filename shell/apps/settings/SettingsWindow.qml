@@ -51,9 +51,9 @@ Scope {
         FloatingWindow {
             id: win
             title: Config.accessoryTitle
-            implicitWidth: 900
-            implicitHeight: 620
-            minimumSize: Qt.size(640, 440)
+            implicitWidth: 1040
+            implicitHeight: 780
+            minimumSize: Qt.size(680, 480)
             color: "transparent"
             visible: true
 
@@ -69,8 +69,18 @@ Scope {
                     width: 190; height: parent.height
                     color: Theme.panel2
 
+                    // the page list outgrew the window: scroll it (wheel/drag), scrollbar like Page.qml
+                    Flickable {
+                        id: sideFl
+                        anchors.fill: parent
+                        contentWidth: width
+                        contentHeight: navCol.implicitHeight + 28
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
                     Column {
-                        x: 0; y: 14; width: parent.width - 1
+                        id: navCol
+                        x: 0; y: 14; width: sideFl.width - 1
                         spacing: 0
                         Repeater {
                             model: root.pages
@@ -80,6 +90,11 @@ Scope {
                                 readonly property bool sel: root.page === modelData.id
                                 width: parent.width; height: 38
                                 activeFocusOnTab: true
+                                onActiveFocusChanged: if (activeFocus) {   // keep the Tab-focused entry in view
+                                    const top = navCol.y + y, bot = top + height;
+                                    if (top < sideFl.contentY) sideFl.contentY = Math.max(0, top - 14);
+                                    else if (bot > sideFl.contentY + sideFl.height) sideFl.contentY = bot + 14 - sideFl.height;
+                                }
                                 Keys.onPressed: e => {
                                     if (e.key === Qt.Key_Return || e.key === Qt.Key_Space) { root.page = nav.modelData.id; e.accepted = true; }
                                 }
@@ -110,6 +125,15 @@ Scope {
                                 }
                             }
                         }
+                    }
+                    }
+                    Rectangle {   // scrollbar
+                        visible: sideFl.contentHeight > sideFl.height
+                        anchors.right: parent.right; anchors.rightMargin: 1
+                        width: 3
+                        y: sideFl.height * sideFl.visibleArea.yPosition
+                        height: sideFl.height * sideFl.visibleArea.heightRatio
+                        color: Theme.lineStrong
                     }
                 }
 
