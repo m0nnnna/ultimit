@@ -8,7 +8,7 @@ pragma Singleton
 //   ok / stale   - have a figure / it is the cached one
 //   kind         - clear | night | partly | cloud | fog | drizzle | rain | snow | storm
 //   raining / snowing - drive the card's falling-drops animation
-// Temperatures arrive in C and wind in km/h; `fahrenheit` (Config.weatherUnit: auto | c | f) converts.
+// Temperatures arrive in C and wind in km/h; `fahrenheit` (Config.weatherUnit: f | c) converts.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -34,7 +34,7 @@ Singleton {
     property double updatedMs: 0
     property bool busy: false
 
-    readonly property bool fahrenheit: Config.weatherUnit === "f" || (Config.weatherUnit !== "c" && Qt.locale().measurementSystem === Locale.ImperialUSSystem)
+    readonly property bool fahrenheit: Config.weatherUnit !== "c"
 
     function conv(c) { return Math.round(fahrenheit ? c * 9 / 5 + 32 : c); }
     readonly property string unitMark: fahrenheit ? "°F" : "°C"

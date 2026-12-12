@@ -174,7 +174,7 @@ Singleton {
     property var barItems: ["Privacy", "Network", "Bluetooth", "Sound", "Battery", "Bell", "Tray", "Weather", "Clock"]
     // News ticker inside the top bar (Settings > News).
     property bool tickerOn: true
-    property string weatherUnit: "auto"   // auto (by locale) | c | f
+    property string weatherUnit: "f"   // f | c (an old "auto" reads as f)
     // Desktop notifications also crawl in the ticker, newest first, until read or this old.
     property bool tickerNotifs: true
     property int tickerNotifMinutes: 10

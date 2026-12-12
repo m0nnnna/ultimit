@@ -65,7 +65,7 @@ Scope {
         Config.reactAudio = r.audio !== false;
         Config.reactWorkspace = r.workspace !== false;
         Config.tickerOn = a.tickerOn !== false;
-        Config.weatherUnit = ["c", "f"].indexOf(a.weatherUnit) >= 0 ? a.weatherUnit : "auto";
+        Config.weatherUnit = a.weatherUnit === "c" ? "c" : "f";
         Config.tickerNotifs = a.tickerNotifs !== false;
         Config.uiSounds = a.uiSounds === true;
         Config.uiSoundVolume = Math.max(0, Math.min(100, Math.round(a.uiSoundVolume)));
@@ -265,6 +265,7 @@ Scope {
         function onReactAudioChanged() { root.push(); }
         function onReactWorkspaceChanged() { root.push(); }
         function onTickerOnChanged() { root.push(); }
+        function onWeatherUnitChanged() { root.push(); }
         function onTickerNotifsChanged() { root.push(); }
         function onUiSoundsChanged() { root.push(); }
         function onUiSoundVolumeChanged() { root.push(); }
@@ -335,7 +336,7 @@ Scope {
             property bool decodeText: true
             property var wallpaperReact: ({ pointer: true, audio: true, workspace: true })
             property bool tickerOn: true          // news ticker in the top bar
-            property string weatherUnit: "auto"   // auto | c | f
+            property string weatherUnit: "f"      // f | c
             property bool tickerNotifs: true      // notifications crawl in it
             property bool uiSounds: false
             property int uiSoundVolume: 40
