@@ -2,6 +2,7 @@
 // full-screen transparent window (clicks outside close it) with exclusive keyboard focus.
 // Type to search, Up/Down pick, Enter fills username + password, Shift+Enter also presses Enter,
 // Ctrl+U username only, Ctrl+P password only, Ctrl+T authenticator code, Ctrl+R remember on/off, Esc closes.
+// Ente Auth codes (rows tagged CODE) show up when searching: Enter types the code, Ctrl+C copies it.
 import QtQuick
 import QtQuick.Controls
 import Quickshell
@@ -125,7 +126,7 @@ PanelWindow {
                     onTextChanged: { VaultFill.query = text; list.currentIndex = 0; }
                     Text {
                         visible: parent.text === ""; anchors.verticalCenter: parent.verticalCenter
-                        text: "Search the vault"; color: Theme.dim; font: parent.font
+                        text: "Search the vault and Ente codes"; color: Theme.dim; font: parent.font
                     }
                     Keys.onEscapePressed: VaultFill.open = false
                     Keys.onUpPressed: list.decrementCurrentIndex()
@@ -138,6 +139,9 @@ PanelWindow {
                         else if (ctrl && e.key === Qt.Key_P) { VaultFill.fill(win.cur, "password"); e.accepted = true; }
                         else if (ctrl && e.key === Qt.Key_T) { VaultFill.fill(win.cur, "totp"); e.accepted = true; }
                         else if (ctrl && e.key === Qt.Key_R) { VaultFill.remember = !VaultFill.remember; e.accepted = true; }
+                        else if (ctrl && e.key === Qt.Key_C && win.cur && win.cur.kind === "code" && search.selectedText === "") {
+                            VaultFill.copyCode(win.cur); e.accepted = true;
+                        }
                     }
                 }
             }
@@ -153,7 +157,7 @@ PanelWindow {
             Text {
                 visible: VaultFill.state === "unlocked" && VaultFill.rows.length === 0
                 width: parent.width; wrapMode: Text.WordWrap
-                text: VaultFill.query !== "" ? "Nothing in the vault matches."
+                text: VaultFill.query !== "" ? "Nothing in the vault or Ente Auth matches."
                     : "No saved login looks like this app yet. Search for it, and it is remembered for next time."
                 color: Theme.dim; font.family: Theme.ui; font.pixelSize: 12
             }
@@ -191,11 +195,12 @@ PanelWindow {
                         anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                         spacing: 6
                         Repeater {
-                            model: [row.modelData.mapped ? "THIS APP" : "", row.modelData.hasTotp ? "2FA" : "",
+                            model: [row.modelData.kind === "code" ? "CODE" : "",
+                                    row.modelData.mapped ? "THIS APP" : "", row.modelData.hasTotp ? "2FA" : "",
                                     row.modelData.passkeys > 0 ? "PASSKEY" : ""].filter(t => t !== "")
                             delegate: Text {
                                 required property var modelData
-                                text: modelData; color: modelData === "THIS APP" ? Theme.accent : Theme.dim
+                                text: modelData; color: modelData === "THIS APP" || modelData === "CODE" ? Theme.accent : Theme.dim
                                 font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1.2
                             }
                         }
@@ -206,7 +211,7 @@ PanelWindow {
             Text {
                 visible: VaultFill.state === "unlocked"
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "ENTER FILL  ·  SHIFT+ENTER FILL + SUBMIT  ·  CTRL+U/P/T USER/PASS/CODE  ·  CTRL+R REMEMBER: "
+                text: "ENTER FILL  ·  SHIFT+ENTER FILL + SUBMIT  ·  CTRL+U/P/T USER/PASS/CODE  ·  CTRL+C COPY CODE  ·  CTRL+R REMEMBER: "
                       + (VaultFill.remember && VaultFill.app ? "ON" : "OFF")
                 color: Theme.dim; opacity: 0.75
                 font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1.3

@@ -24,6 +24,13 @@ checked). One JSON request per connection, one JSON reply:
   {"cmd": "mappings"} | {"cmd": "unmap", "app", "title", "id"}   the remembered app -> entry list
   {"cmd": "key-pending"} | {"cmd": "key-answer", "id", "allow", "choice"?}   the passkey prompt (VaultKey.qml)
 
+Ente Auth (ente.py; its key lives in Bitwarden, so these work only while unlocked):
+  {"cmd": "ente-status"}                               signed in?, email, code count, last sync, error
+  {"cmd": "ente-login", "email", "password", "host"?}  -> {ok} | {need: ["otp"?, "totp"?], prompt, token}
+  {"cmd": "ente-login-code", "token", "otp"?, "totp"?} | {"cmd": "ente-logout"} | {"cmd": "ente-sync"}
+  {"cmd": "codes", "query"?}                           the codes with their current values (no secrets)
+  {"cmd": "code-copy", "id"} | {"cmd": "code-fill", "id", "app"?, "enter"?}
+
 Passkeys: while unlocked, vaultd is also a FIDO2 security key (passkey.py, through the root relay
 ultimit-passkey-relay), so browsers and apps can make and use passkeys stored in Bitwarden. Every use asks
 first on screen; "passkeys": false in vault.json turns it off.
@@ -34,7 +41,7 @@ locks (LockScreen.qml runs `vault.py lock`).
 
 Settings: ~/.config/ultimit/vault.json  {"lockAfterMinutes": 30, "clipboardClearSeconds": 30, "passkeys": true}
 Test hooks (normal user only): VAULT_BW=<bw program>, VAULT_DIR=<data dir>, VAULT_SOCK=<socket path>,
-VAULT_RELAY=<passkey relay socket>.
+VAULT_RELAY=<passkey relay socket>, VAULT_ENTE=<ente program>.
 """
 import base64
 import copy
@@ -104,6 +111,10 @@ class Vault:
         self.syncing = False
         self.device = None           # passkey.Device while unlocked
         self.prompt = None           # the passkey question on screen: {id, kind, info, done, answer}
+        if HERE not in sys.path:     # python -I leaves the script's own directory off the path
+            sys.path.insert(0, HERE)
+        import ente
+        self.ente = ente.Ente(self, DATA, PREFIX, _dev, BwError)
 
     # ---------------------------------------------------------------- bw
     def env(self, session=True):
@@ -183,6 +194,7 @@ class Vault:
             self.device = None
         if self.prompt:
             self.prompt["done"].set()
+        self.ente.reset()
 
     def load(self):
         items = self.bw("list", "items", timeout=180)
@@ -200,6 +212,7 @@ class Vault:
         self.load()
         threading.Thread(target=self.sync_bg, daemon=True).start()
         self.start_passkeys()
+        self.ente.on_unlock()
 
     def sync_bg(self):
         with self.lock:
@@ -480,6 +493,10 @@ class Vault:
             raise BwError("Unknown field.")
         if not any(x for x in seq if x != "Tab"):
             raise BwError("That entry has nothing to type there.")
+        return self.type_into(app, seq, enter)
+
+    def type_into(self, app, seq, enter):
+        """seq: texts, with "Tab" at odd positions meaning the Tab key."""
         # Type only into the window the popup was opened for: it closed a moment ago and focus is going back.
         if app:
             for _ in range(20):
@@ -504,8 +521,6 @@ class Vault:
     def start_passkeys(self):
         if self.device or not settings()["passkeys"] or not os.path.exists(passkey_relay()):
             return
-        if HERE not in sys.path:          # python -I leaves the script's own directory off the path
-            sys.path.insert(0, HERE)
         try:
             import passkey
         except ImportError as e:      # python3-cbor2 / python3-cryptography missing
@@ -642,6 +657,8 @@ class Vault:
             return {"ok": True, "prompt": p and {"id": p["id"], "kind": p["kind"], **p["info"]}}
         if cmd == "key-answer":
             return self.key_answer(req.get("id") or "", bool(req.get("allow")), req.get("choice"))
+        if cmd == "ente-status":
+            return self.ente.status()
 
         # everything below needs the vault open
         if not self.session:
@@ -662,6 +679,24 @@ class Vault:
                              sensitive=req.get("field") != "username")
         if cmd == "match":
             return self.match(req.get("app") or "", req.get("title") or "")
+        if cmd == "ente-login":
+            return self.ente.login((req.get("email") or "").strip(), req.get("password") or "", req.get("host") or "")
+        if cmd == "ente-login-code":
+            return self.ente.login_code(req.get("token") or "", req.get("otp") or "", req.get("totp") or "")
+        if cmd == "ente-logout":
+            return self.ente.logout()
+        if cmd == "ente-sync":
+            threading.Thread(target=self.ente.sync, daemon=True).start()
+            return {"ok": True}
+        if cmd == "codes":
+            return {"ok": True, "codes": self.ente.list(req.get("query") or "", totp_now), **self.ente.status()}
+        if cmd in ("code-copy", "code-fill"):
+            t = totp_now(self.ente.find(req.get("id") or "")["spec"])
+            if not t:
+                raise BwError("That code's secret couldn't be read.")
+            if cmd == "code-copy":
+                return self.copy(t["code"])
+            return self.type_into(req.get("app") or "", [t["code"]], bool(req.get("enter")))
         if cmd == "fill":
             iid, app, title = req.get("id") or "", req.get("app") or "", req.get("title") or ""
             r = self.fill(iid, req.get("what") or "login", app, title, bool(req.get("enter")))
@@ -793,6 +828,9 @@ def serve():
                 try:
                     v.check_idle()
                     v.check_clip()
+                    v.ente.expire()
+                    if v.ente.due():
+                        threading.Thread(target=v.ente.sync, daemon=True).start()
                     for t, L in list(v.logins.items()):       # abandoned sign-ins
                         if time.time() - L["t"] > 600:
                             L["p"].kill()

@@ -9,6 +9,7 @@ TMP = tempfile.mkdtemp(prefix="vault-test-")
 os.environ["VAULT_BW"] = os.path.join(HERE, "fixtures", "fake-bw")
 os.environ["VAULT_DIR"] = TMP + "/data"
 os.environ["VAULT_SOCK"] = TMP + "/sock/sock"
+os.environ["VAULT_ENTE"] = os.path.join(HERE, "fixtures", "fake-ente")
 os.environ["XDG_CONFIG_HOME"] = TMP + "/config"
 
 
@@ -153,6 +154,60 @@ try:
     from cryptography.hazmat.primitives.asymmetric import ec
 except ImportError:
     pk = None
+
+
+class Ente(unittest.TestCase):
+    """Ente Auth through fixtures/fake-ente; its key goes in a Bitwarden note (fake-bw)."""
+    def setUp(self):
+        shutil.rmtree(TMP + "/data", ignore_errors=True)
+        self.v = vd.Vault()
+        self.h = Service.h.__get__(self)
+        self.assertTrue(self.h(cmd="login", email="a@b.c", password="correct horse")["ok"])
+
+    def wait_codes(self, n=2):
+        for _ in range(100):
+            if len(self.v.ente.codes) >= n and not self.v.ente.syncing:
+                return
+            time.sleep(0.05)
+        self.fail("no codes: " + json.dumps(self.h(cmd="ente-status")))
+
+    def test_sign_in_sync_lock(self):
+        self.assertFalse(self.h(cmd="ente-status")["signedIn"])
+        self.assertTrue(self.h(cmd="ente-login", email="me@ente.io", password="pw")["ok"])
+        note = self.v.ente.note()
+        self.assertTrue(note and self.v.ente.key())
+        self.wait_codes()
+        r = self.h(cmd="codes")
+        self.assertEqual([c["name"] for c in r["codes"]], ["GitHub", "Steam"])     # no HOTP, nothing from Trash
+        self.assertNotIn("GEZD", json.dumps(r))                                     # secrets stay in vaultd
+        gh = r["codes"][0]
+        self.assertEqual(gh["code"], vd.totp_now("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")["code"])
+        self.assertEqual(len(r["codes"][1]["code"]), 5)
+        self.assertEqual([c["name"] for c in self.h(cmd="codes", query="steam mino")["codes"]], ["Steam"])
+        self.h(cmd="lock")
+        self.assertEqual(self.v.ente.codes, [])
+        self.assertTrue(self.h(cmd="codes")["locked"])
+        self.assertTrue(self.h(cmd="unlock", password="correct horse")["ok"])
+        self.wait_codes()                                    # reopened with the key from the note
+        self.assertTrue(self.h(cmd="ente-status")["signedIn"])
+        self.assertEqual(self.v.ente.key(), note["notes"])
+        self.assertTrue(self.h(cmd="ente-logout")["ok"])
+        self.assertFalse(self.h(cmd="ente-status")["signedIn"])
+        self.assertEqual(self.h(cmd="codes")["codes"], [])
+
+    def test_second_steps(self):
+        r = self.h(cmd="ente-login", email="2fa@ente.io", password="pw")
+        self.assertEqual(r.get("need"), ["totp"], r)
+        self.assertFalse(self.h(cmd="ente-login-code", token="nope", totp="123456")["ok"])
+        self.assertTrue(self.h(cmd="ente-login-code", token=r["token"], totp="123456")["ok"])
+        self.h(cmd="ente-logout")
+        r = self.h(cmd="ente-login", email="mail@ente.io", password="pw")
+        self.assertEqual(r.get("need"), ["otp"], r)
+        r = self.h(cmd="ente-login-code", token=r["token"], otp="111111")
+        self.assertEqual(r.get("need"), ["otp", "totp"], r)     # the first email code was used up
+        r = self.h(cmd="ente-login-code", token=r["token"], otp="111111", totp="123456")
+        self.assertTrue(r["ok"], r)
+        self.wait_codes()
 
 
 class FakeStore:

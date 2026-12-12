@@ -75,7 +75,10 @@ Singleton {
         });
     }
     property int countSeen: -1
-    Timer { interval: 4000; repeat: true; running: root.open && root.busy === ""; onTriggered: root.refresh() }
+    Timer {
+        interval: 4000; repeat: true; running: root.open && root.busy === ""
+        onTriggered: { root.refresh(); if (root.unlocked && root.tab === "codes" && root.enteBusy === "") root.loadCodes(); }
+    }
 
     // VAULT is its own process: exit shortly after the window closes. The vault itself stays unlocked in vaultd
     // (so Super+P keeps working) until it times out or the screen locks.
@@ -83,7 +86,7 @@ Singleton {
     onOpenChanged: if (!open) { forgetDetail(); quitTimer.restart(); }
 
     function forgetDetail() { detail = null; reveal = false; }
-    function forgetItems() { items = []; selectedId = ""; forgetDetail(); countSeen = -1; mappings = []; }
+    function forgetItems() { items = []; selectedId = ""; forgetDetail(); countSeen = -1; mappings = []; forgetCodes(); }
 
     // ---- sign in / unlock ----
     function setServer(url, cb) {
@@ -201,8 +204,85 @@ Singleton {
         }
     }
 
+    // ---- Ente Auth codes (the CODES tab; vaultd runs Ente's CLI and keeps the secrets, only codes come here) ----
+    property string tab: "logins"          // logins | codes
+    property var ente: ({})                // vaultd's Ente status: installed, signedIn, email, host, count, error…
+    property var codes: []                 // [{id, name, issuer, account, type, code, left, period}]
+    property string codeQuery: ""
+    property string enteBusy: ""           // "" | login | code | logout
+    property string enteToken: ""          // sign-in waiting for codes
+    property var enteNeed: []              // ["otp"?, "totp"?]
+    property string entePrompt: ""
+
+    function forgetCodes() { codes = []; enteToken = ""; enteNeed = []; entePrompt = ""; }
+    function loadCodes() {
+        run(["codes", "-"], JSON.stringify({ query: codeQuery }), o => {
+            if (o.locked) { refresh(); return; }
+            if (!o.ok) { fail(o); return; }
+            codes = o.codes;
+            delete o.codes; ente = o;
+        });
+    }
+    onCodeQueryChanged: if (unlocked) codeDelay.restart()
+    Timer { id: codeDelay; interval: 150; onTriggered: root.loadCodes() }
+    onTabChanged: if (tab === "codes" && unlocked) loadCodes()
+    onUnlockedChanged: if (tab === "codes" && unlocked) loadCodes()
+
+    function afterEnteLogin(o) {
+        enteBusy = "";
+        if (o.need) {
+            enteToken = o.token; enteNeed = o.need; entePrompt = o.prompt || "";
+            say("");
+            return;
+        }
+        enteToken = ""; enteNeed = []; entePrompt = "";
+        if (!o.ok) fail(o); else say("Signed in to Ente. Fetching your codes…");
+        loadCodes();
+    }
+    function enteLogin(email, password, host) {
+        enteBusy = "login"; say("Signing in to Ente…");
+        run(["ente-login", "-"], JSON.stringify({ email: email, password: password, host: host }), afterEnteLogin);
+    }
+    function enteCode(otp, totp) {
+        enteBusy = "code"; say("Checking the code…");
+        run(["ente-login-code", "-"], JSON.stringify({ token: enteToken, otp: otp, totp: totp }), afterEnteLogin);
+    }
+    function enteCancel() { enteToken = ""; enteNeed = []; entePrompt = ""; say(""); }
+    function enteLogout() {
+        enteBusy = "logout"; codes = [];
+        run(["ente-logout"], "", o => {
+            enteBusy = "";
+            if (!o.ok) fail(o); else say("Signed out of Ente. Its codes were removed from this PC.");
+            loadCodes();
+        });
+    }
+    function enteSync() {
+        run(["ente-sync"], "", o => { if (!o.ok) fail(o); else { say("Syncing with Ente…"); ente = Object.assign({}, ente, { syncing: true }); } });
+    }
+    function copyCode(id, label) {
+        run(["code-copy", "-"], JSON.stringify({ id: id }), o => {
+            if (!o.ok) fail(o);
+            else say((label || "Code") + " copied." + (o.clearIn > 0 ? " The clipboard clears in " + o.clearIn + " s." : ""));
+        });
+    }
+    // count the codes down locally; fetch fresh ones when one rolls over
+    Timer {
+        interval: 1000; repeat: true
+        running: root.open && root.tab === "codes" && root.codes.length > 0
+        onTriggered: {
+            let roll = false;
+            root.codes = root.codes.map(c => {
+                if (c.code === "" || c.left <= 0) return c;
+                if (c.left <= 1) roll = true;
+                return Object.assign({}, c, { left: c.left - 1 });
+            });
+            if (roll) root.loadCodes();
+        }
+    }
+
     function dump() {
         return JSON.stringify({ loaded: loaded, open: open, state: state, server: st.server || "", email: st.email || "",
-            busy: busy, note: note, items: items.length, selected: selectedId, code: codeToken !== "" });
+            busy: busy, note: note, items: items.length, selected: selectedId, code: codeToken !== "",
+            tab: tab, ente: ente.signedIn === true, codes: codes.length, enteNeed: enteNeed });
     }
 }

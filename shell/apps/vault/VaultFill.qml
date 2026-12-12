@@ -4,7 +4,8 @@ pragma Singleton
 // launchers, anything with a password box). Remembers which window it was opened over, asks vaultd for the
 // entries mapped to that app (and ones that look like it), and on a pick closes and lets vaultd type the
 // username, Tab, password (wtype, secrets never pass through here). "Remember" maps the entry to the app so it
-// is first next time; VAULT lists and removes mappings.
+// is first next time; VAULT lists and removes mappings. Searching also finds Ente Auth codes (VAULT's CODES):
+// Enter types the current code, Ctrl+C copies it.
 // IPC: qs ipc call vaultfill toggle | open | close | dump
 import QtQuick
 import Quickshell
@@ -26,15 +27,16 @@ Singleton {
     property var mapped: []
     property var suggested: []
     property var results: []               // search results while query isn't empty
+    property var codeResults: []           // Ente Auth codes matching the query (kind: "code")
     property bool remember: true
-    readonly property var rows: query !== "" ? results
+    readonly property var rows: query !== "" ? results.concat(codeResults)
         : mapped.map(i => Object.assign({ mapped: true }, i)).concat(suggested)
 
     function show() {
         const t = ToplevelManager.activeToplevel;
         app = t ? (t.appId || "") : "";
         title = t ? (t.title || "") : "";
-        query = ""; error = ""; mapped = []; suggested = []; results = []; remember = true;
+        query = ""; error = ""; mapped = []; suggested = []; results = []; codeResults = []; remember = true;
         state = "";
         open = true;
         refresh();
@@ -85,10 +87,15 @@ Singleton {
     Timer {
         id: searchDelay; interval: 120
         onTriggered: {
-            if (root.query === "") { root.results = []; return; }
+            if (root.query === "") { root.results = []; root.codeResults = []; return; }
             const q = root.query;
             root.run(["list", "-"], JSON.stringify({ query: q }), o => {
                 if (o.ok && root.query === q) root.results = o.items.filter(i => i.type === "login");
+            });
+            root.run(["codes", "-"], JSON.stringify({ query: q }), o => {
+                if (o.ok && root.query === q)
+                    root.codeResults = o.codes.filter(c => c.code !== "").map(c => ({ kind: "code", id: c.id,
+                        name: c.issuer || c.name, username: c.account || (c.issuer ? c.name : ""), uris: [] }));
             });
         }
     }
@@ -107,6 +114,14 @@ Singleton {
     // waits for that window to have focus again and refuses to type anywhere else.
     function fill(item, what, enter) {
         if (!item) return;
+        if (item.kind === "code") {                // an Ente code: Enter / Ctrl+T type it
+            if (what !== "login" && what !== "totp") return;
+            open = false;
+            run(["code-fill", "-"], JSON.stringify({ id: item.id, app: app, enter: !!enter }), o => {
+                if (!o.ok) Toasts.show("Vault", o.error || "Couldn't type the code.");
+            });
+            return;
+        }
         if (what === "totp" && !item.hasTotp) return;
         const req = { id: item.id, what: what, app: app, title: title, enter: !!enter,
                       remember: remember && app !== "" && !item.mapped };
@@ -116,9 +131,18 @@ Singleton {
         });
     }
 
+    function copyCode(item) {
+        if (!item || item.kind !== "code") return;
+        open = false;
+        run(["code-copy", "-"], JSON.stringify({ id: item.id }), o => {
+            Toasts.show("Vault", o.ok ? item.name + " code copied." : (o.error || "Couldn't copy the code."));
+        });
+    }
+
     function dump() {
         return JSON.stringify({ open: open, app: app, state: state, error: error, query: query,
-            mapped: mapped.map(i => i.name), suggested: suggested.map(i => i.name), rows: rows.length });
+            mapped: mapped.map(i => i.name), suggested: suggested.map(i => i.name), rows: rows.length,
+            codes: codeResults.map(c => c.name) });
     }
 
     IpcHandler {

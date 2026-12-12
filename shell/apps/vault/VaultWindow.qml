@@ -1,6 +1,7 @@
 // VaultWindow.qml - the VAULT window: Bitwarden on the desktop. Signed out: pick the server (bitwarden.com US / EU
 // or self-hosted) and sign in. Locked: master password. Unlocked: search on the left, the chosen entry on the right
-// with copy buttons (passwords and codes are wiped from the clipboard after a while).
+// with copy buttons (passwords and codes are wiped from the clipboard after a while). CODES: Ente Auth's codes,
+// once signed in to Ente (its key lives in Bitwarden, so they lock with the vault).
 import QtQuick
 import QtQuick.Controls
 import Quickshell
@@ -73,6 +74,13 @@ FloatingWindow {
                 anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 spacing: 10
                 GLabel { anchors.verticalCenter: parent.verticalCenter; text: "Bitwarden" }
+                GSeg {
+                    visible: Vault.unlocked
+                    anchors.verticalCenter: parent.verticalCenter
+                    options: [{ id: "logins", label: "Logins" }, { id: "codes", label: "Codes" }]
+                    current: Vault.tab
+                    onPicked: id => Vault.tab = id
+                }
                 GChip {
                     visible: Vault.loaded && Vault.state !== ""
                     text: Vault.unlocked ? "● Unlocked" : Vault.state === "locked" ? "Locked" : "Signed out"
@@ -89,7 +97,13 @@ FloatingWindow {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 spacing: 10
                 visible: Vault.unlocked
-                GButton { text: Vault.st.syncing ? "Syncing…" : "Sync"; enabled: !Vault.st.syncing; onClicked: Vault.sync() }
+                GButton {
+                    readonly property bool codes: Vault.tab === "codes"
+                    visible: !codes || Vault.ente.signedIn === true
+                    text: (codes ? Vault.ente.syncing : Vault.st.syncing) ? "Syncing…" : "Sync"
+                    enabled: !(codes ? Vault.ente.syncing : Vault.st.syncing)
+                    onClicked: codes ? Vault.enteSync() : Vault.sync()
+                }
                 GButton { text: "Lock"; primary: true; onClicked: Vault.lock() }
             }
             Row {
@@ -258,7 +272,7 @@ FloatingWindow {
             // ---------- unlocked: list + detail ----------
             Item {
                 anchors.fill: parent
-                visible: Vault.unlocked
+                visible: Vault.unlocked && Vault.tab === "logins"
 
                 Column {
                     id: leftPane
@@ -448,6 +462,12 @@ FloatingWindow {
                         }
                     }
                 }
+            }
+
+            // ---------- unlocked: CODES (Ente Auth) ----------
+            CodesView {
+                anchors.fill: parent
+                visible: Vault.unlocked && Vault.tab === "codes"
             }
         }
     }

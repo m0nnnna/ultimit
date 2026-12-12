@@ -210,6 +210,7 @@ step "Building NekoPlayer (the music player)"
 "$ROOT/scripts/build-nekoplayer.sh" "$WORK" "$PREFIX" || warn "NekoPlayer didn't build (see above); AUDIO opens STORE until it does"
 "$ROOT/scripts/build-nekoshot.sh" "$WORK" "$PREFIX" || warn "NekoShot didn't install (see above); BACKUP needs it"
 "$ROOT/scripts/build-bitwarden.sh" "$WORK" "$PREFIX" || warn "Bitwarden's bw tool didn't install (see above); VAULT needs it"
+"$ROOT/scripts/build-ente.sh" "$WORK" "$PREFIX" || warn "Ente's CLI didn't install (see above); VAULT's Ente codes need it"
 
 # ------------------------------------------------------------------------------------ the desktop
 # Everything that needs root from here on (shared with the ISO installer): scripts/system-install.sh

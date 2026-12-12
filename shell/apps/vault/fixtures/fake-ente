@@ -1,0 +1,86 @@
+#!/usr/bin/python3 -I
+"""fake-ente - stands in for Ente's CLI in test_vault.py. State in $ENTE_CLI_HOME/state.json, tied to the
+vault key like the real one. Accounts: me@ente.io / pw (no second step), 2fa@ente.io / pw (authenticator
+123456), mail@ente.io / pw (email code 111111, then authenticator 123456)."""
+import hashlib
+import json
+import os
+import sys
+
+home = os.environ["ENTE_CLI_HOME"]
+key = os.environ.get("ENTE_CLI_VAULT_KEY", "")
+path = os.path.join(home, "state.json")
+args = [a for a in sys.argv[1:] if a not in ("--json", "--no-input", "--offline")]
+
+
+def die(msg):
+    print("Error: " + msg, file=sys.stderr)
+    sys.exit(1)
+
+
+if not key:
+    die("no vault key")
+st = {}
+if os.path.exists(path):
+    st = json.load(open(path))
+    if st["key"] != hashlib.sha256(key.encode()).hexdigest():
+        die("could not decrypt the local data with this ENTE_CLI_VAULT_KEY")
+st["key"] = hashlib.sha256(key.encode()).hexdigest()
+
+
+def save():
+    os.makedirs(home, exist_ok=True)
+    json.dump(st, open(path, "w"))
+
+
+CODES = [
+    {"id": "c1", "name": "GitHub", "issuer": "GitHub", "accountName": "mino", "type": "totp"},
+    {"id": "c2", "name": "Steam", "issuer": "Steam", "accountName": "mino", "type": "steam"},
+    {"id": "c3", "name": "Bank", "issuer": "Bank", "accountName": "me", "type": "hotp"},
+]
+EXPORT = [
+    "otpauth://totp/GitHub:mino?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=GitHub",
+    "otpauth://steam/Steam:mino?secret=GEZDGNBVGY3TQOJQ&issuer=Steam&digits=5",
+    "otpauth://hotp/Bank:me?secret=GEZDGNBV&issuer=Bank&counter=3",
+    "otpauth://totp/Old:trashed?secret=GEZDGNBV&issuer=Old",
+]
+
+if args[:2] == ["account", "list"]:
+    print(json.dumps([{"id": "a", "name": st["email"], "email": st["email"], "host": "https://api.ente.com",
+                       "apps": ["auth"], "selected": True}] if st.get("email") else []))
+elif args[:2] == ["account", "request-otp"]:
+    st["otpSent"] = st.get("otpSent", 0) + 1
+    st["otpUsed"] = False
+    save()
+elif args[:2] == ["account", "login"]:
+    c = json.load(sys.stdin)
+    e = c.get("email")
+    if e not in ("me@ente.io", "2fa@ente.io", "mail@ente.io"):
+        die("no account with that email")
+    if e == "mail@ente.io":
+        if not c.get("otp"):
+            die("login requires otp in --input; request it with account request-otp --email EMAIL --purpose login")
+        if c["otp"] != "111111" or st.get("otpUsed"):
+            die("incorrect email verification code")
+        st["otpUsed"] = True
+        save()
+    if c.get("password") != "pw":
+        die("incorrect password")
+    if e != "me@ente.io" and c.get("totp") != "123456":
+        die("login requires Authenticator code; supply totp in --input")
+    st["email"] = e
+    save()
+    print(json.dumps({"ok": True}))
+elif args[:2] == ["account", "logout"]:
+    st.pop("email", None)
+    save()
+elif args[:3] == ["auth", "code", "list"]:
+    if not st.get("email"):
+        die("no accounts; use account login --app <APP>")
+    print(json.dumps(CODES))
+elif args[:2] == ["auth", "export"]:
+    if not st.get("email"):
+        die("no accounts; use account login --app <APP>")
+    print("\n".join(EXPORT))
+else:
+    die("fake-ente: unknown " + " ".join(args))
