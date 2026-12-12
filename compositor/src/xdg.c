@@ -52,7 +52,10 @@ static void xdg_commit(struct wl_listener *listener, void *data) {
 			WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE |
 			WLR_XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN |
 			WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE);
-		wlr_xdg_toplevel_set_size(toplevel, 0, 0);
+		int w = 0, h = 0;   /* a window ultimit-reopen queued draws its first frame at its old size */
+		view_expect_size(view->server, toplevel->app_id, toplevel->current.min_width,
+			toplevel->current.max_width, &w, &h);
+		wlr_xdg_toplevel_set_size(toplevel, w, h);
 		return;
 	}
 	if (!view->mapped) {

@@ -7,6 +7,8 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
+#include <time.h>
 #include <xcb/xproto.h>
 #include "server.h"
 #include "theme.h"
@@ -797,6 +799,140 @@ static void finish_foreign(struct ul_view *view) {
 	view->foreign = NULL;
 }
 
+/* ---- queued placements (ultimitctl expect) ------------------------------- */
+
+static long long now_ms(void) {
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static void expect_prune(struct ul_server *server) {
+	long long now = now_ms();
+	struct ul_expect *e, *tmp;
+	wl_list_for_each_safe(e, tmp, &server->expects, link) {
+		if (e->expires_ms < now) {
+			wl_list_remove(&e->link);
+			free(e);
+		}
+	}
+}
+
+void view_expect_add(struct ul_server *server, const char *app_id, const char *output,
+		int dx, int dy, int width, int height, const char *state) {
+	expect_prune(server);
+	struct ul_expect *e = calloc(1, sizeof(*e));
+	if (!e) return;
+	snprintf(e->app_id, sizeof(e->app_id), "%s", app_id);
+	snprintf(e->output, sizeof(e->output), "%s", output);
+	e->dx = dx;
+	e->dy = dy;
+	e->width = width;
+	e->height = height;
+	/* state is "normal", "max", "full", "min" or "left:N" / "right:N" */
+	const char *colon = strchr(state, ':');
+	size_t n = colon ? (size_t)(colon - state) : strlen(state);
+	if (n >= sizeof(e->state)) n = sizeof(e->state) - 1;
+	memcpy(e->state, state, n);
+	e->snap_step = colon ? atoi(colon + 1) : 0;
+	e->expires_ms = now_ms() + 60000;
+	wl_list_insert(server->expects.prev, &e->link); /* oldest first: windows fill in saved order */
+}
+
+/* A splash screen or a fixed-size dialog: much smaller than the saved window, or a client
+ * that cannot be resized. Those keep their own size and place and leave the entry alone. */
+static bool expect_skip(struct ul_expect *e, int w, int h, int min_w, int max_w) {
+	if (max_w > 0 && max_w == min_w && max_w < e->width) return true;
+	return w > 0 && h > 0 && w * 3 < e->width && h * 3 < e->height && w < 640 && h < 480;
+}
+
+static struct ul_expect *expect_find(struct ul_server *server, const char *app_id,
+		int w, int h, int min_w, int max_w) {
+	if (!app_id || !*app_id || wl_list_empty(&server->expects)) return NULL;
+	expect_prune(server);
+	struct ul_expect *e;
+	wl_list_for_each(e, &server->expects, link) {
+		if (strcmp(e->app_id, app_id) == 0) {
+			return expect_skip(e, w, h, min_w, max_w) ? NULL : e;
+		}
+	}
+	return NULL;
+}
+
+/* At the first commit: the size to configure a window with, so it draws its first frame
+ * at the saved size (the entry stays queued for view_map). */
+bool view_expect_size(struct ul_server *server, const char *app_id, int min_w, int max_w,
+		int *width, int *height) {
+	struct ul_expect *e = expect_find(server, app_id, 0, 0, min_w, max_w);
+	if (!e || e->width <= 0 || e->height <= 0) return false;
+	*width = e->width;
+	*height = e->height;
+	return true;
+}
+
+static int view_max_width(struct ul_view *view, int *min_w) {
+	*min_w = 0;
+	if (view->type == UL_VIEW_XDG) {
+		*min_w = view->xdg_toplevel->current.min_width;
+		return view->xdg_toplevel->current.max_width;
+	}
+	xcb_size_hints_t *hints = view->xwayland_surface ? view->xwayland_surface->size_hints : NULL;
+	if (hints && (hints->flags & XCB_ICCCM_SIZE_HINT_P_MAX_SIZE) && (hints->flags & XCB_ICCCM_SIZE_HINT_P_MIN_SIZE)) {
+		*min_w = hints->min_width;
+		return hints->max_width;
+	}
+	return 0;
+}
+
+/* Open a window where ultimit-reopen saw it last. Returns the entry's state to apply once
+ * the window is in the list, or NULL when nothing was queued for it. */
+static struct ul_expect *expect_place(struct ul_view *view) {
+	struct ul_server *server = view->server;
+	int min_w, max_w = view_max_width(view, &min_w);
+	struct ul_expect *e = expect_find(server, view_app_id(view), view->width, view->height, min_w, max_w);
+	if (!e) return NULL;
+	wl_list_remove(&e->link);
+	struct ul_output *output = NULL, *out;
+	wl_list_for_each(out, &server->outputs, link) {
+		if (out->wlr_output->enabled && strcmp(out->wlr_output->name, e->output) == 0) output = out;
+	}
+	if (!output || wlr_box_empty(&output->full_area)) {
+		output = output_primary(server); /* that monitor is gone: the main display */
+	}
+	if (!output || wlr_box_empty(&output->usable_area)) {
+		free(e);
+		return NULL;
+	}
+	struct wlr_box area = output->usable_area;
+	int bar = view->ssd ? UL_TITLEBAR_H : 0;
+	int w = e->width > 0 ? e->width : view->width;
+	int h = e->height > 0 ? e->height : view->height;
+	if (w > area.width - 2 * UL_BORDER) w = area.width - 2 * UL_BORDER;
+	if (h > area.height - bar - 2 * UL_BORDER) h = area.height - bar - 2 * UL_BORDER;
+	if (w != view->width || h != view->height) {
+		view->width = w;
+		view->height = h;
+		view_request_size(view, w, h);
+	}
+	view_set_position(view, output->full_area.x + e->dx, output->full_area.y + e->dy);
+	view_clamp_into(view, area);
+	wlr_foreign_toplevel_handle_v1_output_enter(view->foreign, output->wlr_output);
+	return e;
+}
+
+static void expect_apply_state(struct ul_view *view, struct ul_expect *e) {
+	if (strcmp(e->state, "max") == 0) {
+		set_maximized(view, true, false);
+	} else if (strcmp(e->state, "full") == 0) {
+		view_set_fullscreen(view, true);
+	} else if (strcmp(e->state, "left") == 0) {
+		view_snap(view, UL_SNAP_LEFT, e->snap_step);
+	} else if (strcmp(e->state, "right") == 0) {
+		view_snap(view, UL_SNAP_RIGHT, e->snap_step);
+	}
+	free(e);
+}
+
 /* ---- map / unmap --------------------------------------------------------- */
 
 void view_map(struct ul_view *view) {
@@ -815,7 +951,10 @@ void view_map(struct ul_view *view) {
 		 * another VT when the window opened): the main display. */
 		output = output_primary(server);
 	}
-	if (output && !wlr_box_empty(&output->usable_area)) {
+	struct ul_expect *expected = expect_place(view);
+	if (expected) {
+		/* placed where it was before the log out (ultimit-reopen) */
+	} else if (output && !wlr_box_empty(&output->usable_area)) {
 		struct wlr_box area = output->usable_area;
 		int bar = view->ssd ? UL_TITLEBAR_H : 0;
 		int max_w = area.width - 2 * UL_BORDER;
@@ -856,6 +995,14 @@ void view_map(struct ul_view *view) {
 
 	wl_list_insert(&server->views, &view->link);
 	decoration_update(view);
+	if (expected) {
+		bool minimize = strcmp(expected->state, "min") == 0;
+		expect_apply_state(view, expected);
+		if (minimize) {
+			view_set_minimized(view, true);
+			return;
+		}
+	}
 	view_focus(view);
 	anim_open(view);
 	anim_track_commits(view, true);

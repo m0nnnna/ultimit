@@ -106,6 +106,12 @@ static void write_state(struct ul_server *server, struct out *o) {
 		put(o, ",\"frame\":");
 		put_box(o, (struct wlr_box){ view->x - UL_BORDER, view->y - bar - UL_BORDER,
 			view->width + 2 * UL_BORDER, view->height + bar + 2 * UL_BORDER });
+		put(o, ",\"saved\":");   /* what Restore returns to (ultimit-reopen) */
+		if (view->maximized || view->snapped || view->fullscreen) {
+			put_box(o, view->saved);
+		} else {
+			put(o, "null");
+		}
 		put(o, ",\"tree\":{\"x\":%d,\"y\":%d}", view->tree->node.x, view->tree->node.y);
 		/* Where the shell's rail shows this window (null until the shell said). */
 		put(o, ",\"rail\":");
@@ -204,6 +210,20 @@ static void run_command(struct ul_server *server, char *line, struct out *o) {
 		}
 		put(o, input_set_cursor_theme(server, name, size) ?
 			"{\"ok\":true}" : "{\"error\":\"cannot load cursor theme\"}");
+		return;
+	}
+	if (strcmp(cmd, "expect") == 0) {
+		/* expect APP_ID OUTPUT DX DY W H [STATE]: the next window with that app_id opens at
+		 * that spot (offset from the output's top-left) and size; ultimit-reopen sends these
+		 * before starting the apps of the last session. STATE: normal|max|full|min|left:N|right:N. */
+		char app[128] = {0}, out[64] = {0}, st[24] = "normal";
+		int dx, dy, w, h;
+		if (sscanf(line, "%*s %127s %63s %d %d %d %d %23s", app, out, &dx, &dy, &w, &h, st) < 6) {
+			put(o, "{\"error\":\"usage: expect APP_ID OUTPUT DX DY W H [STATE]\"}");
+			return;
+		}
+		view_expect_add(server, app, out, dx, dy, w, h, st);
+		put(o, "{\"ok\":true}");
 		return;
 	}
 	if (strcmp(cmd, "primary") == 0) {

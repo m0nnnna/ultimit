@@ -7,7 +7,8 @@
            ~/.local/state/ultimit/reopen.json, then close the web browsers
            gently and wait for them, so they write their session (tabs) to disk.
 --restore  at login (run by ultimit-session): start those apps again, browsers
-           with their last session, then drop the file. Apps already running
+           with their last session, each window back on its monitor at its old
+           place, size and state (ultimitctl expect), then drop the file. Apps already running
            (started by autostart, say) are not started twice.
 --forget   drop a saved list (Shut down, or the option turned off).
 
@@ -34,12 +35,65 @@ BROWSER_EXES = {"chrome", "chromium", "chromium-browser", "google-chrome", "brav
 SKIP_IDS = ("steam", "gamescope", "org.quickshell.lock", "ultimit-lock")
 
 
-def windows():
+def state():
     try:
         out = subprocess.run(["ultimitctl", "state"], capture_output=True, text=True, timeout=5).stdout
-        return json.loads(out).get("windows", [])
+        return json.loads(out)
     except Exception:
-        return []
+        return {}
+
+
+def windows():
+    return state().get("windows", [])
+
+
+def placement(w, outputs):
+    """Where a window sits: its monitor, its spot on it, its size and state.
+    Maximized/snapped windows keep the size they go back to on Restore."""
+    box = w.get("saved") or w.get("content") or {}
+    cur = w.get("content") or box
+    if not box.get("width") or not box.get("height"):
+        return None
+    cx = cur.get("x", 0) + cur.get("width", 0) // 2
+    cy = cur.get("y", 0) + cur.get("height", 0) // 2
+    best = None
+    for o in outputs:
+        f = o.get("full") or {}
+        if not o.get("enabled", True) or not f.get("width"):
+            continue
+        inside = f["x"] <= cx < f["x"] + f["width"] and f["y"] <= cy < f["y"] + f["height"]
+        if inside or best is None:
+            best = o
+            if inside:
+                break
+    if not best:
+        return None
+    f = best["full"]
+    if w.get("fullscreen"):
+        st = "full"
+    elif w.get("maximized"):
+        st = "max"
+    elif w.get("snapped") in ("left", "right"):
+        st = f"{w['snapped']}:{w.get('snap_step') or 0}"
+    elif w.get("minimized"):
+        st = "min"
+    else:
+        st = "normal"
+    return {"app_id": w.get("app_id") or "", "output": best.get("name", ""),
+            "dx": box["x"] - f["x"], "dy": box["y"] - f["y"],
+            "w": box["width"], "h": box["height"], "state": st}
+
+
+def expect(p):
+    """Queue a window's old place with the compositor before its app starts."""
+    if not p or not p.get("app_id") or " " in p["app_id"]:
+        return
+    try:
+        subprocess.run(["ultimitctl", "expect", p["app_id"], p["output"] or "-",
+                        str(p["dx"]), str(p["dy"]), str(p["w"]), str(p["h"]), p["state"]],
+                       capture_output=True, timeout=3)
+    except Exception:
+        pass
 
 
 def is_browser(app_id):
@@ -167,20 +221,29 @@ def browser_pids(saved):
 
 
 def save():
-    apps, seen = [], set()
-    for w in windows():
+    apps, seen = [], {}
+    st = state()
+    outputs = st.get("outputs", [])
+    # Oldest windows first: state lists the most recently focused first, and an app's
+    # windows reopen in the order they were opened.
+    for w in reversed(st.get("windows", [])):
         if not w.get("mapped") and not w.get("minimized"):
             continue
         cmd = command_for(w)
         if not cmd:
             continue
         key = tuple(cmd)
-        browser = is_browser(w.get("app_id") or "")
+        place = placement(w, outputs)
         if key in seen:
+            if place:
+                seen[key]["windows"].append(place)
             continue
-        seen.add(key)
-        apps.append({"app_id": w.get("app_id") or "", "title": w.get("title") or "",
-                     "cmd": cmd, "browser": browser, "pid": w.get("pid") or 0})
+        browser = is_browser(w.get("app_id") or "")
+        a = {"app_id": w.get("app_id") or "", "title": w.get("title") or "",
+             "cmd": cmd, "browser": browser, "pid": w.get("pid") or 0,
+             "windows": [place] if place else []}
+        seen[key] = a
+        apps.append(a)
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     tmp = STATE + ".tmp"
     with open(tmp, "w") as f:
@@ -211,7 +274,13 @@ def restore():
     if time.time() - data.get("saved", 0) > 7 * 86400:
         return          # an old list from a session that never came back: ignore it
     running = {w.get("app_id") for w in windows()}
-    for a in data.get("apps", []):
+    apps = data.get("apps", [])
+    # Apps sharing one app_id (Ultimit's own: org.quickshell) would take each other's
+    # places if they came up out of order: start those one at a time.
+    count = {}
+    for a in apps:
+        count[a.get("app_id")] = count.get(a.get("app_id"), 0) + 1
+    for a in apps:
         if a.get("app_id") and a["app_id"] in running:
             continue
         cmd = list(a.get("cmd") or [])
@@ -219,12 +288,22 @@ def restore():
             continue
         if a.get("browser") and "--restore-last-session" not in cmd:
             cmd.append("--restore-last-session")
+        for p in a.get("windows") or []:
+            expect(p)
+        shared = a.get("app_id") and count.get(a["app_id"], 0) > 1
+        before = sum(1 for w in windows() if w.get("app_id") == a.get("app_id")) if shared else 0
         try:
             subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True, cwd=os.path.expanduser("~"))
             print("reopened", " ".join(cmd))
         except OSError as e:
             print("could not reopen", cmd, e, file=sys.stderr)
+            continue
+        end = time.time() + (5 if shared else 0)
+        while time.time() < end:
+            time.sleep(0.2)
+            if sum(1 for w in windows() if w.get("app_id") == a["app_id"]) > before:
+                break
         time.sleep(0.3)
 
 

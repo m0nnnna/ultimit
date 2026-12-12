@@ -196,6 +196,7 @@ struct ul_server {
 	struct wl_list views; /* ul_view.link, most recently focused first */
 	struct wl_list ghosts; /* ul_ghost.link: close/minimize animations (anim.c) */
 	struct wl_list unmanaged; /* ul_unmanaged.link: mapped override-redirect X11 windows */
+	struct wl_list expects; /* ul_expect.link: queued placements (view.c) */
 	bool super_tap; /* Super pressed with nothing else since (input.c) */
 	struct ul_view *focused_view;
 	struct wlr_layer_surface_v1 *focused_layer;
@@ -390,6 +391,18 @@ struct ul_capture_source;
 
 #define UL_RAIL_SLOTS 4
 
+/* A placement queued by `ultimitctl expect` (ultimit-reopen): the next window with this
+ * app_id opens there instead of centred. Unused entries lapse after a minute. */
+struct ul_expect {
+	struct wl_list link; /* ul_server.expects */
+	char app_id[128];
+	char output[64];
+	int dx, dy, width, height; /* content box, relative to the output's full area */
+	char state[16];            /* normal, max, full, min, left, right */
+	int snap_step;
+	long long expires_ms;
+};
+
 struct ul_view {
 	struct wl_list link;
 	struct ul_server *server;
@@ -555,6 +568,10 @@ struct wlr_surface *view_surface(struct ul_view *view);
 struct wlr_box view_geometry_offset(struct ul_view *view);
 const char *view_title(struct ul_view *view);
 const char *view_app_id(struct ul_view *view);
+void view_expect_add(struct ul_server *server, const char *app_id, const char *output,
+	int dx, int dy, int width, int height, const char *state);
+bool view_expect_size(struct ul_server *server, const char *app_id, int min_w, int max_w,
+	int *width, int *height);
 void view_map(struct ul_view *view);
 void view_unmap(struct ul_view *view);
 void view_destroy(struct ul_view *view);
