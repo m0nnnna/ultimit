@@ -5,6 +5,7 @@
  */
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -92,6 +93,16 @@ void output_relocate_views(struct ul_server *server, struct ul_output *gone) {
 		struct ul_output *to = from && from != gone && in_layout(from) ? from : primary;
 		struct wlr_box src = from ? from->prev_area : to->full_area, dst = to->full_area;
 		if (to == from && memcmp(&src, &dst, sizeof(src)) == 0) continue;   /* didn't move */
+		if (from && to != from && !view->displaced) {
+			/* Its monitor is going: remember the spot (the first one, if several go in turn
+			 * as they do on suspend) for output_restore_views. */
+			view->displaced = true;
+			snprintf(view->home_output, sizeof(view->home_output), "%s", from->wlr_output->name);
+			view->home_dx = view->x - src.x;
+			view->home_dy = view->y - src.y;
+			view->home_sdx = view->saved.x - src.x;
+			view->home_sdy = view->saved.y - src.y;
+		}
 		/* Same place relative to the monitor's top-left, then inside its free area. */
 		view_set_position(view, dst.x + (view->x - src.x), dst.y + (view->y - src.y));
 		if (view->fullscreen) {
@@ -109,6 +120,37 @@ void output_relocate_views(struct ul_server *server, struct ul_output *gone) {
 		}
 	}
 	server->relayout = false;
+	output_restore_views(server);
+}
+
+/* A monitor is back (replugged, switched on, woken from sleep): windows that were moved off it
+ * go back to where they were on it, in the state they were in. */
+void output_restore_views(struct ul_server *server) {
+	struct ul_view *view;
+	wl_list_for_each(view, &server->views, link) {
+		if (!view->displaced) continue;
+		struct ul_output *o, *home = NULL;
+		wl_list_for_each(o, &server->outputs, link) {
+			if (in_layout(o) && strcmp(o->wlr_output->name, view->home_output) == 0) { home = o; break; }
+		}
+		if (!home) continue;
+		view->displaced = false;
+		struct wlr_box dst = home->full_area;
+		wlr_log(WLR_INFO, "Window %u back on %s", view->id, view->home_output);
+		view_set_position(view, dst.x + view->home_dx, dst.y + view->home_dy);
+		if (view->snapped || view->maximized) {
+			view->saved.x = dst.x + view->home_sdx;
+			view->saved.y = dst.y + view->home_sdy;
+		}
+		if (view->fullscreen) {
+			view_set_position(view, dst.x, dst.y);
+			view_request_size(view, dst.width, dst.height);
+		} else if (view->maximized || view->snapped) {
+			view_refit(view);
+		} else {
+			view_clamp_into(view, home->usable_area);
+		}
+	}
 }
 
 /* How often a screen's cached glass blur may be redrawn while its wallpaper is moving. The
@@ -499,6 +541,7 @@ static void new_output(struct wl_listener *listener, void *data) {
 		wlr_output->adaptive_sync_supported ? "supported" : "not supported");
 
 	output_arrange(output);
+	output_restore_views(server);
 }
 
 /* ---- wlr-output-management ---------------------------------------------- */
@@ -525,12 +568,15 @@ static void apply_output_config(struct ul_server *server,
 	struct wlr_backend_output_state *states =
 		wlr_output_configuration_v1_build_state(config, &len);
 	bool ok = states != NULL;
+	/* Before the commit: a monitor being switched off is still enabled here, so its windows
+	 * know which one they were on (and can go back when it returns). */
+	if (ok && !test_only) output_remember_layout(server);
 	if (ok) {
 		ok = test_only ? wlr_backend_test(server->backend, states, len) :
 			wlr_backend_commit(server->backend, states, len);
 	}
+	if (!ok) server->relayout = false;
 	if (ok && !test_only) {
-		output_remember_layout(server);
 		struct wlr_output_configuration_head_v1 *head;
 		wl_list_for_each(head, &config->heads, link) {
 			struct wlr_output *wlr_output = head->state.output;

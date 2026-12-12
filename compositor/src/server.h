@@ -412,6 +412,11 @@ struct ul_view {
 	int width, height; /* content size */
 	int geo_x, geo_y;  /* last seen xdg geometry offset (invisible margins) */
 	struct wlr_box saved; /* content box before maximize/snap/fullscreen */
+	/* Moved off a monitor that went away (unplugged, off, asleep): where it was, relative to
+	 * that monitor's top-left, so it goes back when the monitor returns (output_restore_views). */
+	bool displaced;
+	char home_output[64];
+	int home_dx, home_dy, home_sdx, home_sdy;
 	enum ul_snap snapped;
 	int snap_step;        /* index into config.snap_widths */
 
@@ -477,6 +482,7 @@ struct ul_output *output_primary(struct ul_server *server);
 void output_ensure_one(struct ul_server *server);
 void output_remember_layout(struct ul_server *server);
 void output_relocate_views(struct ul_server *server, struct ul_output *gone);
+void output_restore_views(struct ul_server *server);
 
 /* lock.c */
 void lock_init(struct ul_server *server);

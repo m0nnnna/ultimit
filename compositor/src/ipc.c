@@ -94,6 +94,13 @@ static void write_state(struct ul_server *server, struct out *o) {
 		put_str(o, view_app_id(view));
 		put(o, ",\"title\":");
 		put_str(o, view_title(view));
+		pid_t pid = 0;   /* the client's process (ultimit-reopen maps it to a command) */
+		if (view->type == UL_VIEW_XDG) {
+			wl_client_get_credentials(wl_resource_get_client(view->xdg_toplevel->resource), &pid, NULL, NULL);
+		} else if (view->xwayland_surface) {
+			pid = view->xwayland_surface->pid;
+		}
+		put(o, ",\"pid\":%d", (int)pid);
 		put(o, ",\"content\":");
 		put_box(o, (struct wlr_box){ view->x, view->y, view->width, view->height });
 		put(o, ",\"frame\":");
