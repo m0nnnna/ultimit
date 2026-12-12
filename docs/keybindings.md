@@ -5,6 +5,13 @@ Edit it to add or change a shortcut; `ultimitctl keys` prints it as JSON (for a 
 and this page is generated from that output (`scripts/gen-keybindings.py`). "Gesture" rows are
 documentation only; their behaviour is implemented elsewhere (input.c, alttab.c).
 
+Your own shortcuts go in the `[keys]` section of `~/.config/ultimit/compositor.ini` (or
+SETTINGS > Keys), one per line: `Super+F9 = [Clip] curl -s -X POST 127.0.0.1:8765/stream/clip`.
+Modifiers are Super, Ctrl, Alt and Shift; the key is a character or an xkb key name (F9, slash,
+Print, XF86AudioPlay). `[Name]` is optional and labels it in the Super+/ cheat sheet, where these
+appear under "Custom". They run with /bin/sh, win over a built-in shortcut on the same keys, are
+off on the lock screen, and `ultimitctl reload` applies changes. Full format: compositor/src/config.c.
+
 
 ## Windows
 

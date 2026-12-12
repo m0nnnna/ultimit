@@ -300,7 +300,7 @@ static void run_command(struct ul_server *server, char *line, struct out *o) {
 		return;
 	}
 	if (strcmp(cmd, "keys") == 0) {
-		keys_write_json(o);
+		keys_write_json(server, o);
 		return;
 	}
 	if (strcmp(cmd, "drag-release") == 0) {

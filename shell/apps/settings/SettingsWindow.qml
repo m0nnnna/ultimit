@@ -29,6 +29,7 @@ Scope {
         { id: "power",      n: "Power",        file: "PowerPage.qml" },
         { id: "drivers",    n: "Drivers",      file: "DriversPage.qml" },
         { id: "input",      n: "Input",        file: "InputPage.qml" },
+        { id: "keys",       n: "Keys",         file: "KeysPage.qml" },
         { id: "defaults",   n: "Default apps", file: "DefaultAppsPage.qml" },
         { id: "discord",    n: "Discord",      file: "DiscordPage.qml" },
         { id: "datetime",   n: "Date & time",  file: "DateTimePage.qml" },

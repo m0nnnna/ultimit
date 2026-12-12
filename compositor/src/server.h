@@ -73,6 +73,15 @@ enum ul_cursor_mode {
 	UL_CURSOR_RESIZE,
 };
 
+/* One user shortcut from [keys] in compositor.ini (config.c, run by keys.c). */
+#define UL_CUSTOM_KEYS_MAX 64
+struct ul_custom_key {
+	uint32_t mods;      /* WLR_MODIFIER_* (Shift/Ctrl/Alt/Logo) */
+	uint32_t sym;       /* xkb_keysym_t, lower case */
+	char name[96];      /* optional "[Name]" from the line; "" shows the command */
+	char cmd[512];      /* run with /bin/sh -c */
+};
+
 /* Settings from ~/.config/ultimit/compositor.ini (config.c). */
 struct ul_config {
 	bool tap;
@@ -97,6 +106,9 @@ struct ul_config {
 	bool minimize_anim;    /* minimize/restore animation toward the rail */
 	bool click_ripple;     /* hex ring ripple at every click */
 	bool hit_marker;       /* hit marker ticks at a click on a link */
+	/* [keys] */
+	struct ul_custom_key custom_keys[UL_CUSTOM_KEYS_MAX];
+	int custom_key_count;
 };
 
 /* One [connector] section of ~/.config/ultimit/displays.conf (config.c),
@@ -478,7 +490,8 @@ void idle_update_inhibit(struct ul_server *server);
 struct out;
 /* keys.c: the keybinding table */
 bool keys_handle(struct ul_server *server, uint32_t mods, xkb_keysym_t sym);
-void keys_write_json(struct out *o);
+void keys_write_json(struct ul_server *server, struct out *o);
+bool keys_parse_combo(const char *combo, uint32_t *mods, uint32_t *sym);
 void keys_super_tap(struct ul_server *server);
 
 /* alttab.c */

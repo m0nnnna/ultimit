@@ -32,6 +32,17 @@
  *   click_ripple = true           a hex ring ripples out from every click (never over a game)
  *   hit_marker = true             a click on a link pops hit-marker ticks instead of the ripple
  *
+ *   [keys]                        your own shortcuts, each running a command (sh -c):
+ *   Super+F9 = curl -s -X POST 127.0.0.1:8765/stream/clip
+ *   Ctrl+Alt+M = [Mixer] exec: pavucontrol
+ *                                 modifiers Super (Win, Logo), Ctrl, Alt, Shift in any order,
+ *                                 then a key: a character (a, 5, /) or an xkb keysym name
+ *                                 (F9, Return, Print, XF86AudioPlay; any case). An optional
+ *                                 "[Name]" is what the cheat sheet shows (else the command);
+ *                                 an optional "exec:" prefix is dropped. These win over a
+ *                                 built-in shortcut on the same keys and are off on the lock
+ *                                 screen. Up to 64; a line that doesn't parse is logged and skipped.
+ *
  * The focus fade and the animations also follow ULTIMIT_ANIMATIONS=0 and the shell's
  * motion setting. Missing file or keys fall back to these defaults.
  */
@@ -120,6 +131,41 @@ static void parse_snap_widths(struct ul_config *c, char *val) {
 	}
 }
 
+/* One [keys] line: `combo` = `val` ("[Name] exec: command", both prefixes optional). */
+static void parse_custom_key(struct ul_config *c, const char *combo, char *val) {
+	if (c->custom_key_count >= UL_CUSTOM_KEYS_MAX) {
+		wlr_log(WLR_ERROR, "compositor.ini [keys]: more than %d shortcuts, '%s' ignored",
+			UL_CUSTOM_KEYS_MAX, combo);
+		return;
+	}
+	struct ul_custom_key *k = &c->custom_keys[c->custom_key_count];
+	*k = (struct ul_custom_key){ 0 };
+	if (!keys_parse_combo(combo, &k->mods, &k->sym)) {
+		wlr_log(WLR_ERROR, "compositor.ini [keys]: can't read the keys '%s'", combo);
+		return;
+	}
+	/* "[Name] ..." but not a shell test like "[ -f x ] && ..." */
+	if (val[0] == '[' && val[1] && !isspace((unsigned char)val[1])) {
+		char *end = strchr(val, ']');
+		if (end) {
+			*end = '\0';
+			snprintf(k->name, sizeof(k->name), "%s", trim(val + 1));
+			val = trim(end + 1);
+		}
+	}
+	if (strncmp(val, "exec:", 5) == 0) val = trim(val + 5);
+	if (*val == '\0') {
+		wlr_log(WLR_ERROR, "compositor.ini [keys]: '%s' has no command", combo);
+		return;
+	}
+	if (strlen(val) >= sizeof(k->cmd)) {
+		wlr_log(WLR_ERROR, "compositor.ini [keys]: the command for '%s' is too long", combo);
+		return;
+	}
+	snprintf(k->cmd, sizeof(k->cmd), "%s", val);
+	c->custom_key_count++;
+}
+
 void config_load(struct ul_server *server) {
 	struct ul_config *c = &server->config;
 	set_defaults(c);
@@ -130,7 +176,7 @@ void config_load(struct ul_server *server) {
 	if (!f) {
 		return;
 	}
-	char line[512], section[32] = "";
+	char line[2048], section[32] = "";
 	while (fgets(line, sizeof(line), f)) {
 		char *s = trim(line);
 		if (*s == '\0' || *s == '#' || *s == ';') continue;
@@ -171,6 +217,8 @@ void config_load(struct ul_server *server) {
 			else if (strcmp(key, "minimize_animation") == 0) c->minimize_anim = parse_bool(val);
 			else if (strcmp(key, "click_ripple") == 0) c->click_ripple = parse_bool(val);
 			else if (strcmp(key, "hit_marker") == 0) c->hit_marker = parse_bool(val);
+		} else if (strcmp(section, "keys") == 0) {
+			parse_custom_key(c, key, val);
 		}
 	}
 	fclose(f);
@@ -249,9 +297,9 @@ void config_reload(struct ul_server *server) {
 	input_reapply_keyboards(server);
 	layer_update_all_blur(server);
 	decoration_restyle_all(server);
-	wlr_log(WLR_INFO, "Config reloaded (tap=%d natural_scroll=%d layout=%s snap_widths=%d)",
+	wlr_log(WLR_INFO, "Config reloaded (tap=%d natural_scroll=%d layout=%s snap_widths=%d keys=%d)",
 		server->config.tap, server->config.natural_scroll, server->config.layout,
-		server->config.snap_count);
+		server->config.snap_count, server->config.custom_key_count);
 }
 
 /*

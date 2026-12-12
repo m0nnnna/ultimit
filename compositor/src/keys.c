@@ -12,6 +12,10 @@
  *     elsewhere (Super tap, mouse gestures, VT switching).
  * The first matching row wins.
  *
+ * The user's own shortcuts ([keys] in compositor.ini, parsed by config.c) are checked
+ * before this table, so one can take over a built-in combo; they show up in the cheat
+ * sheet under "Custom".
+ *
  * While the Alt+Tab switcher is open its own keys (Tab, Shift+Tab, arrows,
  * Escape) are handled by alttab.c before this table is consulted.
  */
@@ -20,6 +24,7 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <xkbcommon/xkbcommon.h>
 #include "server.h"
 #include "json.h"
@@ -273,6 +278,17 @@ bool keys_handle(struct ul_server *server, uint32_t mods, xkb_keysym_t sym) {
 	}
 	mods &= MOD_MASK;
 	xkb_keysym_t lower = xkb_keysym_to_lower(sym);
+	if (!server->locked) {
+		const struct ul_config *c = &server->config;
+		for (int i = 0; i < c->custom_key_count; i++) {
+			const struct ul_custom_key *k = &c->custom_keys[i];
+			if (mods == k->mods && lower == k->sym) {
+				ipc_emit_dismiss("");
+				server_spawn(k->cmd);
+				return true;
+			}
+		}
+	}
 	for (size_t i = 0; i < N_BINDINGS; i++) {
 		const struct binding *b = &bindings[i];
 		if ((b->flags & KB_DOC) || (server->locked && !(b->flags & KB_ALWAYS))) {
@@ -321,24 +337,103 @@ static const char *friendly_key(const char *name) {
 	return name;
 }
 
-static void combo_name(const struct binding *b, char *buf, size_t len) {
-	if (b->label) {
-		snprintf(buf, len, "%s", b->label);
-		return;
-	}
+/* "Super+Shift+S" for a modifier set and keysym. */
+static void combo_text(uint32_t mods, xkb_keysym_t sym, char *buf, size_t len) {
 	buf[0] = '\0';
-	if (b->mods & SUPER) strncat(buf, "Super+", len - strlen(buf) - 1);
-	if (b->mods & CTRL) strncat(buf, "Ctrl+", len - strlen(buf) - 1);
-	if (b->mods & ALT) strncat(buf, "Alt+", len - strlen(buf) - 1);
-	if (b->mods & SHIFT) strncat(buf, "Shift+", len - strlen(buf) - 1);
+	if (mods & SUPER) strncat(buf, "Super+", len - strlen(buf) - 1);
+	if (mods & CTRL) strncat(buf, "Ctrl+", len - strlen(buf) - 1);
+	if (mods & ALT) strncat(buf, "Alt+", len - strlen(buf) - 1);
+	if (mods & SHIFT) strncat(buf, "Shift+", len - strlen(buf) - 1);
 	char key[64] = "";
-	xkb_keysym_get_name(b->sym, key, sizeof(key));
+	xkb_keysym_get_name(sym, key, sizeof(key));
 	if (key[0] && !key[1]) key[0] = toupper((unsigned char)key[0]);
 	if (strncmp(key, "XF86", 4) == 0) memmove(key, key + 4, strlen(key + 4) + 1);
 	strncat(buf, friendly_key(key), len - strlen(buf) - 1);
 }
 
-void keys_write_json(struct out *o) {
+static void combo_name(const struct binding *b, char *buf, size_t len) {
+	if (b->label) {
+		snprintf(buf, len, "%s", b->label);
+		return;
+	}
+	combo_text(b->mods, b->sym, buf, len);
+}
+
+/* "Super+F9", "ctrl + alt + /", "Win+Shift+s" -> modifiers and a lower-case keysym.
+ * Modifiers come in any order; the last part is the key: one character, a name the
+ * cheat sheet uses (PrtSc, Backspace) or any xkb keysym name, case-insensitively. */
+bool keys_parse_combo(const char *combo, uint32_t *mods_out, uint32_t *sym_out) {
+	static const struct { const char *name; uint32_t bit; } mod_names[] = {
+		{ "super", SUPER }, { "win", SUPER }, { "logo", SUPER }, { "meta", SUPER },
+		{ "mod4", SUPER }, { "ctrl", CTRL }, { "control", CTRL }, { "alt", ALT },
+		{ "mod1", ALT }, { "shift", SHIFT },
+	};
+	static const struct { const char *label, *sym; } key_names[] = {
+		{ "PrtSc", "Print" }, { "Esc", "Escape" }, { "Enter", "Return" }, { "Del", "Delete" },
+		{ "Space", "space" }, { "PgUp", "Prior" }, { "PgDn", "Next" },
+	};
+	char buf[128];
+	snprintf(buf, sizeof(buf), "%s", combo);
+	uint32_t mods = 0;
+	char *part = buf, *key = NULL;
+	for (;;) {
+		char *plus = strchr(part, '+');
+		/* a trailing "+" is the plus key itself ("Super++") */
+		if (plus && plus[1] == '\0' && plus == part) plus = NULL;
+		if (plus) *plus = '\0';
+		while (isspace((unsigned char)*part)) part++;
+		char *e = part + strlen(part);
+		while (e > part && isspace((unsigned char)e[-1])) *--e = '\0';
+		if (!plus) {
+			key = part;
+			break;
+		}
+		size_t m;
+		for (m = 0; m < sizeof(mod_names) / sizeof(mod_names[0]); m++) {
+			if (strcasecmp(part, mod_names[m].name) == 0) break;
+		}
+		if (m == sizeof(mod_names) / sizeof(mod_names[0])) return false;
+		mods |= mod_names[m].bit;
+		part = plus + 1;
+	}
+	if (!key || !*key) return false;
+	xkb_keysym_t sym = XKB_KEY_NoSymbol;
+	for (size_t i = 0; i < sizeof(key_names) / sizeof(key_names[0]); i++) {
+		if (strcasecmp(key, key_names[i].label) == 0) key = (char *)key_names[i].sym;
+	}
+	if (key[1] == '\0') {
+		sym = xkb_utf32_to_keysym((unsigned char)key[0]);
+	} else {
+		sym = xkb_keysym_from_name(key, XKB_KEYSYM_NO_FLAGS);
+		if (sym == XKB_KEY_NoSymbol) sym = xkb_keysym_from_name(key, XKB_KEYSYM_CASE_INSENSITIVE);
+		if (sym == XKB_KEY_NoSymbol) {   /* "AudioPlay" as the cheat sheet writes it */
+			char x[80];
+			snprintf(x, sizeof(x), "XF86%s", key);
+			sym = xkb_keysym_from_name(x, XKB_KEYSYM_CASE_INSENSITIVE);
+		}
+	}
+	if (sym == XKB_KEY_NoSymbol) return false;
+	*mods_out = mods;
+	*sym_out = xkb_keysym_to_lower(sym);
+	return true;
+}
+
+static void put_mods(struct out *o, uint32_t mods) {
+	static const struct { uint32_t bit; const char *name; } names[] = {
+		{ CTRL, "ctrl" }, { ALT, "alt" }, { SHIFT, "shift" }, { SUPER, "super" },
+	};
+	put(o, "[");
+	const char *sep = "";
+	for (size_t m = 0; m < 4; m++) {
+		if (mods & names[m].bit) {
+			put(o, "%s\"%s\"", sep, names[m].name);
+			sep = ",";
+		}
+	}
+	put(o, "]");
+}
+
+void keys_write_json(struct ul_server *server, struct out *o) {
 	put(o, "{\"bindings\":[");
 	bool first = true;
 	for (size_t i = 0; i < N_BINDINGS; i++) {
@@ -347,20 +442,11 @@ void keys_write_json(struct out *o) {
 		combo_name(b, combo, sizeof(combo));
 		put(o, "%s{\"keys\":", first ? "" : ",");
 		put_str(o, combo);
-		put(o, ",\"mods\":[");
-		const char *sep = "";
-		static const struct { uint32_t bit; const char *name; } names[] = {
-			{ CTRL, "ctrl" }, { ALT, "alt" }, { SHIFT, "shift" }, { SUPER, "super" },
-		};
-		for (size_t m = 0; m < 4; m++) {
-			if (b->mods & names[m].bit) {
-				put(o, "%s\"%s\"", sep, names[m].name);
-				sep = ",";
-			}
-		}
+		put(o, ",\"mods\":");
+		put_mods(o, b->mods);
 		char key[64] = "";
 		if (b->sym) xkb_keysym_get_name(b->sym, key, sizeof(key));
-		put(o, "],\"key\":");
+		put(o, ",\"key\":");
 		if (b->label || !b->sym) put(o, "null"); else put_str(o, key);
 		put(o, ",\"action\":");
 		put_str(o, b->action);
@@ -369,6 +455,25 @@ void keys_write_json(struct out *o) {
 		put(o, ",\"description\":");
 		put_str(o, b->desc);
 		put(o, ",\"gesture\":%s}", (b->flags & KB_DOC) ? "true" : "false");
+		first = false;
+	}
+	const struct ul_config *c = &server->config;
+	for (int i = 0; i < c->custom_key_count; i++) {
+		const struct ul_custom_key *k = &c->custom_keys[i];
+		char combo[128], key[64] = "";
+		combo_text(k->mods, k->sym, combo, sizeof(combo));
+		xkb_keysym_get_name(k->sym, key, sizeof(key));
+		put(o, "%s{\"keys\":", first ? "" : ",");
+		put_str(o, combo);
+		put(o, ",\"mods\":");
+		put_mods(o, k->mods);
+		put(o, ",\"key\":");
+		put_str(o, key);
+		put(o, ",\"action\":\"custom\",\"category\":\"Custom\",\"description\":");
+		put_str(o, k->name[0] ? k->name : k->cmd);
+		put(o, ",\"command\":");
+		put_str(o, k->cmd);
+		put(o, ",\"gesture\":false,\"custom\":true}");
 		first = false;
 	}
 	put(o, "]}");

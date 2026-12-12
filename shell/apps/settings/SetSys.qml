@@ -59,6 +59,33 @@ Singleton {
         }
         return lines.join("\n") + "\n";
     }
+    // An ini file's text with [section]'s body replaced by `lines` (strings), for sections that are
+    // a list rather than fixed keys ([keys]). No lines drops the section. Everything else is kept.
+    function iniSection(text, section, lines) {
+        const src = text === "" ? [] : text.replace(/\n$/, "").split("\n");
+        const out = [];
+        let sec = "", at = -1;
+        for (const l of src) {
+            const t = l.trim();
+            if (t[0] === "[") {
+                sec = t.slice(1, t.indexOf("]"));
+                if (sec === section) { if (at < 0) at = out.length; continue; }
+            }
+            if (sec !== section) out.push(l);
+        }
+        if (lines.length) {
+            const block = ["[" + section + "]"].concat(lines);
+            if (at < 0) {
+                if (out.length && out[out.length - 1].trim() !== "") out.push("");
+                out.push(...block);
+            } else {
+                if (at < out.length && out[at].trim() !== "") block.push("");
+                out.splice(at, 0, ...block);
+            }
+        }
+        while (out.length && out[out.length - 1].trim() === "") out.pop();
+        return out.join("\n") + "\n";
+    }
     // Ask the compositor to re-read compositor.ini.
     function reloadCompositor() { run([ctl, "reload"]); }
 }
