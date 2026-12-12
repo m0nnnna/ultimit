@@ -217,6 +217,12 @@ FloatingWindow {
         menu.kind = "addr";
         menu.popup(x, y);
     }
+    // the current folder's own actions (selection cleared, so they act on the folder)
+    function openFolderMenu(item, x, y) {
+        Data.clearSel(); ui.forceActiveFocus();
+        const pt = item.mapToItem(ui, x, y);
+        openBgMenu(pt.x, pt.y);
+    }
     function openBgMenu(x, y) {
         let items;
         if (Data.isTrash) {
@@ -912,6 +918,7 @@ FloatingWindow {
                     TGroup {
                         TBtn { flat: true; glyph: "sort"; onClicked: { win.openSortMenu(); } }
                         TBtn { flat: true; glyph: "eye"; active: Data.showHidden; onClicked: Data.showHidden = !Data.showHidden }
+                        TBtn { id: moreBtn; flat: true; glyph: "more"; onClicked: win.openFolderMenu(moreBtn, 0, moreBtn.height + 4) }
                     }
                     Rectangle {   // filter field: grows while focused or in use
                         width: filterInput.activeFocus || Data.filter !== "" ? 220 : 168; height: 32
@@ -1173,6 +1180,10 @@ FloatingWindow {
                 readonly property int sizeW: 84
                 readonly property int modW: 128
                 readonly property int typeW: width > 620 ? 150 : 0
+                MouseArea {   // right-click anywhere on the header: current folder's actions
+                    id: hdrMa; anchors.fill: parent; acceptedButtons: Qt.RightButton
+                    onClicked: mouse => win.openFolderMenu(hdrMa, mouse.x, mouse.y)
+                }
                 Repeater {
                     model: [
                         { k: "name", t: "NAME", x: 0, w: header.width - header.sizeW - header.modW - header.typeW - 8, al: Text.AlignLeft },
@@ -1192,7 +1203,11 @@ FloatingWindow {
                             font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.4
                             Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
                         }
-                        MouseArea { id: hma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Data.setSort(modelData.k) }
+                        MouseArea {
+                            id: hma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => { if (mouse.button === Qt.RightButton) win.openFolderMenu(hma, mouse.x, mouse.y); else Data.setSort(modelData.k); }
+                        }
                     }
                 }
             }
@@ -1232,6 +1247,7 @@ FloatingWindow {
                     displaced: Transition { NumberAnimation { properties: "y"; duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase } }
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                     BandArea { view: listView }
+                    footer: Item { width: 1; height: 48 }
                     delegate: Item {
                         id: row
                         required property var modelData
@@ -1346,6 +1362,7 @@ FloatingWindow {
                         }
                     }
                     BandArea { view: gridView }
+                    footer: Item { width: 1; height: 48 }
                     delegate: Item {
                         id: cell
                         required property var modelData
@@ -1506,6 +1523,10 @@ FloatingWindow {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 height: 32
                 Rectangle { anchors.fill: parent; color: Theme.field }
+                MouseArea {   // right-click: current folder's actions
+                    id: sbMa; anchors.fill: parent; acceptedButtons: Qt.RightButton
+                    onClicked: mouse => win.openFolderMenu(sbMa, mouse.x, mouse.y)
+                }
                 Text {
                     x: 16; anchors.verticalCenter: parent.verticalCenter
                     text: Data.statusText()

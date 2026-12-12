@@ -22,7 +22,8 @@ Item {
         search:  ["M10.5 4a6.5 6.5 0 1 0 0.01 0z", "M15.5 15.5L20 20"],
         close:   ["M6 6l12 12M18 6L6 18"],
         copy:    ["M8 8h12v12H8z", "M16 8V4H4v12h4"],
-        folder:  ["M3 6h7l2 2h9v11H3z"]
+        folder:  ["M3 6h7l2 2h9v11H3z"],
+        more:    ["M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z"]
     })
 
     Shape {
