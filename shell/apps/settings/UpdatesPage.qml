@@ -185,7 +185,7 @@ Page {
                 PowerButton {
                     visible: st.reboot === true
                     text: "Restart"; confirm: true
-                    onActivated: Quickshell.execDetached(["systemctl", "reboot"])
+                    onActivated: Quickshell.execDetached([Quickshell.shellPath("bin/ultimit-reopen"), "--reboot"])   // keeps "Reopen windows"
                 }
             }
             Text {

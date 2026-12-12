@@ -148,7 +148,7 @@ Page {
                     visible: st.needsReboot === true
                     text: "Restart"; confirm: true
                     enabled: pg.idle      // restarting in the middle of a driver change can leave no driver at all
-                    onActivated: Quickshell.execDetached(["systemctl", "reboot"])
+                    onActivated: Quickshell.execDetached([Quickshell.shellPath("bin/ultimit-reopen"), "--reboot"])   // keeps "Reopen windows"
                 }
             }
             Text {
