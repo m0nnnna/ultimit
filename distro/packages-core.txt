@@ -99,6 +99,8 @@ grim
 slurp
 wl-clipboard
 wtype
+python3-cbor2
+python3-cryptography
 flatpak
 fwupd
 ufw

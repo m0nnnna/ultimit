@@ -81,8 +81,23 @@ if cmd == "generate":
     ok({"object": "string", "data": "Gen3rated!Passw0rd#xyz"})
 if not authed():
     bad("Vault is locked.")
+items = st.get("items") or ITEMS
 if cmd == "list" and args[1] == "items":
-    ok({"object": "list", "data": ITEMS})
+    ok({"object": "list", "data": items})
+if cmd == "get" and args[1:] == ["template", "item"]:
+    ok({"object": "template", "template": {"organizationId": None, "collectionIds": None, "folderId": None, "type": 1,
+                                           "name": "Item name", "notes": "Some notes about this item.", "favorite": False,
+                                           "fields": [], "login": None, "reprompt": 0}})
+if cmd in ("create", "edit") and args[1] == "item":
+    import base64
+    new = json.loads(base64.b64decode(sys.stdin.read()))      # like bw: base64 JSON on stdin
+    if cmd == "edit":
+        new["id"] = args[2]
+        items = [new if i["id"] == args[2] else i for i in items]
+    else:
+        new["id"] = f"n{len(items)}"
+        items = items + [new]
+    st["items"] = items; save(); ok(new)
 if cmd == "list" and args[1] == "folders":
     ok({"object": "list", "data": [{"object": "folder", "id": "f1", "name": "Dev"}]})
 if cmd == "sync":

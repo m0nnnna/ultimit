@@ -186,6 +186,7 @@ ShellRoot {
             QuickSettings { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, status-block popover
             ClipboardPanel { screen: scope.modelData; screenName: scope.modelData.name }  // overlay, Super+V clipboard history
             VaultFillPanel { screen: scope.modelData; screenName: scope.modelData.name }  // overlay, Super+P vault fill
+            VaultKeyPanel { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, passkey "touch the key" prompt
             ShortcutSheet { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, Super+/ keyboard shortcuts
         }
     }

@@ -22,15 +22,22 @@ checked). One JSON request per connection, one JSON reply:
                                                        type into the focused window (what: login | username |
                                                        password | totp); remember maps the entry to the app
   {"cmd": "mappings"} | {"cmd": "unmap", "app", "title", "id"}   the remembered app -> entry list
+  {"cmd": "key-pending"} | {"cmd": "key-answer", "id", "allow", "choice"?}   the passkey prompt (VaultKey.qml)
+
+Passkeys: while unlocked, vaultd is also a FIDO2 security key (passkey.py, through the root relay
+ultimit-passkey-relay), so browsers and apps can make and use passkeys stored in Bitwarden. Every use asks
+first on screen; "passkeys": false in vault.json turns it off.
 
 Passwords reach `bw` through a pipe (--passwordfile /dev/fd/N), never argv; the session key only in
 bw's environment. The vault locks itself after `lockAfterMinutes` without use and whenever the screen
 locks (LockScreen.qml runs `vault.py lock`).
 
-Settings: ~/.config/ultimit/vault.json  {"lockAfterMinutes": 30, "clipboardClearSeconds": 30}
-Test hooks (normal user only): VAULT_BW=<bw program>, VAULT_DIR=<data dir>, VAULT_SOCK=<socket path>.
+Settings: ~/.config/ultimit/vault.json  {"lockAfterMinutes": 30, "clipboardClearSeconds": 30, "passkeys": true}
+Test hooks (normal user only): VAULT_BW=<bw program>, VAULT_DIR=<data dir>, VAULT_SOCK=<socket path>,
+VAULT_RELAY=<passkey relay socket>.
 """
 import base64
+import copy
 import hashlib
 import hmac
 import json
@@ -71,7 +78,7 @@ def find_bw():
 
 
 def settings():
-    s = {"lockAfterMinutes": 30, "clipboardClearSeconds": 30}
+    s = {"lockAfterMinutes": 30, "clipboardClearSeconds": 30, "passkeys": True}
     try:
         with open(CONFIG) as f:
             s.update({k: v for k, v in json.load(f).items() if k in s and isinstance(v, (int, float))})
@@ -95,6 +102,8 @@ class Vault:
         self.status_cache = None
         self.clip = None             # (secret, deadline) we put on the clipboard
         self.syncing = False
+        self.device = None           # passkey.Device while unlocked
+        self.prompt = None           # the passkey question on screen: {id, kind, info, done, answer}
 
     # ---------------------------------------------------------------- bw
     def env(self, session=True):
@@ -106,7 +115,8 @@ class Vault:
             e["BW_SESSION"] = self.session
         return e
 
-    def bw(self, *args, password=None, session=True, timeout=120, env_extra=None):
+    def bw(self, *args, password=None, session=True, timeout=120, env_extra=None, data=None):
+        """data: an object for `bw create|edit`, handed over base64-encoded on stdin (it may hold a key)."""
         prog = find_bw()
         if not prog:
             raise BwError("Bitwarden's command-line tool isn't installed (run the Ultimit update).")
@@ -125,7 +135,9 @@ class Vault:
             env.update(env_extra)
         try:
             p = subprocess.run(cmd + ["--nointeraction", "--response"], env=env, pass_fds=fds,
-                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+                               input=None if data is None else base64.b64encode(json.dumps(data).encode()).decode(),
+                               stdin=subprocess.DEVNULL if data is None else None,
+                               capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             raise BwError("Bitwarden didn't answer in time. Check the network and try again.")
         finally:
@@ -166,6 +178,11 @@ class Vault:
         self.session = None
         self.items = []
         self.folders = {}
+        if self.device:
+            self.device.stop()
+            self.device = None
+        if self.prompt:
+            self.prompt["done"].set()
 
     def load(self):
         items = self.bw("list", "items", timeout=180)
@@ -182,6 +199,7 @@ class Vault:
         self.last_use = time.time()
         self.load()
         threading.Thread(target=self.sync_bg, daemon=True).start()
+        self.start_passkeys()
 
     def sync_bg(self):
         with self.lock:
@@ -482,6 +500,87 @@ class Vault:
             self.key("Return")
         return {"ok": True}
 
+    # ---------------------------------------------------------------- passkeys (store for passkey.py)
+    def start_passkeys(self):
+        if self.device or not settings()["passkeys"] or not os.path.exists(passkey_relay()):
+            return
+        if HERE not in sys.path:          # python -I leaves the script's own directory off the path
+            sys.path.insert(0, HERE)
+        try:
+            import passkey
+        except ImportError as e:      # python3-cbor2 / python3-cryptography missing
+            print("vaultd: passkeys off:", e, file=sys.stderr)
+            return
+        self.device = passkey.Device(self, passkey_relay())
+
+    def creds(self, rp_id):
+        with self.lock:
+            self.last_use = time.time()
+            return [{"item": i.get("id"), "name": i.get("name") or "", "cred": c}
+                    for i in self.items if i.get("type") == 1
+                    for c in ((i.get("login") or {}).get("fido2Credentials") or []) if c.get("rpId") == rp_id]
+
+    def save(self, rp, user, cred):
+        """A new passkey goes on the login for that site and account if there is one without a passkey
+        (Bitwarden keeps one per login), else on a new login."""
+        rp_id, name = rp["id"], user.get("name") or ""
+        with self.lock:
+            if not self.session:
+                raise BwError("The vault locked.")
+            for i in self.items:
+                login = i.get("login") or {}
+                if i.get("type") != 1 or login.get("fido2Credentials") or (login.get("username") or "") not in ("", name):
+                    continue
+                hosts = [urllib.parse.urlparse(u.get("uri") if "://" in (u.get("uri") or "") else "https://" + (u.get("uri") or "")).hostname or ""
+                         for u in (login.get("uris") or [])]
+                if any(h == rp_id or h.endswith("." + rp_id) for h in hosts):
+                    item = copy.deepcopy(i)
+                    item["login"]["fido2Credentials"] = [cred]
+                    if not item["login"].get("username"):
+                        item["login"]["username"] = name
+                    self.bw("edit", "item", i["id"], data=item)
+                    break
+            else:
+                item = self.bw("get", "template", "item")
+                item.update({"type": 1, "name": rp.get("name") or rp_id, "notes": None, "folderId": None,
+                             "login": {"username": name, "password": None, "totp": None,
+                                       "uris": [{"match": None, "uri": "https://" + rp_id}],
+                                       "fido2Credentials": [cred]}})
+                self.bw("create", "item", data=item)
+            self.load()
+
+    def ask(self, kind, info, cancelled):
+        """Put the question on screen (VaultKeyPanel.qml) and wait up to a minute for the answer.
+        None = no / closed / timed out; else the chosen account's index (0 when there is no choice)."""
+        with self.lock:
+            if not self.session:
+                return None
+            p = {"id": secrets.token_hex(8), "kind": kind, "info": info, "done": threading.Event(), "answer": None}
+            if self.prompt:
+                self.prompt["done"].set()
+            self.prompt = p
+        try:
+            subprocess.Popen(["qs", "-p", os.environ.get("ULTIMIT_SHELL_DIR") or os.path.join(PREFIX, "shell"),
+                              "ipc", "call", "vaultkey", "ask"], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            pass
+        end = time.time() + 60
+        while not p["done"].wait(0.2) and not cancelled.is_set() and time.time() < end:
+            pass
+        with self.lock:
+            if self.prompt is p:
+                self.prompt = None
+        return p["answer"]
+
+    def key_answer(self, pid, allow, choice):
+        p = self.prompt
+        if p and p["id"] == pid:
+            if allow and p["kind"] in ("create", "get", "select"):
+                p["answer"] = choice if isinstance(choice, int) and choice >= 0 else 0
+            p["done"].set()
+        return {"ok": True}
+
     # ---------------------------------------------------------------- requests
     def handle(self, req):
         cmd = req.get("cmd")
@@ -538,6 +637,12 @@ class Vault:
             self.save_maps(m)
             return {"ok": True}
 
+        if cmd == "key-pending":
+            p = self.prompt
+            return {"ok": True, "prompt": p and {"id": p["id"], "kind": p["kind"], **p["info"]}}
+        if cmd == "key-answer":
+            return self.key_answer(req.get("id") or "", bool(req.get("allow")), req.get("choice"))
+
         # everything below needs the vault open
         if not self.session:
             return {"ok": False, "locked": True, "error": "The vault is locked."}
@@ -564,6 +669,10 @@ class Vault:
                 self.remember(app, req.get("rememberTitle") or "", iid)
             return r
         return {"ok": False, "error": f"unknown command {cmd!r}"}
+
+
+def passkey_relay():
+    return (_dev and os.environ.get("VAULT_RELAY")) or "/run/ultimit-passkey/sock"
 
 
 def focused_window():

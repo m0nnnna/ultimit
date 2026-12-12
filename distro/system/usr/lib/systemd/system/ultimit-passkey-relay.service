@@ -1,0 +1,26 @@
+# Creates the virtual FIDO2 key for VAULT on /dev/uhid and relays its reports (passkey-relay).
+[Unit]
+Description=Ultimit VAULT passkey relay
+Requires=ultimit-passkey-relay.socket
+
+[Service]
+ExecStart=/usr/libexec/ultimit/passkey-relay
+DevicePolicy=closed
+DeviceAllow=/dev/uhid rw
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
