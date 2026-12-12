@@ -184,7 +184,7 @@ FloatingWindow {
             }
             if (one && !one.d) items.push({ id: "openwith", label: "Open with…" });
             if (one && !one.d && one.p.startsWith("/") && /\.(jpe?g|png|webp)$/i.test(one.n)) items.push({ id: "wallpaper", label: "Set as wallpaper" });
-            if (one && !one.d && Frames.isImage(one.p)) items.push({ id: "frame", label: "Put on desktop in a frame" });
+            if (one && !one.d && Frames.isMedia(one.p)) items.push({ id: "frame", label: "Put on desktop in a frame" });
             if (one && one.d) items.push({ id: "openterm", label: "Open terminal here" });
             if (one && one.d && !Data.onMtp && one.p.startsWith("/")) items.push({ id: "sharenet", label: "Share on network\u2026" });
             items.push({ kind: "sep" });

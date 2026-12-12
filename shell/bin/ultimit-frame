@@ -1,5 +1,5 @@
 #!/bin/sh
-# ultimit-frame FILE [SCREEN] | --list | --lock ID | --unlock ID | --remove ID - put a picture on the
+# ultimit-frame FILE [SCREEN] | --list | --lock ID | --unlock ID | --remove ID - put a picture/GIF/video on the
 # desktop in a photo frame (mid SCREEN, default the main one), or list / lock / unlock / remove frames.
 # IMAGE's "Frame" button runs this.
 shell="${ULTIMIT_SHELL_DIR:-$(dirname "$(dirname "$(readlink -f "$0")")")}"

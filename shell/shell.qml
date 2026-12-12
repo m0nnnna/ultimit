@@ -66,7 +66,7 @@ ShellRoot {
     IpcHandler {   // photo frames on the desktop: qs ipc call frames add <file> [screen] | list | lock <id> | unlock <id> | remove <id>
         target: "frames"
         function add(path: string, screen: string): string {
-            if (!Frames.isImage(path)) return "error: give the absolute path of a picture";
+            if (!Frames.isMedia(path)) return "error: give the absolute path of a picture or video";
             return Frames.add(path, screen, -1, -1);
         }
         function list(): string { return JSON.stringify(Frames.list); }

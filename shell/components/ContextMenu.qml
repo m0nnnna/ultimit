@@ -45,9 +45,10 @@ PanelWindow {
         { id: "frame",   label: "Add photo frame…" },
         { id: "motion",  label: "Animate shards", check: true }
     ]
+    readonly property bool frameVideo: { const f = Frames.byId(Config.menuFrame); return !!f && Frames.isVideo(f.path); }
     readonly property var frameItems: [
         { id: "flock",   label: "Lock in place", check: true },
-        { id: "fopen",   label: "Open in IMAGE" },
+        { id: "fopen",   label: frameVideo ? "Open in video player" : "Open in IMAGE" },
         { id: "fpic",    label: "Change picture…" },
         { kind: "sep" },
         { id: "fremove", label: "Remove frame" }
