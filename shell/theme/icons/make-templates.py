@@ -299,6 +299,10 @@ add("apps", "ultimit-store",
 add("apps", "ultimit-firewall",
     P("M24 5L40 11V24L24 43L8 24V11Z", A, "fill"), S("M8 24H40M16 15V24M32 15V24M24 24V34", F),
     S("M8 15H40", A))
+add("apps", "ultimit-vault",
+    # a vault door: chamfered body on two feet, an octagonal dial with its cross, and the hinge bar
+    P("M12 6H40L42 8V36L40 38H8L6 36V12Z", A, "fill"), S("M14 38V42M34 38V42", D),
+    P(poly(24, 24, 10, 8, -112.5), F), S("M24 20V28M20 24H28", A), S("M38 18V30", F))
 add("apps", "ultimit-disks",
     # a drive seen from above: chamfered body, a platter hex with its hub, and a usage bar along the bottom
     P(cp(6, 7, 36, 34, 5, ("tl", "br")), A, "fill"),

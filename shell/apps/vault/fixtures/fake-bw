@@ -1,0 +1,90 @@
+#!/usr/bin/python3 -I
+"""fake-bw - stands in for Bitwarden's `bw` in tests (VAULT_BW=fixtures/fake-bw). State lives in
+$BITWARDENCLI_APPDATA_DIR/fake.json. Master password "correct horse", 2FA code "123456" when the email
+starts with "2fa"."""
+import json, os, sys
+
+D = os.environ["BITWARDENCLI_APPDATA_DIR"]
+F = os.path.join(D, "fake.json")
+st = {"server": "https://vault.bitwarden.com", "email": "", "locked": True}
+if os.path.exists(F):
+    st = json.load(open(F))
+args = [a for a in sys.argv[1:] if a not in ("--nointeraction", "--response", "--raw")]
+pw = None
+if "--passwordfile" in args:
+    i = args.index("--passwordfile")
+    pw = open(args[i + 1]).read().strip()
+    del args[i:i + 2]
+SESSION = "c2Vzc2lvbmtleWZvcnRlc3RzZmFrZWZha2VmYWtlZmFrZWZha2VmYWtlZmFrZQ=="
+ITEMS = [
+    {"object": "item", "id": "i1", "type": 1, "name": "GitHub", "folderId": "f1", "favorite": True, "notes": "work",
+     "login": {"username": "mino", "password": "hunter2", "totp": "JBSWY3DPEHPK3PXP",
+               "uris": [{"uri": "https://github.com"}], "fido2Credentials": []}, "fields": []},
+    {"object": "item", "id": "i2", "type": 1, "name": "Steam", "folderId": None, "favorite": False, "notes": None,
+     "login": {"username": "gamer", "password": "s3cret", "uris": [{"uri": "https://store.steampowered.com"}],
+               "fido2Credentials": [{"rpId": "steampowered.com", "userName": "gamer"}]},
+     "fields": [{"name": "PIN", "value": "1234", "type": 1}]},
+]
+
+
+def save():
+    json.dump(st, open(F, "w"))
+
+
+def ok(data=None):
+    print(json.dumps({"success": True, "data": data}))
+    sys.exit(0)
+
+
+def bad(msg):
+    print(json.dumps({"success": False, "message": msg}))
+    sys.exit(1)
+
+
+def authed():
+    return os.environ.get("BW_SESSION") == SESSION and not st["locked"]
+
+
+cmd = args[0] if args else ""
+if cmd == "status":
+    s = "unauthenticated" if not st["email"] else ("unlocked" if authed() else "locked")
+    ok({"object": "template", "template": {"serverUrl": st["server"], "lastSync": "2026-12-12T00:00:00Z",
+                                           "userEmail": st["email"] or None, "status": s}})
+if cmd == "config":
+    if st["email"]:
+        bad("Logout required before server config update.")
+    st["server"] = args[2]; save(); ok({"object": "message", "title": "Saved setting `config`."})
+if cmd == "login":
+    if os.environ.get("BW_CLIENTID"):
+        st["email"] = "api@example.com"; st["locked"] = True; save(); ok({"object": "message", "title": "You are logged in!"})
+    if pw != "correct horse":
+        print("Username or password is incorrect. Try again."); sys.exit(1)
+    if args[1].startswith("2fa"):
+        sys.stdout.write("? Two-step login code: "); sys.stdout.flush()
+        code = sys.stdin.readline().strip()
+        if code != "123456":
+            print("\nTwo-step token is invalid. Try again."); sys.exit(1)
+    st["email"] = args[1]; st["locked"] = False; save()
+    print(SESSION); sys.exit(0)
+if cmd == "unlock":
+    if not st["email"]:
+        bad("You are not logged in.")
+    if pw != "correct horse":
+        bad("Invalid master password.")
+    st["locked"] = False; save()
+    ok({"object": "message", "title": "Your vault is now unlocked!", "raw": SESSION})
+if cmd == "lock":
+    st["locked"] = True; save(); ok({"object": "message", "title": "Your vault is locked."})
+if cmd == "logout":
+    st["email"] = ""; st["locked"] = True; save(); ok({"object": "message", "title": "You have logged out."})
+if cmd == "generate":
+    ok({"object": "string", "data": "Gen3rated!Passw0rd#xyz"})
+if not authed():
+    bad("Vault is locked.")
+if cmd == "list" and args[1] == "items":
+    ok({"object": "list", "data": ITEMS})
+if cmd == "list" and args[1] == "folders":
+    ok({"object": "list", "data": [{"object": "folder", "id": "f1", "name": "Dev"}]})
+if cmd == "sync":
+    ok({"object": "message", "title": "Syncing complete."})
+bad("fake-bw: unknown " + " ".join(args))

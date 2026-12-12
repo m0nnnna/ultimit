@@ -1,0 +1,17 @@
+#!/bin/sh
+# ultimit-vault - open VAULT, the Bitwarden app. VAULT is its own quickshell process (vault-shell.qml), started here
+# when not yet running; it exits when its window closes (the vault service, vaultd, keeps running for Super+P).
+shell="${ULTIMIT_SHELL_DIR:-$(dirname "$(dirname "$(readlink -f "$0")")")}"
+cfg="$shell/vault-shell.qml"
+
+vault() { qs -p "$cfg" ipc call vault "$@" >/dev/null 2>&1; }
+
+if ! vault state; then
+    qs -p "$cfg" -n -d >/dev/null 2>&1
+    i=0
+    until vault state; do
+        i=$((i + 1)); [ $i -gt 50 ] && { echo "ultimit-vault: VAULT did not start" >&2; exit 1; }
+        sleep 0.2
+    done
+fi
+vault open

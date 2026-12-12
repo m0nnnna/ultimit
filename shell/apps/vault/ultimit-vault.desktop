@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=VAULT
+GenericName=Password Manager
+Comment=Your Bitwarden passwords, codes and passkeys on the desktop
+Exec=ultimit-vault
+Icon=ultimit-vault
+Terminal=false
+Categories=Utility;Security;
+Keywords=bitwarden;vaultwarden;password;passkey;totp;2fa;login;

@@ -117,9 +117,24 @@ def run(argv, data=None, timeout=10):
         return 1, b""
 
 
+def vault_copy():
+    """VAULT (vaultd) copied a password or code: it leaves a marker for a few seconds so the history skips it.
+    wl-copy can offer only one type, so the usual x-kde-passwordManagerHint can't be set."""
+    marker = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "ultimit-vault", "clip-skip")
+    try:
+        with open(marker) as f:
+            until = float(f.read().strip() or 0)
+        os.unlink(marker)
+    except (OSError, ValueError):
+        return False
+    return time.time() < until
+
+
 def add():
     sys.stdin.buffer.read()   # wl-paste hands us its pick of the data; we choose the type ourselves
     if os.environ.get("CLIPBOARD_STATE") in ("sensitive", "clear", "nil"):
+        return 0
+    if vault_copy():
         return 0
     rc, raw = run([WL_PASTE, "--list-types"])
     types = raw.decode("utf-8", "replace").split()

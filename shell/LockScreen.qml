@@ -41,7 +41,11 @@ Scope {
     property bool sessionLocked: false
     readonly property bool locked: preview ? previewLocked : sessionLocked
     property bool unlocking: false        // password accepted, the unlock animation is playing
-    onLockedChanged: UiSounds.play(locked ? "lock" : "unlock")
+    onLockedChanged: {
+        UiSounds.play(locked ? "lock" : "unlock");
+        // Lock the Bitwarden vault with the screen (also covers sleep, which locks first). Never starts vaultd.
+        if (locked && !preview) Quickshell.execDetached(["python3", "-I", Quickshell.shellPath("apps/vault/vault.py"), "lock"]);
+    }
     // shared lock-screen state (rendered by every LockSurface)
     property string password: ""          // typed text (kept here so any output can take keystrokes)
     property string authState: "idle"     // idle | auth | fail
