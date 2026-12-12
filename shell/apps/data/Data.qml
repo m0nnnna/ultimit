@@ -514,6 +514,18 @@ Singleton {
         for (let k = a; k <= b; k++) s[view[k].p] = true;
         selected = s; selCount = b - a + 1; setCur(i);
     }
+    // Rubber band: `idx` (view indices inside the box) on top of `base` (the selection
+    // when the drag began; {} unless Ctrl/Shift was held). Ctrl toggles instead of adding.
+    function selectBand(idx, base, toggle) {
+        const s = Object.assign({}, base);
+        for (const i of idx) {
+            if (i < 0 || i >= view.length) continue;
+            const p = view[i].p;
+            if (toggle && base[p]) delete s[p]; else s[p] = true;
+        }
+        selected = s; selCount = Object.keys(s).length;
+        if (idx.length) { anchor = idx[0]; setCur(idx[idx.length - 1]); }
+    }
     function selectAll() {
         const s = {}; for (const e of view) s[e.p] = true;
         selected = s; selCount = view.length;

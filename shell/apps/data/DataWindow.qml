@@ -44,6 +44,70 @@ FloatingWindow {
     readonly property int arcBarH: Data.isArc ? 34 : 0     // archive strip under the toolbar
     readonly property int tabBarH: 34                       // tab strip above the toolbar
     readonly property int cols: Math.max(1, Math.floor(gridView.width / gridView.cellWidth))
+    property int gridIcon: 64                                // Ctrl+wheel over the grid: 48..128
+
+    // -------- rubber-band selection: drag on empty space (or a row's blank part) draws a box.
+    // Start/end are kept in the view's content coordinates, so the box stays put while the
+    // list scrolls under it (wheel, or the pointer held past the top/bottom edge).
+    property bool bandOn: false
+    property real bsx: 0; property real bsy: 0               // start, content coords
+    property real bvx: 0; property real bvy: 0               // pointer, view coords
+    property var bandBase: ({})
+    property bool bandToggle: false
+    property string bandKey: ""
+    property rect bandRect: Qt.rect(0, 0, 0, 0)              // in `area` coords, for drawing
+    function bandStart(item, x, y, mods) {
+        const v = item.mapToItem(lv, x, y), c = lv.mapToItem(lv.contentItem, v.x, v.y);
+        bsx = c.x; bsy = c.y; bvx = v.x; bvy = v.y;
+        const add = !!(mods & (Qt.ControlModifier | Qt.ShiftModifier));
+        bandToggle = !!(mods & Qt.ControlModifier);
+        bandBase = add ? Object.assign({}, Data.selected) : ({});
+        bandKey = ""; bandOn = true;
+        bandUpdate();
+    }
+    function bandMove(item, x, y) {
+        const v = item.mapToItem(lv, x, y);
+        bvx = v.x; bvy = v.y;
+        bandUpdate();
+    }
+    function bandEnd() { bandOn = false; }
+    function bandUpdate() {
+        if (!bandOn) return;
+        const ci = lv.contentItem;
+        const e = lv.mapToItem(ci, Math.max(0, Math.min(lv.width, bvx)), bvy);
+        const ey = Math.max(0, Math.min(Math.max(lv.contentHeight, lv.height), e.y));
+        const x1 = Math.min(bsx, e.x), x2 = Math.max(bsx, e.x), y1 = Math.min(bsy, ey), y2 = Math.max(bsy, ey);
+        const tl = ci.mapToItem(area, x1, y1);
+        bandRect = Qt.rect(tl.x, tl.y, x2 - x1, y2 - y1);
+        const n = Data.view.length, out = [];
+        if (grid) {
+            const cw = gridView.cellWidth, ch = gridView.cellHeight, m = 6;
+            for (let r = Math.max(0, Math.floor(y1 / ch)); r <= Math.floor(y2 / ch); r++)
+                for (let c = Math.max(0, Math.floor(x1 / cw)); c <= Math.min(cols - 1, Math.floor(x2 / cw)); c++) {
+                    const i = r * cols + c;
+                    if (i >= n) continue;
+                    // the box has to reach into the tile, not just its padding
+                    if (x2 > c * cw + m && x1 < (c + 1) * cw - m && y2 > r * ch + m && y1 < (r + 1) * ch - m) out.push(i);
+                }
+        } else {
+            const rh = 36;
+            for (let i = Math.max(0, Math.floor(y1 / rh)); i <= Math.min(n - 1, Math.floor(y2 / rh)); i++) out.push(i);
+        }
+        const key = out.join(",");
+        if (key === bandKey) return;
+        bandKey = key;
+        Data.selectBand(out, bandBase, bandToggle);
+    }
+    Timer {   // auto-scroll while the box is dragged past the top/bottom edge
+        interval: 16; repeat: true
+        running: win.bandOn && (win.bvy < 0 || win.bvy > win.lv.height)
+        onTriggered: {
+            const lv = win.lv, over = win.bvy < 0 ? win.bvy : win.bvy - lv.height;
+            const step = Math.max(-40, Math.min(40, over / 3));
+            lv.contentY = Math.max(lv.originY, Math.min(lv.originY + lv.contentHeight - lv.height, lv.contentY + step));
+            win.bandUpdate();
+        }
+    }
 
     // -------- drag ghost (internal drag and drop inside DATA)
     function ghostStart(paths, label) {
@@ -287,21 +351,71 @@ FloatingWindow {
         property string glyph: ""
         property bool active: false
         property bool on: true
+        property bool flat: false        // inside a TGroup: the group draws the well
         signal clicked()
         width: 32; height: 32
-        opacity: on ? 1 : 0.35
+        opacity: on ? 1 : 0.3
+        Behavior on opacity { NumberAnimation { duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase } }
         Rectangle {
             anchors.fill: parent
-            color: tb.active ? Theme.selection : (tm.pressed && tb.on ? Theme.press : (tm.containsMouse && tb.on ? Theme.hover : Theme.field))
+            color: tb.active ? Theme.selection : (tm.pressed && tb.on ? Theme.press : (tm.containsMouse && tb.on ? Theme.hover : (tb.flat ? Theme.clear(Theme.hover) : Theme.field)))
             Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
         }
-        Text {
-            anchors.centerIn: parent; text: tb.glyph
-            color: tb.active ? Theme.accent : Theme.fg
-            Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-            font.family: Theme.mono; font.pixelSize: Theme.type.body
+        Rectangle {   // active marker
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 8; rightMargin: 8 }
+            height: 2; color: Theme.accent
+            opacity: tb.active ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
         }
-        MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (tb.on) tb.clicked() }
+        DGlyph {
+            anchors.centerIn: parent; name: tb.glyph; size: 16
+            anchors.verticalCenterOffset: tm.pressed && tb.on ? 1 : 0
+            color: tb.active || (tm.containsMouse && tb.on) ? Theme.accent : Theme.fg
+            Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
+        }
+        MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: tb.on ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: if (tb.on) tb.clicked() }
+    }
+    // A joined set of TBtns in one inset well, hairline separators between them.
+    component TGroup: Rectangle {
+        default property alias buttons: grow.data
+        width: grow.width; height: 32
+        color: Theme.field
+        border.width: 1; border.color: Theme.divider
+        Row { id: grow; spacing: 0 }
+    }
+    // empty space inside a ListView/GridView (sits behind the delegates, in contentItem):
+    // left drag draws the selection box, left click clears, right click opens the folder menu
+    component BandArea: MouseArea {
+        id: ba
+        property Item view
+        property bool armed: false
+        property real px: 0; property real py: 0
+        property int mods: 0
+        z: -1
+        x: 0; y: view ? view.originY : 0
+        width: view ? view.width : 0
+        height: view ? Math.max(view.contentHeight, view.height) : 0
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onPressed: mouse => {
+            ui.forceActiveFocus();
+            if (mouse.button === Qt.RightButton) {
+                Data.clearSel();
+                const pt = ba.mapToItem(ui, mouse.x, mouse.y); win.openBgMenu(pt.x, pt.y);
+                return;
+            }
+            if (!(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))) Data.clearSel();
+            armed = true; px = mouse.x; py = mouse.y; mods = mouse.modifiers;
+        }
+        onPositionChanged: mouse => {
+            if (!armed) return;
+            if (!win.bandOn) {
+                if (Math.abs(mouse.x - px) + Math.abs(mouse.y - py) < 5) return;
+                win.bandStart(ba, px, py, mods);
+            }
+            win.bandMove(ba, mouse.x, mouse.y);
+        }
+        onReleased: { armed = false; win.bandEnd(); }
+        onCanceled: { armed = false; win.bandEnd(); }
     }
     component Lbl: Item {   // .lbl
         property string text: ""
@@ -340,6 +454,12 @@ FloatingWindow {
             color: sr.current ? Theme.selection : (sm.containsMouse || sdrop.containsDrag ? Theme.hover : Theme.clear(Theme.hover))
             border.width: sdrop.containsDrag ? 1 : 0; border.color: Theme.accent
             Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
+        }
+        Rectangle {   // current-place stripe
+            width: 3; height: sr.current ? parent.height : 0
+            anchors.verticalCenter: parent.verticalCenter
+            color: Theme.accent
+            Behavior on height { NumberAnimation { duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase } }
         }
         Image {
             x: 12; anchors.verticalCenter: parent.verticalCenter; width: Theme.icon.md; height: Theme.icon.md
@@ -493,6 +613,8 @@ FloatingWindow {
             Flickable {
                 anchors { left: parent.left; right: parent.right; top: parent.top; bottom: meterBox.top }
                 clip: true
+                acceptedButtons: Qt.NoButton   // wheel / scrollbar / touch only: a mouse drag never scrolls
+                boundsBehavior: Flickable.StopAtBounds
                 contentWidth: width; contentHeight: sideCol.implicitHeight + 24
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 Column {
@@ -595,22 +717,27 @@ FloatingWindow {
                 id: meterBox
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 height: 76
+                Rectangle { width: parent.width; height: 1; color: Theme.divider }
                 Text {
-                    x: 16; y: 8; width: parent.width - 32
+                    x: 16; y: 8; width: parent.width - 72
                     text: Data.disk.total > 0 ? Data.fmtSize(Data.disk.used) + " of " + Data.fmtSize(Data.disk.total) + " used" : "Disk"
                     color: Theme.fg; elide: Text.ElideRight
                     font.family: Theme.ui; font.pixelSize: Theme.type.label
                 }
-                Rectangle {   // .meter
+                Text {
+                    anchors { right: parent.right; rightMargin: 16 }
+                    y: 8
+                    visible: Data.disk.total > 0
+                    text: Data.disk.total > 0 ? Math.round(100 * Data.disk.used / Data.disk.total) + "%" : ""
+                    color: Data.disk.total > 0 && Data.disk.used / Data.disk.total > 0.9 ? Theme.bad : Theme.accent
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1
+                }
+                SegBar {   // .meter
                     id: meter
-                    x: 16; y: 30; width: parent.width - 32; height: 6
-                    color: Theme.press
-                    Rectangle {
-                        x: 0; y: 0; height: parent.height
-                        width: Data.disk.total > 0 ? parent.width * Math.min(1, Data.disk.used / Data.disk.total) : 0
-                        color: Data.disk.total > 0 && Data.disk.used / Data.disk.total > 0.9 ? Theme.bad
-                             : (Data.disk.total > 0 && Data.disk.used / Data.disk.total > 0.8 ? Theme.warn : Theme.accent)
-                    }
+                    x: 16; y: 29; width: parent.width - 32; height: 8
+                    segments: 20; warnAt: 0.8
+                    value: Data.disk.used; max: Math.max(1, Data.disk.total)
+                    color: Data.disk.total > 0 && Data.disk.used / Data.disk.total > 0.9 ? Theme.bad : Theme.accent
                 }
                 Text {
                     x: 16; y: 44; width: parent.width - 32
@@ -766,37 +893,54 @@ FloatingWindow {
                 id: bar
                 x: 12; y: win.tabBarH + 8; width: parent.width - 24; height: 32
 
-                Row {
+                TGroup {
                     id: navBtns
-                    spacing: 4
-                    TBtn { glyph: "‹"; on: Data.backStack.length > 0; onClicked: Data.goBack() }
-                    TBtn { glyph: "›"; on: Data.fwdStack.length > 0; onClicked: Data.goForward() }
-                    TBtn { glyph: "↑"; on: !Data.isTrash ? Data.path !== "/" : true; onClicked: Data.goUp() }
+                    TBtn { flat: true; glyph: "back"; on: Data.backStack.length > 0; onClicked: Data.goBack() }
+                    TBtn { flat: true; glyph: "fwd"; on: Data.fwdStack.length > 0; onClicked: Data.goForward() }
+                    TBtn { flat: true; glyph: "up"; on: !Data.isTrash ? Data.path !== "/" : true; onClicked: Data.goUp() }
                 }
 
                 // right-side controls
                 Row {
                     id: rightBtns
                     anchors.right: parent.right
-                    spacing: 4
-                    TBtn { glyph: "☰"; active: !win.grid; onClicked: Data.viewMode = "list" }
-                    TBtn { glyph: "▦"; active: win.grid; onClicked: Data.viewMode = "grid" }
-                    TBtn { glyph: "⇅"; onClicked: { win.openSortMenu(); } }
-                    TBtn { glyph: "."; active: Data.showHidden; onClicked: Data.showHidden = !Data.showHidden }
-                    Rectangle {   // filter field
-                        width: 160; height: 32
-                        color: Theme.field; border.width: filterInput.activeFocus ? 1 : 0
-                        Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-                        border.color: Theme.accent
+                    spacing: 6
+                    TGroup {
+                        TBtn { flat: true; glyph: "list"; active: !win.grid; onClicked: Data.viewMode = "list" }
+                        TBtn { flat: true; glyph: "grid"; active: win.grid; onClicked: Data.viewMode = "grid" }
+                    }
+                    TGroup {
+                        TBtn { flat: true; glyph: "sort"; onClicked: { win.openSortMenu(); } }
+                        TBtn { flat: true; glyph: "eye"; active: Data.showHidden; onClicked: Data.showHidden = !Data.showHidden }
+                    }
+                    Rectangle {   // filter field: grows while focused or in use
+                        width: filterInput.activeFocus || Data.filter !== "" ? 220 : 168; height: 32
+                        Behavior on width { NumberAnimation { duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase } }
+                        color: Theme.field
+                        border.width: 1; border.color: filterInput.activeFocus ? Theme.accent : (Data.filter !== "" ? Theme.lineStrong : Theme.divider)
+                        Behavior on border.color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
+                        DGlyph {
+                            id: filterIcon
+                            x: 9; anchors.verticalCenter: parent.verticalCenter; size: 14; name: "search"
+                            color: filterInput.activeFocus || Data.filter !== "" ? Theme.accent : Theme.dim
+                        }
                         Text {
-                            x: 8; anchors.verticalCenter: parent.verticalCenter
+                            x: 30; anchors.verticalCenter: parent.verticalCenter
                             visible: Data.filter === "" && !filterInput.activeFocus
                             text: "Filter"; color: Theme.dim
                             font.family: Theme.ui; font.pixelSize: Theme.type.body
                         }
+                        Item {   // clear
+                            id: filterClear
+                            visible: Data.filter !== ""
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            width: 28; height: 28
+                            DGlyph { anchors.centerIn: parent; size: 12; name: "close"; color: fcm.containsMouse ? Theme.accent : Theme.dim }
+                            MouseArea { id: fcm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Data.filter = ""; ui.forceActiveFocus(); } }
+                        }
                         TextInput {
                             id: filterInput
-                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 8; rightMargin: 8 }
+                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 30; rightMargin: 28 }
                             text: Data.filter
                             onTextEdited: Data.filter = text
                             color: Theme.fg; selectionColor: Theme.accent; selectedTextColor: Theme.onAccent
@@ -902,7 +1046,8 @@ FloatingWindow {
                         function onArcInnerChanged() { if (crumb.editing) crumb.endEdit(); }
                     }
 
-                    Rectangle { anchors.fill: parent; color: Theme.field; border.width: crumb.editing ? 1 : 0; border.color: Theme.accent }
+                    Rectangle { anchors.fill: parent; color: Theme.field; border.width: 1; border.color: crumb.editing ? Theme.accent : Theme.divider
+                        Behavior on border.color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } } }
                     // Explorer-style: click the bar to edit (all selected), right-click for
                     // copy/paste; segments still navigate. The right end always stays free.
                     MouseArea {
@@ -913,12 +1058,11 @@ FloatingWindow {
                             else crumb.beginEdit();
                         }
                     }
-                    Text {   // copy-address button at the right end
+                    DGlyph {   // copy-address button at the right end
                         id: copyAddr
                         visible: !crumb.editing
-                        anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                        text: "⧉"; color: copyMa.containsMouse ? Theme.accent : Theme.dim
-                        font.pixelSize: Theme.type.body
+                        anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                        name: "copy"; size: 14; color: copyMa.containsMouse ? Theme.accent : Theme.dim
                         Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
                         MouseArea { id: copyMa; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Data.copyAddress() }
                     }
@@ -1061,17 +1205,33 @@ FloatingWindow {
                 height: parent.height - y - statusBar.height - (progress.visible ? progress.height : 0)
                 clip: true
 
+                // folder change: the new listing fades/slides in
+                opacity: 1
+                transform: Translate { id: areaShift; y: 0 }
+                ParallelAnimation {
+                    id: areaIn
+                    NumberAnimation { target: area; property: "opacity"; from: 0.25; to: 1; duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase }
+                    NumberAnimation { target: areaShift; property: "y"; from: 8; to: 0; duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase }
+                }
+                Connections {
+                    target: Data
+                    function onPathChanged() { areaIn.restart(); }
+                    function onArcInnerChanged() { areaIn.restart(); }
+                }
+
                 ListView {
                     id: listView
                     anchors.fill: parent
                     visible: !win.grid
                     model: win.grid ? [] : Data.view
-                    onContentYChanged: if (visible) Data.scrollY = contentY
+                    onContentYChanged: { if (visible) Data.scrollY = contentY; if (win.bandOn) win.bandUpdate(); }
                     clip: true
+                    acceptedButtons: Qt.NoButton   // a mouse drag selects (band) or moves files, never scrolls
                     boundsBehavior: Flickable.StopAtBounds
                     cacheBuffer: 320
                     displaced: Transition { NumberAnimation { properties: "y"; duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase } }
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    BandArea { view: listView }
                     delegate: Item {
                         id: row
                         required property var modelData
@@ -1088,7 +1248,17 @@ FloatingWindow {
                             Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
                             Rectangle { anchors.fill: parent; color: "transparent"; border.width: 1; border.color: Theme.lineStrong; visible: row.isCur && ui.activeFocus && !row.sel }
                         }
-                        EntryMouse { id: rowMa; anchors.fill: parent; host: win; entry: row.modelData; idx: row.index }
+                        Rectangle {   // selection stripe
+                            width: 2; height: parent.height; color: Theme.accent
+                            opacity: row.sel ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
+                        }
+                        // row hairline
+                        Rectangle { x: 42; y: parent.height - 1; width: parent.width - 42; height: 1; color: Theme.divider; visible: !row.sel }
+                        EntryMouse {
+                            id: rowMa; anchors.fill: parent; host: win; entry: row.modelData; idx: row.index
+                            bandFrom: nameT.x + Math.min(nameT.width, nameT.implicitWidth) + 20
+                        }
                         DropArea {
                             id: rowDrop; anchors.fill: parent; keys: ["data-file"]
                             enabled: row.modelData.d && !Data.isTrash && !Data.isArc && !row.sel
@@ -1099,15 +1269,17 @@ FloatingWindow {
                             Image {
                                 anchors.fill: parent; sourceSize: Qt.size(44, 44); smooth: true
                                 source: Data.iconName(row.modelData)
-                                opacity: row.modelData.h ? 0.55 : 1
+                                opacity: rowThumb.status === Image.Ready ? 0 : (row.modelData.h ? 0.55 : 1)
                             }
                             Image {
+                                id: rowThumb
                                 anchors.fill: parent; asynchronous: true; cache: true; smooth: true
                                 fillMode: Image.PreserveAspectCrop
                                 visible: status === Image.Ready
                                 source: Data.isImage(row.modelData) ? Data.fileUrl(row.modelData.p) : ""
                                 sourceSize: Qt.size(44, 44)
                             }
+                            Rectangle { anchors.fill: parent; color: "transparent"; border.width: 1; border.color: Theme.line; visible: rowThumb.visible }
                         }
                         Text {
                             id: nameT
@@ -1115,9 +1287,10 @@ FloatingWindow {
                             x: 42; width: header.width - header.sizeW - header.modW - header.typeW - 8 - 42 - 4
                             anchors.verticalCenter: parent.verticalCenter
                             text: row.modelData.n; elide: Text.ElideMiddle
-                            color: row.modelData.d ? Theme.accent : Theme.fg
+                            color: row.modelData.d || row.sel ? Theme.accent : Theme.fg
                             opacity: row.modelData.h ? 0.6 : 1
                             font.family: Theme.ui; font.pixelSize: Theme.type.body
+                            font.weight: row.modelData.d ? Font.DemiBold : Font.Normal
                         }
                         Loader {
                             active: row.renaming
@@ -1157,12 +1330,22 @@ FloatingWindow {
                     anchors.fill: parent
                     visible: win.grid
                     model: win.grid ? Data.view : []
-                    onContentYChanged: if (visible) Data.scrollY = contentY
+                    onContentYChanged: { if (visible) Data.scrollY = contentY; if (win.bandOn) win.bandUpdate(); }
                     clip: true
+                    acceptedButtons: Qt.NoButton
                     boundsBehavior: Flickable.StopAtBounds
-                    cellWidth: 112; cellHeight: 116
+                    cellWidth: win.gridIcon + 48; cellHeight: win.gridIcon + 52
                     displaced: Transition { NumberAnimation { properties: "x,y"; duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase } }
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    WheelHandler {   // Ctrl+wheel: icon size
+                        target: null
+                        acceptedModifiers: Qt.ControlModifier
+                        onWheel: event => {
+                            const d = event.angleDelta.y > 0 ? 16 : (event.angleDelta.y < 0 ? -16 : 0);
+                            win.gridIcon = Math.max(48, Math.min(128, win.gridIcon + d));
+                        }
+                    }
+                    BandArea { view: gridView }
                     delegate: Item {
                         id: cell
                         required property var modelData
@@ -1171,14 +1354,20 @@ FloatingWindow {
                         readonly property bool sel: Data.selected[modelData.p] === true
                         readonly property bool isCur: Data.cur === index
                         readonly property bool renaming: Data.renamePath === modelData.p
+                        readonly property string ext: {
+                            const n = modelData.n, i = n.lastIndexOf(".");
+                            return modelData.d || i <= 0 || n.length - i > 6 ? "" : n.slice(i + 1).toUpperCase();
+                        }
 
                         Rectangle {
+                            id: tile
                             anchors.fill: parent; anchors.margins: 3
                             color: cell.sel ? Theme.selection : (cellMa.containsMouse || cellDrop.containsDrag ? Theme.hover : Theme.clear(Theme.hover))
-                            border.width: cellDrop.containsDrag || (cell.isCur && ui.activeFocus && !cell.sel) ? 1 : 0
-                            border.color: cellDrop.containsDrag ? Theme.accent : Theme.lineStrong
+                            border.width: cellDrop.containsDrag || cell.sel || (cell.isCur && ui.activeFocus) ? 1 : 0
+                            border.color: cellDrop.containsDrag || cell.sel ? Theme.accent : Theme.lineStrong
                             Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
                         }
+                        Brackets { anchors.fill: tile; visible: cell.sel }
                         EntryMouse { id: cellMa; anchors.fill: parent; host: win; entry: cell.modelData; idx: cell.index }
                         DropArea {
                             id: cellDrop; anchors.fill: parent; keys: ["data-file"]
@@ -1186,33 +1375,56 @@ FloatingWindow {
                             onDropped: drop => { drop.accept(); Data.dropOn(cell.modelData.p, ghost.paths, ghost.copy); }
                         }
                         Item {
-                            x: (parent.width - 64) / 2; y: 10; width: 64; height: 64
+                            id: art
+                            x: (parent.width - win.gridIcon) / 2; y: 10; width: win.gridIcon; height: win.gridIcon
+                            scale: cellMa.containsMouse && !cellMa.pressed ? 1.05 : 1
+                            Behavior on scale { NumberAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
                             Image {
-                                anchors.fill: parent; sourceSize: Qt.size(128, 128); smooth: true
+                                anchors.fill: parent; sourceSize: Qt.size(256, 256); smooth: true
                                 fillMode: Image.PreserveAspectFit
                                 source: Data.iconName(cell.modelData)
-                                opacity: cell.modelData.h ? 0.55 : 1
+                                opacity: cellThumb.status === Image.Ready ? 0 : (cell.modelData.h ? 0.55 : 1)
+                            }
+                            Rectangle {   // thumbnail frame
+                                visible: cellThumb.status === Image.Ready
+                                anchors.centerIn: cellThumb
+                                width: cellThumb.paintedWidth + 6; height: cellThumb.paintedHeight + 6
+                                color: Theme.field; border.width: 1; border.color: cell.sel ? Theme.accent : Theme.lineStrong
                             }
                             Image {
-                                anchors.fill: parent; asynchronous: true; cache: true; smooth: true
-                                fillMode: Image.PreserveAspectCrop
+                                id: cellThumb
+                                anchors.fill: parent; anchors.margins: 3
+                                asynchronous: true; cache: true; smooth: true
+                                fillMode: Image.PreserveAspectFit
                                 visible: status === Image.Ready
                                 source: Data.isImage(cell.modelData) ? Data.fileUrl(cell.modelData.p) : ""
-                                sourceSize: Qt.size(128, 128)
+                                sourceSize: Qt.size(256, 256)
+                            }
+                            Rectangle {   // extension badge
+                                visible: cell.ext !== "" && cellThumb.status !== Image.Ready
+                                anchors { right: parent.right; bottom: parent.bottom; rightMargin: -4 }
+                                width: extT.implicitWidth + 8; height: 14
+                                color: cell.sel ? Theme.accent : Theme.bg1
+                                border.width: 1; border.color: cell.sel ? Theme.accent : Theme.lineStrong
+                                Text {
+                                    id: extT; anchors.centerIn: parent
+                                    text: cell.ext; color: cell.sel ? Theme.onAccent : Theme.dim
+                                    font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 0.8
+                                }
                             }
                         }
                         Text {
                             visible: !cell.renaming
-                            x: 8; y: 80; width: parent.width - 16; height: 30
+                            x: 8; y: win.gridIcon + 16; width: parent.width - 16; height: 30
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignTop
                             text: cell.modelData.n; wrapMode: Text.WrapAnywhere; elide: Text.ElideRight; maximumLineCount: 2
-                            color: cell.modelData.d ? Theme.accent : Theme.fg
+                            color: cell.modelData.d || cell.sel ? Theme.accent : Theme.fg
                             opacity: cell.modelData.h ? 0.6 : 1
                             font.family: Theme.ui; font.pixelSize: Theme.type.label
                         }
                         Loader {
                             active: cell.renaming
-                            x: 4; y: 82; width: parent.width - 8; height: 24
+                            x: 4; y: win.gridIcon + 18; width: parent.width - 8; height: 24
                             sourceComponent: renameEditor
                             property string initial: cell.modelData.n
                             property bool isDir: cell.modelData.d
@@ -1220,31 +1432,36 @@ FloatingWindow {
                     }
                 }
 
-                // clicks on empty space: clear selection / background context menu
-                MouseArea {
-                    id: bgArea
-                    readonly property real contentEnd: win.grid ? Math.ceil(Data.view.length / win.cols) * gridView.cellHeight : listView.contentHeight
-                    x: 0; width: parent.width
-                    y: Math.max(0, Math.min(parent.height, contentEnd - win.lv.contentY))
-                    height: parent.height - y
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onPressed: mouse => {
-                        ui.forceActiveFocus();
-                        if (mouse.button === Qt.RightButton) { Data.clearSel(); const pt = mapToItem(ui, mouse.x, mouse.y); win.openBgMenu(pt.x, pt.y); }
-                        else if (!(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))) Data.clearSel();
-                    }
+                // the selection box
+                Rectangle {
+                    visible: win.bandOn && win.bandRect.width + win.bandRect.height > 2
+                    x: win.bandRect.x; y: win.bandRect.y; width: win.bandRect.width; height: win.bandRect.height
+                    z: 50
+                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.10)
+                    border.width: 1; border.color: Theme.accent
+                    Brackets { anchors.fill: parent; anchors.margins: -3 }
                 }
 
                 // empty / error state
                 Column {
                     anchors.centerIn: parent
                     visible: Data.view.length === 0 && !Data.loading
-                    spacing: 6
+                    spacing: 10
+                    Item {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 88; height: 88
+                        Brackets { anchors.fill: parent; color: Data.error !== "" ? Theme.bad : Theme.lineStrong }
+                        DGlyph {
+                            anchors.centerIn: parent; size: 40; strokeWidth: 1.4
+                            name: Data.filter !== "" ? "search" : (Data.error !== "" ? "close" : "folder")
+                            color: Data.error !== "" ? Theme.bad : Theme.dim
+                        }
+                    }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: Data.error !== "" ? Data.error : (Data.filter !== "" ? "No matches" : (Data.isTrash ? "Trash is empty" : "This folder is empty"))
-                        color: Data.error !== "" ? Theme.bad : Theme.dim
-                        font.family: Theme.ui; font.pixelSize: Theme.type.body
+                        text: (Data.error !== "" ? Data.error : (Data.filter !== "" ? "No matches" : (Data.isTrash ? "Trash is empty" : "This folder is empty"))).toUpperCase()
+                        color: Data.error !== "" ? Theme.bad : Theme.fg
+                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 2.2
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -1340,6 +1557,7 @@ FloatingWindow {
                 id: compList
                 anchors { fill: parent; margins: 1 }
                 clip: true
+                acceptedButtons: Qt.NoButton
                 boundsBehavior: Flickable.StopAtBounds
                 model: crumb.comps
                 currentIndex: crumb.compIdx
