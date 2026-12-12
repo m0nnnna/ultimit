@@ -11,14 +11,15 @@ pragma Singleton
 // [{id,text}] without "default"), hasDefault, command, time (epoch ms), rev.
 // Toasts.show() feeds the same popups (kind "toast", negative nid, not kept in history).
 // Notifs.tickerItems  notifications crawling in the top bar's ticker, newest first: { nid, app, icon,
-//                 title, body (plain text), urgency, hasDefault, expires }. Added with a popup (so not
-//                 while do-not-disturb or a Game Mode hold, unless critical), gone when clicked, closed,
-//                 dismissed, or Config.tickerNotifMinutes old.
+//                 title, body (plain text), urgency, hasDefault, entry }. Added with a popup (so not
+//                 while do-not-disturb or a Game Mode hold, unless critical); stays until clicked, closed,
+//                 dismissed, or a window of the sending app gets focus (clearApp).
 // IPC: qs ipc call notifs toggleDnd|dnd <bool>|clear|count|ticker
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Notifications
+import Quickshell.Wayland
 
 Singleton {
     id: root
@@ -52,40 +53,56 @@ Singleton {
     }
     function tickerItem(e) {
         return { nid: e.nid, app: e.app, icon: e.icon, title: e.title, body: plain(e.body), urgency: e.urgency,
-                 hasDefault: e.hasDefault, expires: Date.now() + Math.max(1, Config.tickerNotifMinutes) * 60000 };
+                 hasDefault: e.hasDefault, entry: e.entry || "" };
     }
     function tickerAdd(e) {
         tickerItems = [tickerItem(e)].concat(tickerItems.filter(t => t.nid !== e.nid)).slice(0, 12);
-        tickerSweep.reschedule();
         tickerAdded();
     }
     function tickerUpdate(e) {
         const i = tickerItems.findIndex(t => t.nid === e.nid);
         if (i < 0) return;
         const t = tickerItem(e);
-        t.expires = tickerItems[i].expires;
         const a = tickerItems.slice(); a[i] = t; tickerItems = a;
     }
     function tickerRemove(nid) {
         if (tickerItems.some(t => t.nid === nid)) tickerItems = tickerItems.filter(t => t.nid !== nid);
     }
-    // One single-shot timer, aimed at the next expiry; nothing runs while the ticker has no items.
-    Timer {
-        id: tickerSweep
-        repeat: false
-        function reschedule() {
-            const t = root.tickerItems;
-            if (t.length === 0) { stop(); return; }
-            interval = Math.max(1000, Math.min.apply(null, t.map(x => x.expires)) - Date.now());
-            restart();
-        }
-        onTriggered: {
-            const now = Date.now();
-            root.tickerItems = root.tickerItems.filter(t => t.expires > now);
-            reschedule();
-        }
+    // Opening the app that sent a notification reads it: when one of its windows gets focus, its
+    // ticker items and popups go (history keeps them). Matched on desktop entry / app name vs app id.
+    function appKeys(s) {
+        s = String(s || "").toLowerCase().replace(/\.desktop$/, "");
+        if (!s) return [];
+        const k = [s, s.replace(/[\s_]+/g, "-")];
+        const d = s.split("."); if (d.length > 1) k.push(d[d.length - 1]);
+        return k;
     }
-    onTickerItemsChanged: tickerSweep.reschedule()
+    function clearApp(appId) {
+        if (!appId) return;
+        const win = appKeys(appId), e = DesktopEntries.heuristicLookup(appId);
+        if (e) for (const k of appKeys(e.id)) win.push(k);
+        const hit = t => appKeys(t.entry).concat(appKeys(t.app)).some(k => win.indexOf(k) >= 0);
+        const gone = tickerItems.filter(hit).map(t => t.nid);
+        for (let i = popupModel.count - 1; i >= 0; i--) {
+            const p = popupModel.get(i);
+            if (p.kind === "notif" && hit(p) && gone.indexOf(p.nid) < 0) gone.push(p.nid);
+        }
+        for (const nid of gone) { tickerRemove(nid); if (live[nid]) release(nid, true); }
+    }
+    Connections {
+        target: ToplevelManager
+        function onActiveToplevelChanged() { focusCheck.restart(); }
+    }
+    Connections {
+        target: ToplevelManager.activeToplevel
+        ignoreUnknownSignals: true
+        function onAppIdChanged() { focusCheck.restart(); }
+    }
+    Timer {   // let the app id settle after a focus change
+        id: focusCheck
+        interval: 250
+        onTriggered: { const t = ToplevelManager.activeToplevel; if (t) root.clearApp(t.appId); }
+    }
     // Click on a ticker item: the sender's default action while its notification is live.
     function invokeDefault(nid) {
         const n = live[nid];
@@ -131,7 +148,7 @@ Singleton {
         const ms = urg === 2 ? 0 : (t > 0 ? Math.round(t * 1000) : (t === 0 ? 0 : 6000));
         return {
             nid: n.id, kind: "notif",
-            app: n.appName || n.desktopEntry || "",
+            app: n.appName || n.desktopEntry || "", entry: n.desktopEntry || "",
             title: n.summary || "", body: sanitize(n.body),
             icon: iconUrl(n.appIcon), image: n.image || "",
             urgency: urg, timeout: ms,
@@ -273,7 +290,7 @@ Singleton {
         if (gameHold && urgency !== 2) { gameHeld++; return 0; }   // held while a game is in front
         const nid = -(++_toastSeq);
         popupModel.append({
-            nid: nid, kind: "toast", app: title || "", title: "",
+            nid: nid, kind: "toast", app: title || "", entry: "", title: "",
             body: esc(message || ""), icon: "", image: "", urgency: urgency === undefined ? 1 : urgency,
             timeout: timeoutMs === 0 ? 0 : (timeoutMs || (command ? 12000 : 4200)),   // 0 = sticky
             actions: "[]", hasDefault: !!onClick, command: command || "",
@@ -299,6 +316,7 @@ Singleton {
             if (Config.tickerNotifs) root.tickerAdd({ nid: nid, app: app, icon: "", title: title, body: body, urgency: 1, hasDefault: false });
             return String(nid);
         }
+        function clearApp(appId: string): void { root.clearApp(appId); }
         function ticker(): string { return JSON.stringify(root.tickerItems.map(t => ({ nid: t.nid, app: t.app, title: t.title, body: t.body }))); }
     }
 }

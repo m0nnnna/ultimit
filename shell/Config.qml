@@ -176,9 +176,8 @@ Singleton {
     property bool tickerOn: true
     property bool reopenWindows: true   // Log out / Restart start the open apps again at login
     property string weatherUnit: "f"   // f | c (an old "auto" reads as f)
-    // Desktop notifications also crawl in the ticker, newest first, until read or this old.
+    // Desktop notifications also crawl in the ticker, newest first, until read, cleared, or their app is focused.
     property bool tickerNotifs: true
-    property int tickerNotifMinutes: 10
     // How long the pointer must rest on the top edge before the bar slides over a fullscreen window
     // while Game Mode is on (a plain flick is enough otherwise).
     readonly property int revealDwellGame: 400
