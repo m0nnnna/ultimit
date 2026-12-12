@@ -113,9 +113,10 @@ PanelWindow {
         property int box: Theme.space(10)
         signal activated()
         function disarm() { armed = false; }
+        function keepArmed() { armT.restart(); }
         implicitWidth: box; implicitHeight: box
         opacity: enabled ? 1 : 0.4
-        Timer { interval: 3000; running: ib.armed; onTriggered: ib.armed = false }
+        Timer { id: armT; interval: 3000; running: ib.armed; onTriggered: ib.armed = false }
         Rectangle {
             anchors.fill: parent
             color: ib.armed ? Qt.alpha(Theme.warn, 0.22) : (ima.pressed ? Theme.press : (ima.containsMouse && ib.enabled ? Theme.hover : Theme.field))
@@ -703,8 +704,14 @@ PanelWindow {
                 Item {
                     id: powerRow
                     width: parent.width
-                    height: Theme.space(10)
                     function disarmAll() { outB.disarm(); rebB.disarm(); offB.disarm(); hibB.disarm(); }
+                    // "Reopen windows": Log out and Restart note the open apps (and close the browser
+                    // so it keeps its tabs); the next login starts them again. Shut down never does.
+                    readonly property string tool: "'" + Quickshell.shellPath("bin/ultimit-reopen") + "' "
+                    function reopen() { return Config.reopenWindows ? tool + "--save; " : forget(); }
+                    function forget() { return tool + "--forget; "; }
+                    readonly property bool asking: outB.armed || rebB.armed
+                    height: Theme.space(10) + (asking ? reopenRow.height + Theme.space(2) : 0)
                     Row {
                         id: pflow
                         width: parent.width
@@ -717,7 +724,7 @@ PanelWindow {
                         }
                         IconBtn {
                             id: outB; width: pflow.bw; glyph: "logout"; tip: "Log out"; confirm: true
-                            onActivated: { SysState.closeQs(); SysState.exec(["sh", "-c", "loginctl terminate-session \"$XDG_SESSION_ID\""]); }
+                            onActivated: { SysState.closeQs(); SysState.exec(["sh", "-c", powerRow.reopen() + "loginctl terminate-session \"$XDG_SESSION_ID\""]); }
                             onArmedChanged: if (armed) { hibB.disarm(); rebB.disarm(); offB.disarm(); }
                         }
                         IconBtn {
@@ -732,13 +739,43 @@ PanelWindow {
                         }
                         IconBtn {
                             id: rebB; width: pflow.bw; glyph: "restart"; tip: "Restart"; confirm: true
-                            onActivated: { SysState.closeQs(); SysState.exec(["systemctl", "reboot"]); }
+                            onActivated: { SysState.closeQs(); SysState.exec(["sh", "-c", powerRow.reopen() + "systemctl reboot"]); }
                             onArmedChanged: if (armed) { outB.disarm(); hibB.disarm(); offB.disarm(); }
                         }
                         IconBtn {
                             id: offB; width: pflow.bw; glyph: "power"; tip: "Shut down"; confirm: true
-                            onActivated: { SysState.closeQs(); SysState.exec(["systemctl", "poweroff"]); }
+                            onActivated: { SysState.closeQs(); SysState.exec(["sh", "-c", powerRow.forget() + "systemctl poweroff"]); }
                             onArmedChanged: if (armed) { outB.disarm(); hibB.disarm(); rebB.disarm(); }
+                        }
+                    }
+                    // shown while Log out or Restart waits for its second click
+                    Rectangle {
+                        id: reopenRow
+                        visible: powerRow.asking
+                        anchors { top: pflow.bottom; topMargin: Theme.space(2); left: parent.left; right: parent.right }
+                        height: Theme.space(9)
+                        color: rma.pressed ? Theme.press : (rma.containsMouse ? Theme.hover : Theme.field)
+                        Rectangle {
+                            id: rbox
+                            x: Theme.space(3); anchors.verticalCenter: parent.verticalCenter
+                            width: Theme.space(4); height: width
+                            color: Config.reopenWindows ? Theme.accent : "transparent"
+                            border.width: 1; border.color: Config.reopenWindows ? Theme.accent : Theme.dim
+                            Glyph { anchors.centerIn: parent; visible: Config.reopenWindows; path: "M5 12l5 5 9-10"; color: Theme.onAccent; size: Theme.space(4) }
+                        }
+                        Text {
+                            anchors { left: rbox.right; leftMargin: Theme.space(3); right: parent.right; verticalCenter: parent.verticalCenter }
+                            text: "Reopen windows" + (Config.reopenWindows ? " and browser tabs after " + (outB.armed ? "logging in" : "restarting") : "")
+                            color: Theme.fg; elide: Text.ElideRight
+                            font.family: Theme.ui; font.pixelSize: Theme.type.label
+                        }
+                        MouseArea {
+                            id: rma
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                Config.reopenWindows = !Config.reopenWindows;
+                                outB.keepArmed(); rebB.keepArmed();
+                            }
                         }
                     }
                 }

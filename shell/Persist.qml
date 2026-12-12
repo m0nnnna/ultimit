@@ -66,6 +66,7 @@ Scope {
         Config.reactWorkspace = r.workspace !== false;
         Config.tickerOn = a.tickerOn !== false;
         Config.weatherUnit = a.weatherUnit === "c" ? "c" : "f";
+        Config.reopenWindows = a.reopenWindows !== false;
         Config.tickerNotifs = a.tickerNotifs !== false;
         Config.uiSounds = a.uiSounds === true;
         Config.uiSoundVolume = Math.max(0, Math.min(100, Math.round(a.uiSoundVolume)));
@@ -80,6 +81,7 @@ Scope {
         if (a.decodeText !== Config.decodeText) { a.decodeText = Config.decodeText; changed = true; }
         if (JSON.stringify(a.wallpaperReact) !== JSON.stringify(r)) { a.wallpaperReact = r; changed = true; }
         if (a.tickerOn !== Config.tickerOn) { a.tickerOn = Config.tickerOn; changed = true; }
+        if (a.reopenWindows !== Config.reopenWindows) { a.reopenWindows = Config.reopenWindows; changed = true; }
         if (a.weatherUnit !== Config.weatherUnit) { a.weatherUnit = Config.weatherUnit; changed = true; }
         if (a.tickerNotifs !== Config.tickerNotifs) { a.tickerNotifs = Config.tickerNotifs; changed = true; }
         if (a.uiSounds !== Config.uiSounds) { a.uiSounds = Config.uiSounds; changed = true; }
@@ -266,6 +268,7 @@ Scope {
         function onReactWorkspaceChanged() { root.push(); }
         function onTickerOnChanged() { root.push(); }
         function onWeatherUnitChanged() { root.push(); }
+        function onReopenWindowsChanged() { root.push(); }
         function onTickerNotifsChanged() { root.push(); }
         function onUiSoundsChanged() { root.push(); }
         function onUiSoundVolumeChanged() { root.push(); }
@@ -337,6 +340,7 @@ Scope {
             property var wallpaperReact: ({ pointer: true, audio: true, workspace: true })
             property bool tickerOn: true          // news ticker in the top bar
             property string weatherUnit: "f"      // f | c
+            property bool reopenWindows: true     // Log out / Restart reopen the apps
             property bool tickerNotifs: true      // notifications crawl in it
             property bool uiSounds: false
             property int uiSoundVolume: 40
