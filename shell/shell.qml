@@ -12,6 +12,7 @@ import "apps/calc"
 import "apps/polkit"
 import "apps/agents"
 import "apps/clipboard"
+import "apps/vault"
 
 ShellRoot {
     Component.onCompleted: GameMode.init()               // Game Mode watcher + its IPC (qs ipc call gamemode ...)
@@ -38,6 +39,7 @@ ShellRoot {
             Config.closeMenu(); Pins.closeMenu(); WindowUi.closeMenu();
             if (keep !== "launcher") Config.closeLauncher();
             if (keep !== "clipboard") Clipboard.open = false;
+            if (keep !== "vaultfill") VaultFill.open = false;
             if (keep !== "shortcuts") Config.shortcutsOpen = false;
         }
     }
@@ -183,6 +185,7 @@ ShellRoot {
             AltTab      { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, Alt+Tab window switcher (compositor-driven)
             QuickSettings { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, status-block popover
             ClipboardPanel { screen: scope.modelData; screenName: scope.modelData.name }  // overlay, Super+V clipboard history
+            VaultFillPanel { screen: scope.modelData; screenName: scope.modelData.name }  // overlay, Super+P vault fill
             ShortcutSheet { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, Super+/ keyboard shortcuts
         }
     }

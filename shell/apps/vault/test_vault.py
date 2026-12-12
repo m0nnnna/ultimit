@@ -93,6 +93,24 @@ class Service(unittest.TestCase):
         self.assertTrue(ok["ok"], ok)
         self.assertEqual(self.h(cmd="status")["state"], "unlocked")
 
+    def test_match_and_mappings(self):
+        self.assertTrue(self.h(cmd="login", email="a@b.c", password="correct horse")["ok"])
+        r = self.h(cmd="match", app="steam", title="Steam Login")
+        self.assertEqual(r["mapped"], [])
+        self.assertEqual([i["name"] for i in r["suggested"]], ["Steam"])
+        self.assertNotIn("hunter2", json.dumps(r))
+        # filling needs wtype and a focused window; remember the mapping directly
+        self.v.remember("org.gnome.Terminal", "", "i1")
+        r = self.h(cmd="match", app="ORG.GNOME.TERMINAL", title="anything")
+        self.assertEqual([i["id"] for i in r["mapped"]], ["i1"])
+        self.assertNotIn("i1", [i["id"] for i in r["suggested"]])
+        self.assertTrue(self.h(cmd="lock")["ok"])
+        m = self.h(cmd="mappings")                          # listing and forgetting work while locked
+        self.assertEqual([(x["app"], x["id"]) for x in m["mappings"]], [("org.gnome.Terminal", "i1")])
+        self.assertTrue(self.h(cmd="unmap", app="org.gnome.Terminal", title="", id="i1")["ok"])
+        self.assertEqual(self.h(cmd="mappings")["mappings"], [])
+        self.assertTrue(self.h(cmd="match", app="x")["locked"])
+
     def test_generate(self):
         self.assertTrue(self.h(cmd="generate")["password"])
 

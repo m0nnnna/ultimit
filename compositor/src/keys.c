@@ -110,6 +110,8 @@ static const struct binding bindings[] = {
 	{ SUPER, XKB_KEY_r, 0, ACT_LAUNCHER, NULL, NULL, "Apps", "launcher", "Open the launcher", 0 },
 	{ SUPER, XKB_KEY_v, 0, ACT_SPAWN, "ultimit-clipboard", NULL, "Apps", "clipboard",
 		"Clipboard history (Enter pastes, P pins)", 0 },
+	{ SUPER, XKB_KEY_p, 0, ACT_SPAWN, "ultimit-vault-fill", NULL, "Apps", "vaultfill",
+		"Fill a saved login from VAULT into this window", 0 },
 	{ SUPER, XKB_KEY_slash, 0, ACT_SPAWN, "ultimit-shortcuts", NULL, "Apps", "shortcuts",
 		"Show these keyboard shortcuts", 0 },
 	{ SUPER, XKB_KEY_Super_L, 0, ACT_NONE, NULL, "Super (tap)", "Apps", "launcher-tap",
@@ -302,7 +304,7 @@ bool keys_handle(struct ul_server *server, uint32_t mods, xkb_keysym_t sym) {
 		}
 		if (!(b->flags & KB_ALWAYS) && b->act != ACT_LAUNCHER) {
 			/* Any shortcut but the media keys closes the shell's menus and
-			 * flyouts; Super+V and Super+/ keep the panel they toggle, and the
+			 * flyouts; Super+V, Super+P and Super+/ keep the panel they toggle, and the
 			 * screenshot / recording keys leave everything open (to capture it). */
 			if (b->act == ACT_SPAWN && (strncmp(b->action, "screenshot", 10) == 0 ||
 					strncmp(b->action, "record", 6) == 0)) {
@@ -310,7 +312,8 @@ bool keys_handle(struct ul_server *server, uint32_t mods, xkb_keysym_t sym) {
 				return true;
 			}
 			bool panel = b->act == ACT_SPAWN && (strcmp(b->action, "clipboard") == 0 ||
-				strcmp(b->action, "shortcuts") == 0);
+				strcmp(b->action, "shortcuts") == 0 ||
+				strcmp(b->action, "vaultfill") == 0);
 			ipc_emit_dismiss(panel ? b->action : "");
 		}
 		run(server, b, mods);

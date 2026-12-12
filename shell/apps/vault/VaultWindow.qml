@@ -401,6 +401,29 @@ FloatingWindow {
                                 }
                             }
                         }
+                        Column {
+                            id: mapCol
+                            readonly property var mine: Vault.mappings.filter(m => m.id === Vault.selectedId)
+                            visible: mine.length > 0
+                            width: parent.width
+                            spacing: 4
+                            GLabel { text: "Super+P offers this first in" }
+                            Repeater {
+                                model: mapCol.mine
+                                delegate: Item {
+                                    required property var modelData
+                                    width: det.width; height: 30
+                                    Text {
+                                        anchors { left: parent.left; right: rmMap.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                        elide: Text.ElideRight
+                                        text: modelData.app + (modelData.title ? " · windows titled “" + modelData.title + "”" : "")
+                                        color: Theme.fg; font.family: Theme.ui; font.pixelSize: 13
+                                    }
+                                    GButton { id: rmMap; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                        text: "Forget"; onClicked: Vault.unmap(modelData) }
+                                }
+                            }
+                        }
                         Repeater {
                             model: det.d.fields || []
                             delegate: Field {

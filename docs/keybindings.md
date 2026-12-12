@@ -43,6 +43,7 @@ off on the lock screen, and `ultimitctl reload` applies changes. Full format: co
 | Super+E | Open DATA (files) |
 | Super+R | Open the launcher |
 | Super+V | Clipboard history (Enter pastes, P pins) |
+| Super+P | Fill a saved login from VAULT into this window |
 | Super+/ | Show these keyboard shortcuts |
 | Super (tap) | Open the launcher when Super is tapped on its own |
 

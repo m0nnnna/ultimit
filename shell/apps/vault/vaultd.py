@@ -17,6 +17,11 @@ checked). One JSON request per connection, one JSON reply:
   {"cmd": "copy", "id", "field": "username"|"password"|"totp"}   clipboard, cleared after a while
   {"cmd": "totp", "id"}                                current code + seconds left
   {"cmd": "generate", "length"?}                       a new random password
+  {"cmd": "match", "app", "title"}                     fill popup: entries mapped to / looking like that window
+  {"cmd": "fill", "id", "what"?, "app"?, "title"?, "remember"?, "enter"?}
+                                                       type into the focused window (what: login | username |
+                                                       password | totp); remember maps the entry to the app
+  {"cmd": "mappings"} | {"cmd": "unmap", "app", "title", "id"}   the remembered app -> entry list
 
 Passwords reach `bw` through a pipe (--passwordfile /dev/fd/N), never argv; the session key only in
 bw's environment. The vault locks itself after `lockAfterMinutes` without use and whenever the screen
@@ -52,6 +57,7 @@ SOCK = (_dev and os.environ.get("VAULT_SOCK")) or os.path.join(RUNTIME, "ultimit
 DATA = (_dev and os.environ.get("VAULT_DIR")) or os.path.join(
     os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ultimit", "vault")
 CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "ultimit", "vault.json")
+MAPS = os.path.join(DATA, "mappings.json")      # [{"app", "title", "id"}]  remembered app -> entry
 CLIP_PAUSE = os.path.join(RUNTIME, "ultimit-vault", "clip-skip")   # clip.py: don't record the next copy
 SERVERS = {"us": "https://vault.bitwarden.com", "eu": "https://vault.bitwarden.eu"}
 
@@ -389,6 +395,93 @@ class Vault:
         if hmac.compare_digest(hashlib.sha256(cur).digest(), h):
             subprocess.run(["wl-copy", "--clear"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
 
+
+    # ---------------------------------------------------------------- fill (Super+P)
+    def maps(self):
+        try:
+            with open(MAPS) as f:
+                m = json.load(f)
+            return [x for x in m if isinstance(x, dict) and x.get("app") and x.get("id")]
+        except (OSError, ValueError, TypeError):
+            return []
+
+    def save_maps(self, m):
+        os.makedirs(DATA, mode=0o700, exist_ok=True)
+        tmp = MAPS + ".tmp"
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump(m, f, indent=1)
+        os.replace(tmp, MAPS)
+
+    @staticmethod
+    def map_hits(m, app, title):
+        app, title = (app or "").lower(), (title or "").lower()
+        return m["app"].lower() == app and (not m.get("title") or m["title"].lower() in title)
+
+    def match(self, app, title):
+        mapped_ids = [m["id"] for m in self.maps() if self.map_hits(m, app, title)]
+        mapped = [self.summary(i) for iid in dict.fromkeys(mapped_ids) for i in self.items if i.get("id") == iid]
+        # Suggestions: an entry whose name or website host shares a word with the app id or window title.
+        words = {w for w in re.split(r"[^a-z0-9]+", f"{app} {title}".lower()) if len(w) >= 3}
+        words -= {"com", "org", "net", "www", "the", "and", "app", "desktop", "login", "sign", "launcher", "client"}
+        sugg = []
+        for i in self.items:
+            if i.get("type") != 1 or i.get("id") in mapped_ids:
+                continue
+            s = self.summary(i)
+            hosts = " ".join(urllib.parse.urlparse(u if "://" in u else "https://" + u).hostname or "" for u in s["uris"])
+            mine = {w for w in re.split(r"[^a-z0-9]+", f"{s['name']} {hosts}".lower()) if len(w) >= 3}
+            if words & mine:
+                sugg.append(s)
+        sugg.sort(key=lambda s: (not s["favorite"], s["name"].lower()))
+        return {"ok": True, "mapped": mapped, "suggested": sugg[:12]}
+
+    def remember(self, app, title, iid):
+        m = [x for x in self.maps() if not (x["app"].lower() == app.lower() and (x.get("title") or "") == title and x["id"] == iid)]
+        m.insert(0, {"app": app, "title": title, "id": iid})
+        self.save_maps(m)
+
+    def type_text(self, text):
+        if text:
+            p = subprocess.run(["wtype", "-"], input=text.encode(), stdout=subprocess.DEVNULL,
+                               stderr=subprocess.PIPE, timeout=60)
+            if p.returncode != 0:
+                raise BwError("Couldn't type into the window (wtype: " + _first_line(p.stderr.decode(errors="replace")) + ")")
+
+    def key(self, name):
+        subprocess.run(["wtype", "-k", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+
+    def fill(self, iid, what, app, title, enter):
+        i = self.find(iid)
+        login = i.get("login") or {}
+        user, pw = login.get("username") or "", login.get("password") or ""
+        if what == "login" and not (user or pw):
+            raise BwError("That entry has no username or password.")
+        seq = {"login": [user, "Tab", pw] if user and pw else [user or pw],
+               "username": [user], "password": [pw], "totp": [self.secret(iid, "totp")]}.get(what)
+        if seq is None:
+            raise BwError("Unknown field.")
+        if not any(x for x in seq if x != "Tab"):
+            raise BwError("That entry has nothing to type there.")
+        # Type only into the window the popup was opened for: it closed a moment ago and focus is going back.
+        if app:
+            for _ in range(20):
+                f = focused_window()
+                if f is not None and f.get("app_id", "") == app:
+                    break
+                time.sleep(0.05)
+            else:
+                raise BwError("The window you were filling isn't focused any more, so nothing was typed.")
+        time.sleep(0.08)
+        for j, x in enumerate(seq):
+            if x == "Tab" and j % 2 == 1:
+                self.key("Tab")
+                time.sleep(0.05)
+            else:
+                self.type_text(x)
+        if enter:
+            self.key("Return")
+        return {"ok": True}
+
     # ---------------------------------------------------------------- requests
     def handle(self, req):
         cmd = req.get("cmd")
@@ -435,6 +528,16 @@ class Vault:
             n = max(8, min(128, int(req.get("length") or 24)))
             return {"ok": True, "password": self.bw("generate", "-ulns", "--length", str(n), session=False, timeout=30)}
 
+        if cmd == "mappings":
+            names = {i.get("id"): i.get("name") or "" for i in self.items}
+            return {"ok": True, "mappings": [dict(m, name=names.get(m["id"], "")) for m in self.maps()],
+                    "locked": not self.session}
+        if cmd == "unmap":
+            m = [x for x in self.maps() if not (x["app"] == req.get("app") and (x.get("title") or "") == (req.get("title") or "")
+                                                 and x["id"] == req.get("id"))]
+            self.save_maps(m)
+            return {"ok": True}
+
         # everything below needs the vault open
         if not self.session:
             return {"ok": False, "locked": True, "error": "The vault is locked."}
@@ -452,7 +555,28 @@ class Vault:
         if cmd == "copy":
             return self.copy(self.secret(req.get("id") or "", req.get("field") or ""),
                              sensitive=req.get("field") != "username")
+        if cmd == "match":
+            return self.match(req.get("app") or "", req.get("title") or "")
+        if cmd == "fill":
+            iid, app, title = req.get("id") or "", req.get("app") or "", req.get("title") or ""
+            r = self.fill(iid, req.get("what") or "login", app, title, bool(req.get("enter")))
+            if req.get("remember") and app:
+                self.remember(app, req.get("rememberTitle") or "", iid)
+            return r
         return {"ok": False, "error": f"unknown command {cmd!r}"}
+
+
+def focused_window():
+    """The compositor's focused window ({app_id, title, pid}), or None while a popup / lock screen has the keys."""
+    ctl = os.path.join(PREFIX, "shell", "bin", "ultimitctl")
+    try:
+        p = subprocess.run([sys.executable, "-I", ctl, "state"], capture_output=True, timeout=5)
+        st = json.loads(p.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    if st.get("locked") or st.get("focused_layer"):
+        return None
+    return next((w for w in st.get("windows") or [] if w.get("focused")), None)
 
 
 # -------------------------------------------------------------------- TOTP (RFC 6238, Steam)

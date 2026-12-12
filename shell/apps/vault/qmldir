@@ -1,3 +1,5 @@
 singleton Vault 1.0 Vault.qml
 VaultApp 1.0 VaultApp.qml
 VaultWindow 1.0 VaultWindow.qml
+singleton VaultFill 1.0 VaultFill.qml
+VaultFillPanel 1.0 VaultFillPanel.qml

@@ -83,7 +83,7 @@ Singleton {
     onOpenChanged: if (!open) { forgetDetail(); quitTimer.restart(); }
 
     function forgetDetail() { detail = null; reveal = false; }
-    function forgetItems() { items = []; selectedId = ""; forgetDetail(); countSeen = -1; }
+    function forgetItems() { items = []; selectedId = ""; forgetDetail(); countSeen = -1; mappings = []; }
 
     // ---- sign in / unlock ----
     function setServer(url, cb) {
@@ -155,8 +155,21 @@ Singleton {
     onQueryChanged: if (unlocked) searchDelay.restart()
     Timer { id: searchDelay; interval: 150; onTriggered: root.search() }
 
+    // ---- app mappings (Super+P remembers which login goes with which app) ----
+    property var mappings: []
+    function loadMappings() {
+        run(["mappings"], "", o => { if (o.ok) mappings = o.mappings; });
+    }
+    function unmap(m) {
+        run(["unmap", "-"], JSON.stringify({ app: m.app, title: m.title || "", id: m.id }), o => {
+            if (!o.ok) fail(o); else say("VAULT won't offer it first in " + m.app + " any more.");
+            loadMappings();
+        });
+    }
+
     function select(id) {
         selectedId = id; reveal = false;
+        loadMappings();
         run(["get", "-"], JSON.stringify({ id: id }), o => {
             if (selectedId !== id) return;
             if (!o.ok) { fail(o); detail = null; return; }
