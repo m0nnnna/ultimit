@@ -99,6 +99,9 @@ Singleton {
     }
 
     Component.onCompleted: { checkCli(); reload(); loadUsage(); }
+    // Re-check every 6 h: picks up a new version and lets claude.py run `claude update` (it only
+    // updates itself in interactive sessions, never under -p).
+    Timer { interval: 6 * 3600 * 1000; repeat: true; running: true; onTriggered: root.checkCli() }
 
     // ---- helper process: run(args, callback(parsedJson), stdinLine?) ----
     function run(args, cb, input) {

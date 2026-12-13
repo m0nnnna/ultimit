@@ -271,7 +271,36 @@ def cmd_cli():
         v = p.stdout.strip().split(" ")[0] if p.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
         v = ""
+    if v:
+        maybe_update(b)
     return {"ok": True, "path": b, "version": v}
+
+
+UPDATE_EVERY = 6 * 3600   # Claude Code only updates itself in interactive sessions, never under `claude -p`
+
+
+def maybe_update(b):
+    """Run `claude update` in the background, at most every UPDATE_EVERY. It installs the new version
+    beside the old one and moves the ~/.local/bin/claude link, so chats already running are untouched;
+    new ones get it. Output goes to ~/.local/state/ultimit/claude-update.log."""
+    stamp = os.path.join(STATE, "claude-update.stamp")
+    try:
+        if time.time() - os.path.getmtime(stamp) < UPDATE_EVERY:
+            return
+    except OSError:
+        pass
+    try:
+        os.makedirs(STATE, exist_ok=True)
+        with open(stamp, "w"):
+            pass
+        log = open(os.path.join(STATE, "claude-update.log"), "a")
+        log.write("\n== %s\n" % time.strftime("%F %T"))
+        log.flush()
+        subprocess.Popen([b, "update"], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                         env=account_env(None), start_new_session=True)
+        log.close()
+    except OSError:
+        pass
 
 
 def cmd_state():
