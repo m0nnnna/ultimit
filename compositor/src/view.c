@@ -97,6 +97,11 @@ void view_focus(struct ul_view *view) {
 	if (view->minimized) {
 		view_set_minimized(view, false);
 	}
+	if (view->pinned) {
+		/* REEL plays over whatever has the keyboard (a game) and never takes it. */
+		wlr_scene_node_raise_to_top(&view->tree->node);
+		return;
+	}
 
 	struct ul_view *prev = server->focused_view;
 	/* Fullscreen stays on top only while focused (like Windows): when a
@@ -152,7 +157,7 @@ void view_focus_next(struct ul_server *server) {
 	/* Cycle: bring the least recently focused window to the front. */
 	struct ul_view *view;
 	wl_list_for_each_reverse(view, &server->views, link) {
-		if (view->mapped && view != server->focused_view) {
+		if (view->mapped && !view->pinned && view != server->focused_view) {
 			view_focus(view);
 			return;
 		}
@@ -162,7 +167,7 @@ void view_focus_next(struct ul_server *server) {
 static void focus_topmost(struct ul_server *server) {
 	struct ul_view *view;
 	wl_list_for_each(view, &server->views, link) {
-		if (view->mapped && !view->minimized) {
+		if (view->mapped && !view->minimized && !view->pinned) {
 			view_focus(view);
 			return;
 		}
@@ -454,7 +459,7 @@ void view_update_blur(struct ul_view *view) {
 	if (!view->content) {
 		return;
 	}
-	bool blur = !view->fullscreen && view->ssd;
+	bool blur = !view->fullscreen && view->ssd && !view->pinned;
 	wlr_scene_node_for_each_buffer(&view->content->node, set_backdrop_blur, &blur);
 }
 
@@ -620,8 +625,25 @@ void view_begin_interactive(struct ul_view *view, enum ul_cursor_mode mode, uint
  * always shows it. Matched by app id and title; the title can arrive after the window is mapped,
  * so this runs whenever either changes. Only Wayland toplevels: an X11 window can't claim it. */
 static void update_above(struct ul_view *view) {
-	bool above = view->type == UL_VIEW_XDG && strcmp(view_app_id(view), "org.quickshell") == 0 &&
+	bool tasks = view->type == UL_VIEW_XDG && strcmp(view_app_id(view), "org.quickshell") == 0 &&
 		strcmp(view_title(view), "TASKS") == 0;
+	/* REEL's video window (mpv with this app id): pinned over everything, see view_pin_*. */
+	bool pinned = view->type == UL_VIEW_XDG && strcmp(view_app_id(view), "ultimit-reel") == 0;
+	bool above = tasks || pinned;
+	if (view->pinned != pinned) {
+		view->pinned = pinned;
+		if (!pinned) {
+			view->see_through = false;
+		}
+		if (pinned && view->server->focused_view == view) {
+			view->server->focused_view = NULL;
+			view_set_activated(view, false);
+			focus_topmost(view->server);
+		}
+		view_set_ssd(view, view->ssd);
+		view_pin_look(view);
+		view_update_blur(view);
+	}
 	if (view->above == above) {
 		return;
 	}
@@ -649,6 +671,10 @@ void view_update_title(struct ul_view *view) {
 }
 
 void view_set_ssd(struct ul_view *view, bool ssd) {
+	if (view->pinned) {
+		/* Bare video while locked; a titlebar (close button) only while Super+Alt is held. */
+		ssd = view->server->pin_unlocked;
+	}
 	if (view->ssd == ssd) {
 		return;
 	}
@@ -1003,9 +1029,74 @@ void view_map(struct ul_view *view) {
 			return;
 		}
 	}
-	view_focus(view);
+	if (view->pinned) {
+		wlr_scene_node_raise_to_top(&view->tree->node);
+		view_pin_look(view);
+	} else {
+		view_focus(view);
+	}
 	anim_open(view);
 	anim_track_commits(view, true);
+}
+
+/* ---- pinned windows (REEL) -------------------------------------------------
+ * A pinned window sits above everything, fullscreen games included, and is
+ * "locked": clicks go straight through it (input.c skips it when hit testing)
+ * and it has no frame. Holding Super+Alt alone unlocks every pinned window:
+ * it takes the pointer and gets a titlebar, so the usual Super+drag moves it,
+ * Super+right-drag resizes it and the close button closes it. Letting go
+ * locks it again. See-through mode (Super+Alt+G) draws it mostly transparent. */
+
+#define UL_SEE_THROUGH_OPACITY 0.22f
+
+bool view_pin_locked(struct ul_view *view) {
+	return view && view->pinned && !view->server->pin_unlocked;
+}
+
+struct ul_view *view_pinned(struct ul_server *server) {
+	struct ul_view *view;
+	wl_list_for_each(view, &server->views, link) {
+		if (view->mapped && view->pinned) {
+			return view;
+		}
+	}
+	return NULL;
+}
+
+static void set_buffer_opacity(struct wlr_scene_buffer *buffer, int sx, int sy, void *data) {
+	wlr_scene_buffer_set_opacity(buffer, *(float *)data);
+}
+
+/* Opacity of every buffer in the window (re-run on commit: new subsurfaces get
+ * new scene buffers). The setter is a no-op when nothing changes. */
+void view_pin_look(struct ul_view *view) {
+	if (!view->content) {
+		return;
+	}
+	float opacity = view->pinned && view->see_through ? UL_SEE_THROUGH_OPACITY : 1.0f;
+	wlr_scene_node_for_each_buffer(&view->content->node, set_buffer_opacity, &opacity);
+}
+
+void view_set_see_through(struct ul_view *view, bool on) {
+	if (!view->pinned) {
+		return;
+	}
+	view->see_through = on;
+	view_pin_look(view);
+}
+
+void view_pin_unlock(struct ul_server *server, bool unlocked) {
+	if (server->pin_unlocked == unlocked) {
+		return;
+	}
+	server->pin_unlocked = unlocked;
+	struct ul_view *view;
+	wl_list_for_each(view, &server->views, link) {
+		if (view->pinned) {
+			view_set_ssd(view, unlocked);
+			decoration_update(view);
+		}
+	}
 }
 
 void view_unmap(struct ul_view *view) {

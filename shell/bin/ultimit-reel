@@ -1,0 +1,28 @@
+#!/bin/sh
+# ultimit-reel [FILE|URL...]   play in REEL, the Ultimit media player window (mpv, pinned above the others;
+#                              hold Super+Alt to move, resize or close it, Super+Alt+G to see through it).
+# ultimit-reel                 open the REEL picker (local videos and Jellyfin).
+# ultimit-reel ctl pause|stop|mute|seek N|volume N|state
+# The picker is its own quickshell process (reel-shell.qml); the player is mpv (apps/reel/reel.py).
+shell="${ULTIMIT_SHELL_DIR:-$(dirname "$(dirname "$(readlink -f "$0")")")}"
+helper="$shell/apps/reel/reel.py"
+
+case "$1" in
+ctl) exec python3 "$helper" "$@" ;;
+"") ;;
+*)
+	# Several files: the first one plays (mpv's own playlist is not exposed by the pinned window).
+	p=$1
+	case "$p" in file://*) p=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]))' "${p#file://}");; esac
+	exec python3 "$helper" play "$p" >/dev/null
+	;;
+esac
+
+cfg="$shell/reel-shell.qml"
+QS=$(command -v qs) || for q in "$shell/../bin/qs" "${ULTIMIT_DEPS:-$HOME/.local/ultimit-deps}/bin/qs"; do
+	[ -x "$q" ] && QS=$q && break
+done
+QS=${QS:-qs}
+reel() { "$QS" -p "$cfg" ipc call reel "$@" >/dev/null 2>&1; }
+if reel show; then exit 0; fi
+exec "$QS" -p "$cfg" -n -d >/dev/null 2>&1

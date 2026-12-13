@@ -822,7 +822,8 @@ void decoration_update(struct ul_view *view) {
 	if (!deco->tree) {
 		return;
 	}
-	bool visible = view->mapped && !view->fullscreen;
+	/* A locked pinned window (REEL) is bare video: no border, shadow or brackets. */
+	bool visible = view->mapped && !view->fullscreen && !view_pin_locked(view);
 	wlr_scene_node_set_enabled(&deco->tree->node, visible);
 	if (!visible) {
 		return;

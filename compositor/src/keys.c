@@ -47,6 +47,8 @@ enum act {
 	ACT_SNAP_RIGHT,
 	ACT_DOWN,
 	ACT_SHOW_DESKTOP,
+	ACT_REEL_SEE_THROUGH,
+	ACT_REEL_CLOSE,
 };
 
 #define KB_ANY_MODS (1 << 0)
@@ -132,6 +134,26 @@ static const struct binding bindings[] = {
 	{ CTRL | ALT, 0, 0, ACT_NONE, NULL, "Ctrl+Alt+F1..F12", "Session", "vt",
 		"Switch virtual terminal", KB_DOC },
 
+	/* ---- REEL, the pinned video window ---- */
+	{ 0, 0, 0, ACT_NONE, NULL, "Hold Super+Alt", "REEL", "reel-unlock",
+		"Unlock the video: drag to move, right-drag to resize, titlebar to close", KB_DOC },
+	{ SUPER | ALT, XKB_KEY_g, 0, ACT_REEL_SEE_THROUGH, NULL, NULL, "REEL", "reel-see-through",
+		"See-through video on / off", 0 },
+	{ SUPER | ALT, XKB_KEY_space, 0, ACT_SPAWN, "ultimit-reel ctl pause", NULL, "REEL",
+		"reel-pause", "Play / pause the video", 0 },
+	{ SUPER | ALT, XKB_KEY_Left, 0, ACT_SPAWN, "ultimit-reel ctl seek -10", NULL, "REEL",
+		"reel-back", "Back 10 seconds", 0 },
+	{ SUPER | ALT, XKB_KEY_Right, 0, ACT_SPAWN, "ultimit-reel ctl seek 10", NULL, "REEL",
+		"reel-forward", "Forward 10 seconds", 0 },
+	{ SUPER | ALT, XKB_KEY_Up, 0, ACT_SPAWN, "ultimit-reel ctl volume 5", NULL, "REEL",
+		"reel-volume-up", "Video volume up", 0 },
+	{ SUPER | ALT, XKB_KEY_Down, 0, ACT_SPAWN, "ultimit-reel ctl volume -5", NULL, "REEL",
+		"reel-volume-down", "Video volume down", 0 },
+	{ SUPER | ALT, XKB_KEY_m, 0, ACT_SPAWN, "ultimit-reel ctl mute", NULL, "REEL",
+		"reel-mute", "Mute the video", 0 },
+	{ SUPER | ALT, XKB_KEY_q, 0, ACT_REEL_CLOSE, NULL, NULL, "REEL", "reel-close",
+		"Close the video", 0 },
+
 	/* ---- media keys (work over the lock screen too) ---- */
 	{ 0, XKB_KEY_XF86AudioRaiseVolume, 0, ACT_SPAWN, "ultimit-media volume up", NULL, "Media",
 		"volume-up", "Volume up", KB_ANY_MODS | KB_ALWAYS },
@@ -178,7 +200,7 @@ static void snap_key(struct ul_view *view, enum ul_snap side) {
 static void tasks_open(struct ul_server *server) {
 	struct ul_view *view;
 	wl_list_for_each(view, &server->views, link) {
-		if (!view->above || !view->mapped) {
+		if (!view->above || view->pinned || !view->mapped) {
 			continue;
 		}
 		struct ul_output *out = output_at(server, server->cursor->x, server->cursor->y);
@@ -253,6 +275,20 @@ static void run(struct ul_server *server, const struct binding *b, uint32_t mods
 	case ACT_SHOW_DESKTOP:
 		view_show_desktop(server);
 		break;
+	case ACT_REEL_SEE_THROUGH: {
+		struct ul_view *reel = view_pinned(server);
+		if (reel) {
+			view_set_see_through(reel, !reel->see_through);
+		}
+		break;
+	}
+	case ACT_REEL_CLOSE: {
+		struct ul_view *reel = view_pinned(server);
+		if (reel) {
+			view_close(reel);
+		}
+		break;
+	}
 	case ACT_NONE:
 		break;
 	}

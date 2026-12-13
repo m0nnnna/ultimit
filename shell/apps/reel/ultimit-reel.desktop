@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=REEL
+GenericName=Media Player
+Comment=Ultimit media player window: local videos and Jellyfin, pinned above your games
+Exec=ultimit-reel %U
+Icon=ultimit-reel
+Terminal=false
+Categories=AudioVideo;Video;Player;
+MimeType=video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;video/x-ms-wmv;video/x-flv;video/mpeg;video/mp2t;video/ogg;video/3gpp;video/x-m4v;video/vnd.avi;

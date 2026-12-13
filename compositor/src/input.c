@@ -68,7 +68,23 @@ static struct wlr_surface *surface_at(struct ul_server *server, double lx, doubl
 	/* A drag icon sits right under the cursor: look through it. */
 	bool icons = !wl_list_empty(&server->drag_icons->children);
 	if (icons) wlr_scene_node_set_enabled(&server->drag_icons->node, false);
+	/* A locked pinned window (REEL) lets clicks through: hidden from the hit test only.
+	 * The flag is flipped directly, not with wlr_scene_node_set_enabled, which would
+	 * damage the screen on every pointer motion; nothing draws in between. */
+	struct ul_view *pv;
+	wl_list_for_each(pv, &server->views, link) {
+		if (view_pin_locked(pv) && pv->tree->node.enabled) {
+			pv->tree->node.enabled = false;
+			pv->pin_hidden = true;
+		}
+	}
 	struct wlr_scene_node *node = wlr_scene_node_at(root, lx, ly, sx, sy);
+	wl_list_for_each(pv, &server->views, link) {
+		if (pv->pin_hidden) {
+			pv->tree->node.enabled = true;
+			pv->pin_hidden = false;
+		}
+	}
 	if (icons) wlr_scene_node_set_enabled(&server->drag_icons->node, true);
 	if (node_out) *node_out = node;
 	if (!node) {
@@ -143,7 +159,7 @@ static struct ul_view *view_edge_at(struct ul_server *server, double lx, double 
 	*edges = 0;
 	struct ul_view *view;
 	wl_list_for_each(view, &server->views, link) {
-		if (view->minimized) continue;
+		if (view->minimized || view_pin_locked(view)) continue;
 		bool inside;
 		*edges = resize_edges_at(view, lx, ly, &inside);
 		if (*edges) return view;
@@ -804,6 +820,12 @@ static void cursor_button(struct wl_listener *listener, void *data) {
 		}
 	}
 
+	if (view && view->pinned && !surface && event->button == BTN_LEFT &&
+			decoration_hit(view, server->cursor->x, server->cursor->y) == UL_HIT_CLOSE) {
+		/* Unlocked REEL: Super+Alt is held, so the move below would win over its close button. */
+		view_close(view);
+		return;
+	}
 	if (view) {
 		view_focus(view);
 		/* Alt/Super + drag moves, Alt/Super + right-drag resizes. */
@@ -1082,7 +1104,18 @@ static void keyboard_key(struct wl_listener *listener, void *data) {
 
 static void keyboard_modifiers(struct wl_listener *listener, void *data) {
 	struct ul_keyboard *keyboard = wl_container_of(listener, keyboard, modifiers);
-	alttab_modifiers(keyboard->server, wlr_keyboard_get_modifiers(keyboard->wlr_keyboard));
+	uint32_t mods = wlr_keyboard_get_modifiers(keyboard->wlr_keyboard);
+	alttab_modifiers(keyboard->server, mods);
+	/* Super+Alt held (and no Ctrl/Shift) unlocks pinned windows (REEL) for moving,
+	 * resizing and closing; letting go locks them again. */
+	uint32_t hold = mods & (WLR_MODIFIER_LOGO | WLR_MODIFIER_ALT | WLR_MODIFIER_CTRL | WLR_MODIFIER_SHIFT);
+	bool unlock = hold == (WLR_MODIFIER_LOGO | WLR_MODIFIER_ALT);
+	if (unlock != keyboard->server->pin_unlocked && view_pinned(keyboard->server)) {
+		view_pin_unlock(keyboard->server, unlock);
+		input_update_pointer_focus(keyboard->server, 0);
+	} else if (!unlock) {
+		keyboard->server->pin_unlocked = false;
+	}
 	wlr_seat_set_keyboard(keyboard->server->seat, keyboard->wlr_keyboard);
 	wlr_seat_keyboard_notify_modifiers(keyboard->server->seat,
 		&keyboard->wlr_keyboard->modifiers);

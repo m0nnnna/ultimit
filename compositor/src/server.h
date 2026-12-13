@@ -198,6 +198,7 @@ struct ul_server {
 	struct wl_list unmanaged; /* ul_unmanaged.link: mapped override-redirect X11 windows */
 	struct wl_list expects; /* ul_expect.link: queued placements (view.c) */
 	bool super_tap; /* Super pressed with nothing else since (input.c) */
+	bool pin_unlocked; /* Super+Alt held alone: pinned windows (REEL) take input (view.c) */
 	struct ul_view *focused_view;
 	struct wlr_layer_surface_v1 *focused_layer;
 
@@ -421,6 +422,9 @@ struct ul_view {
 	bool fullscreen;
 	bool minimized;
 	bool above; /* kept above everything, fullscreen windows included (TASKS) */
+	bool pinned; /* REEL: above everything, never focused, clicks pass through unless unlocked */
+	bool see_through; /* pinned and mostly transparent (Super+Alt+G) */
+	bool pin_hidden; /* input.c: hidden for one hit test (locked pinned) */
 	int x, y;          /* layout position of the content's top-left */
 	int width, height; /* content size */
 	int geo_x, geo_y;  /* last seen xdg geometry offset (invisible margins) */
@@ -598,6 +602,11 @@ void view_begin_interactive(struct ul_view *view, enum ul_cursor_mode mode, uint
 void view_update_title(struct ul_view *view);
 void view_restack_layer(struct ul_view *view);
 void view_set_ssd(struct ul_view *view, bool ssd);
+bool view_pin_locked(struct ul_view *view);
+void view_pin_unlock(struct ul_server *server, bool unlocked);
+void view_pin_look(struct ul_view *view);
+void view_set_see_through(struct ul_view *view, bool on);
+struct ul_view *view_pinned(struct ul_server *server);
 void view_init_foreign(struct ul_view *view);
 bool view_wants_tearing(struct ul_view *view);
 

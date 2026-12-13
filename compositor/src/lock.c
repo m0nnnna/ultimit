@@ -7,6 +7,7 @@
  * only lock surfaces get input, and if the lock client crashes the session
  * stays covered and locked until a new lock client unlocks it.
  */
+#define _DEFAULT_SOURCE /* realpath(): glibc hides it under plain _POSIX_C_SOURCE */
 
 #include <limits.h>
 #include <stdlib.h>

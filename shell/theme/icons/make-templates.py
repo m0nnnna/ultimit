@@ -268,6 +268,11 @@ add("apps", "ultimit-image",
     # a photo (hills and a hex sun) in the viewfinder brackets
     brackets(), P(cp(8, 11, 32, 26, 4, ("tl", "br")), A, "fill"),
     S("M8 32L17 23L24 30L30 24L40 32", F), SOL(poly(31, 18, 2.6, 6, -90), A))
+add("apps", "ultimit-reel",
+    # a player window floating over another (pinned above), with a play mark
+    S("M5 9H31V15", D), S("M5 9V31H9", D),
+    P(cp(11, 15, 32, 24, 4, ("tl", "br")), A, "fill"),
+    SOL("M23 21L31 27L23 33Z", A), S("M15 35H39", F))
 add("apps", "ultimit-claude",
     # a speech bubble with a spark in it: the assistant
     P("M6 13L11 8H42V31L37 36H20L12 42V36H6Z", A, "fill"),
