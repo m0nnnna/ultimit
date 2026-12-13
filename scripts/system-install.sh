@@ -168,7 +168,7 @@ apparmor_parser -r -W /etc/apparmor.d/ultimit-appimage 2>/dev/null || warn "AppA
 # controllers plugged in now get the new udev rules too (72-ultimit-gamepads.rules)
 udevadm control --reload 2>/dev/null && udevadm trigger --subsystem-match=hidraw 2>/dev/null || true
 # VAULT's passkeys as a USB security key (only while the vault is unlocked; ultimit-passkey-relay.socket)
-systemctl daemon-reload
+systemctl daemon-reload 2>/dev/null || true   # (no systemd in the release build container)
 systemctl enable --now ultimit-passkey-relay.socket 2>/dev/null || warn "the VAULT passkey relay didn't start (systemctl status ultimit-passkey-relay.socket)"
 # Ultimit commands on everyone's PATH (other apps open folders with ultimit-data, ...)
 for b in "$P"/shell/bin/*; do ln -sfn "$b" "/usr/local/bin/$(basename "$b")"; done
