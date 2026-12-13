@@ -30,6 +30,7 @@ while [ $# -gt 0 ]; do
 	--release) RELEASE=$2; shift ;;
 	--no-apps) APPS=no ;;
 	--apps-at-first-boot) APPS=firstboot ;;
+	--apps-new) APPS=new ;;
 	--keep-login-screen) SWITCH_DM=false ;;
 	--no-splash) SPLASH=false ;;
 	--desktop-network) DESKTOP_NET=true ;;
