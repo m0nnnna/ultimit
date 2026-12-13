@@ -44,6 +44,13 @@ export XDG_DATA_DIRS
 if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/ultimit/session.env" ]; then
 	set -a; . "${XDG_CONFIG_HOME:-$HOME/.config}/ultimit/session.env"; set +a
 fi
+# QSG_RHI_BACKEND=vulkan only works around the NVIDIA 620 EGL leak (docs/nvidia-egl-leak). On other
+# NVIDIA drivers it costs: every new shell window (flyout, menu) gets its own VkDevice, and
+# vkCreateDevice spins ~15 s on 595, freezing the bar, rail and desktop. Keep it on 620 only.
+if [ "${QSG_RHI_BACKEND:-}" = vulkan ] && [ -r /proc/driver/nvidia/version ] &&
+	! grep -q ' 620\.' /proc/driver/nvidia/version; then
+	unset QSG_RHI_BACKEND
+fi
 # Apps that don't inherit this environment read the themes from gsettings.
 case "$QS_ICON_THEME" in Ultimit-*) gsettings set org.gnome.desktop.interface icon-theme "$QS_ICON_THEME" 2>/dev/null ;; esac
 gsettings set org.gnome.desktop.interface gtk-theme "$GTK_THEME" 2>/dev/null

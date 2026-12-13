@@ -78,5 +78,5 @@ memory stays flat for a client that runs indefinitely.
   by `poll` with a zero timeout), skip re-binding the EGLImage of the compositor's own render
   targets, and keep the context current between passes instead of unbinding it after each one
   (`scripts/patches/scenefx-nvidia-wait-leak.patch`). This cut growth from ~44 to ~6 B/frame.
-- Quickshell: `QSG_RHI_BACKEND=vulkan` (the Vulkan path doesn't leak).
+- Quickshell: `QSG_RHI_BACKEND=vulkan` (the Vulkan path doesn't leak). Only on 620: on 595 every new shell window stalls ~15 s in `vkCreateDevice`, so `ultimit-session` ignores it on other NVIDIA drivers.
 - Using driver 595 avoids the leak entirely.
