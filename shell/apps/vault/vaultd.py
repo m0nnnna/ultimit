@@ -727,6 +727,14 @@ def focused_window():
 STEAM_CHARS = "23456789BCDFGHJKMNPQRTVWXY"
 
 
+def _posint(s, default):
+    try:
+        n = int(s)
+    except (TypeError, ValueError):
+        return default
+    return n if n > 0 else default
+
+
 def totp_now(spec, now=None):
     spec = (spec or "").strip()
     if not spec:
@@ -737,8 +745,9 @@ def totp_now(spec, now=None):
         u = urllib.parse.urlparse(spec)
         q = urllib.parse.parse_qs(u.query)
         secret = (q.get("secret") or [""])[0]
-        digits = int((q.get("digits") or ["6"])[0])
-        period = int((q.get("period") or ["30"])[0]) or 30
+        # Ente writes "period=null" / "digits=null" for codes that never set them: those mean the defaults.
+        digits = _posint((q.get("digits") or [""])[0], 6)
+        period = _posint((q.get("period") or [""])[0], 30)
         algo = (q.get("algorithm") or ["sha1"])[0].lower()
     elif spec.lower().startswith("steam://"):
         secret, steam, digits = spec[8:], True, 5

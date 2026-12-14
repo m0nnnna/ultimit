@@ -47,6 +47,12 @@ class Totp(unittest.TestCase):
     def test_empty(self):
         self.assertIsNone(vd.totp_now(""))
 
+    def test_null_and_junk_params(self):
+        # Ente exports "period=null" / "digits=null" for codes that never set them: defaults apply, no crash.
+        for q in ("period=null", "digits=null", "period=&digits=", "period=abc", "period=0", "digits=0"):
+            r = vd.totp_now(f"otpauth://totp/x?secret={self.SEED}&{q}", now=61)
+            self.assertEqual((len(r["code"]), r["period"]), (6, 30), q)
+
 
 class Service(unittest.TestCase):
     def setUp(self):
