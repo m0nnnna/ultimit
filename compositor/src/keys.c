@@ -25,6 +25,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
+#include <wlr/util/log.h>
 #include <xkbcommon/xkbcommon.h>
 #include "server.h"
 #include "json.h"
@@ -130,7 +132,7 @@ static const struct binding bindings[] = {
 	{ CTRL | ALT, XKB_KEY_Delete, 0, ACT_TASKS, NULL, NULL, "Session", "tasks",
 		"Open TASKS, the task manager", 0 },
 	{ CTRL | ALT, XKB_KEY_BackSpace, 0, ACT_QUIT, NULL, NULL, "Session", "quit",
-		"Quit Ultimit (log out)", 0 },
+		"Quit Ultimit (log out): press twice within 2 s", 0 },
 	{ CTRL | ALT, 0, 0, ACT_NONE, NULL, "Ctrl+Alt+F1..F12", "Session", "vt",
 		"Switch virtual terminal", KB_DOC },
 
@@ -218,9 +220,24 @@ static void tasks_open(struct ul_server *server) {
 static void run(struct ul_server *server, const struct binding *b, uint32_t mods) {
 	struct ul_view *view = server->focused_view;
 	switch (b->act) {
-	case ACT_QUIT:
+	case ACT_QUIT: {
+		/* Twice within 2 s: one stray press (a game or app hotkey with Ctrl+Alt) must not end
+		 * the session and close everything. */
+		static struct timespec armed;
+		struct timespec now;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		long ms = (now.tv_sec - armed.tv_sec) * 1000 + (now.tv_nsec - armed.tv_nsec) / 1000000;
+		if (armed.tv_sec == 0 || ms > 2000) {
+			armed = now;
+			wlr_log(WLR_INFO, "Ctrl+Alt+Backspace: press again within 2 s to log out");
+			server_spawn("notify-send -a Ultimit -u critical -t 2000 'Log out?' "
+				"'Press Ctrl+Alt+Backspace again to log out'");
+			break;
+		}
+		wlr_log(WLR_INFO, "Quitting: Ctrl+Alt+Backspace pressed twice");
 		wl_display_terminate(server->display);
 		break;
+	}
 	case ACT_TERMINAL: {
 		const char *term = getenv("ULTIMIT_TERMINAL");
 		/* The first one installed. Not `kitty || foot || ...`: closing a terminal window ends it

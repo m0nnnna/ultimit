@@ -96,6 +96,7 @@ static void handle_crash(int sig) {
 
 static int handle_terminate(int signal, void *data) {
 	/* Logout or kill: shut down cleanly so clients and XWayland exit too. */
+	wlr_log(WLR_INFO, "Quitting: got %s", signal == SIGINT ? "SIGINT" : "SIGTERM");
 	wl_display_terminate(data);
 	return 0;
 }
