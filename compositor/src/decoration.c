@@ -88,6 +88,7 @@ bool skin_parse(struct ul_skin *skin, const char *args) {
 			used += (int)(p - (args + used)) + hn;
 		}
 	}
+	k.gloss = skin->gloss;	/* set on its own by the "chrome-gloss" command */
 	memcpy(k.panel_dim, k.panel, sizeof(k.panel_dim));
 	k.panel_dim[3] *= 0.875f;
 	memcpy(k.accent_dim, k.accent, sizeof(k.accent_dim));
@@ -272,6 +273,56 @@ struct wlr_buffer *decoration_titlebar_buffer(struct ul_view *view) {
 		cairo_pattern_destroy(hl);
 	}
 
+	/* Ultimit Vista gloss: the upper half of the titlebar is lit glass with a hard step where
+	 * it ends, the lower half falls into shade, and a thread of accent light runs along the foot. */
+	if (k->gloss) {
+		double split = height * 0.48;
+		double a = focused ? 1.0 : 0.6;
+		cairo_pattern_t *lit = cairo_pattern_create_linear(0, 0, 0, split);
+		cairo_pattern_add_color_stop_rgba(lit, 0, 1, 1, 1, 0.20 * a);
+		cairo_pattern_add_color_stop_rgba(lit, 1, 1, 1, 1, 0.07 * a);
+		cairo_set_source(cr, lit);
+		cairo_rectangle(cr, 0, 0, width, split);
+		cairo_fill(cr);
+		cairo_pattern_destroy(lit);
+		cairo_pattern_t *shade = cairo_pattern_create_linear(0, split, 0, height);
+		cairo_pattern_add_color_stop_rgba(shade, 0, 0, 0, 0, 0);
+		cairo_pattern_add_color_stop_rgba(shade, 1, 0, 0, 0, 0.18 * a);
+		cairo_set_source(cr, shade);
+		cairo_rectangle(cr, 0, split, width, height - split);
+		cairo_fill(cr);
+		cairo_pattern_destroy(shade);
+		/* slanted streaks in the glass */
+		const double sx[3] = { 0.22, 0.31, 0.68 }, sw[3] = { 60, 14, 90 }, sa[3] = { 0.05, 0.06, 0.035 };
+		for (int i = 0; i < 3; i++) {
+			double x0 = width * sx[i];
+			cairo_pattern_t *st = cairo_pattern_create_linear(x0, 0, x0 + sw[i], 0);
+			cairo_pattern_add_color_stop_rgba(st, 0, 1, 1, 1, 0);
+			cairo_pattern_add_color_stop_rgba(st, 0.5, 1, 1, 1, sa[i] * a);
+			cairo_pattern_add_color_stop_rgba(st, 1, 1, 1, 1, 0);
+			cairo_set_source(cr, st);
+			cairo_move_to(cr, x0, height);
+			cairo_line_to(cr, x0 + sw[i], height);
+			cairo_line_to(cr, x0 + sw[i] + height * 0.55, 0);
+			cairo_line_to(cr, x0 + height * 0.55, 0);
+			cairo_close_path(cr);
+			cairo_fill(cr);
+			cairo_pattern_destroy(st);
+		}
+		if (focused) {
+			cairo_pattern_t *foot = cairo_pattern_create_linear(0, 0, width, 0);
+			const float *ac = k->accent;
+			cairo_pattern_add_color_stop_rgba(foot, 0, ac[0], ac[1], ac[2], 0);
+			cairo_pattern_add_color_stop_rgba(foot, 0.3, ac[0], ac[1], ac[2], 0.55);
+			cairo_pattern_add_color_stop_rgba(foot, 0.7, ac[0], ac[1], ac[2], 0.55);
+			cairo_pattern_add_color_stop_rgba(foot, 1, ac[0], ac[1], ac[2], 0);
+			cairo_set_source(cr, foot);
+			cairo_rectangle(cr, 0, height - 1, width, 1);
+			cairo_fill(cr);
+			cairo_pattern_destroy(foot);
+		}
+	}
+
 	/* Buttons, laid out from the right edge: minimize, maximize (restore when
 	 * maximized), close as small drawn icons. Each hit cell is the titlebar's
 	 * full height; the hovered one gets a box with accent corner brackets
@@ -288,7 +339,61 @@ struct wlr_buffer *decoration_titlebar_buffer(struct ul_view *view) {
 		bool hot = deco->hover == i;
 		const float *tint = i == 2 ? k->bad : k->fg;
 		double bx = x + 2, bw = UL_BUTTON_W - 4;
-		if (hot) {
+		if (k->gloss) {
+			/* Glass caption buttons: chamfered (top-left / bottom-right), lit upper half,
+			 * light rim, dark edge. Close is red glass; hover wakes a glow from the foot. */
+			double gx = x + 1, gw = UL_BUTTON_W - 2, gy = by - 1, gh = UL_BUTTON_H + 2, c = 4;
+			double fa = focused ? 1.0 : 0.6;
+			cairo_new_path(cr);
+			cairo_move_to(cr, gx + c, gy);
+			cairo_line_to(cr, gx + gw, gy);
+			cairo_line_to(cr, gx + gw, gy + gh - c);
+			cairo_line_to(cr, gx + gw - c, gy + gh);
+			cairo_line_to(cr, gx, gy + gh);
+			cairo_line_to(cr, gx, gy + c);
+			cairo_close_path(cr);
+			cairo_path_t *shape = cairo_copy_path(cr);
+			if (i == 2) {
+				cairo_pattern_t *body = cairo_pattern_create_linear(0, gy, 0, gy + gh);
+				cairo_pattern_add_color_stop_rgba(body, 0, 0.85, 0.38, 0.32, 0.95 * fa);
+				cairo_pattern_add_color_stop_rgba(body, 0.5, 0.70, 0.16, 0.12, 0.95 * fa);
+				cairo_pattern_add_color_stop_rgba(body, 1, hot ? 0.98 : 0.80, hot ? 0.35 : 0.22, hot ? 0.22 : 0.15, 0.95 * fa);
+				cairo_set_source(cr, body);
+				cairo_pattern_destroy(body);
+			} else {
+				cairo_set_source_rgba(cr, 0.02, 0.06, 0.11, hot ? 0.55 : 0.35);
+			}
+			cairo_fill_preserve(cr);
+			if (hot) {
+				const float *gc = i == 2 ? k->bad : k->accent;
+				cairo_pattern_t *glow = cairo_pattern_create_radial(gx + gw / 2, gy + gh * 1.1, 0, gx + gw / 2, gy + gh * 1.1, gh * 1.1);
+				cairo_pattern_add_color_stop_rgba(glow, 0, gc[0], gc[1], gc[2], 0.75);
+				cairo_pattern_add_color_stop_rgba(glow, 1, gc[0], gc[1], gc[2], 0);
+				cairo_set_source(cr, glow);
+				cairo_fill_preserve(cr);
+				cairo_pattern_destroy(glow);
+			}
+			cairo_set_source_rgba(cr, 0, 0, 0, 0.6);
+			cairo_set_line_width(cr, 1);
+			cairo_stroke(cr);
+			cairo_save(cr);
+			cairo_append_path(cr, shape);
+			cairo_clip(cr);
+			cairo_pattern_t *cap = cairo_pattern_create_linear(0, gy, 0, gy + gh * 0.5);
+			cairo_pattern_add_color_stop_rgba(cap, 0, 1, 1, 1, 0.42 * fa);
+			cairo_pattern_add_color_stop_rgba(cap, 1, 1, 1, 1, 0.10 * fa);
+			cairo_set_source(cr, cap);
+			cairo_rectangle(cr, gx, gy, gw, gh * 0.5);
+			cairo_fill(cr);
+			cairo_pattern_destroy(cap);
+			cairo_append_path(cr, shape);
+			cairo_set_source_rgba(cr, 1, 1, 1, 0.28 * fa);
+			cairo_set_line_width(cr, 2);
+			cairo_stroke(cr);	/* clipped: only the inner 1px shows, the light rim */
+			cairo_restore(cr);
+			cairo_path_destroy(shape);
+			cairo_set_line_width(cr, 1.5);
+		} else if (hot) {
 			cairo_set_source_rgba(cr, tint[0], tint[1], tint[2], i == 2 ? 0.30 : 0.16);
 			cairo_rectangle(cr, bx, by, bw, UL_BUTTON_H);
 			cairo_fill(cr);
@@ -306,6 +411,9 @@ struct wlr_buffer *decoration_titlebar_buffer(struct ul_view *view) {
 		double x0 = cx - g / 2 + 0.25, y0 = cy - g / 2 + 0.25;
 		const float *ic = hot ? tint : (focused ? k->fg : k->dim);
 		cairo_set_source_rgba(cr, ic[0], ic[1], ic[2], hot ? 1.0 : 0.75);
+		if (k->gloss) {	/* glyphs on glass: white, the close glyph always */
+			cairo_set_source_rgba(cr, 1, 1, 1, focused || hot ? 0.95 : 0.6);
+		}
 		if (i == 0) {
 			cairo_move_to(cr, x0, y0 + g - 1);
 			cairo_line_to(cr, x0 + g, y0 + g - 1);

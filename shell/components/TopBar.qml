@@ -72,7 +72,8 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             color: Theme.rail
-            GlowFrame { anchors.fill: parent; edges: "bottom"; travel: false }
+            GlowFrame { anchors.fill: parent; edges: "bottom"; travel: false; visible: !Theme.vista }
+            VistaRailGloss { anchors.fill: parent; horizontal: true; visible: Theme.vista }
         }
         HoverHandler { id: hov }
 

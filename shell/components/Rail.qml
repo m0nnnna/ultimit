@@ -47,7 +47,8 @@ PanelWindow {
         id: railBg
         anchors.fill: parent
         color: Theme.rail
-        GlowFrame { anchors.fill: parent; edges: "right"; travel: false }
+        GlowFrame { anchors.fill: parent; edges: "right"; travel: false; visible: !Theme.vista }
+        VistaRailGloss { anchors.fill: parent; visible: Theme.vista }
 
         Column {
             id: btnCol
@@ -59,14 +60,22 @@ PanelWindow {
             Item {   // emblem button: opens the app launcher
                 id: embBtn
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 40; height: 40
+                width: Theme.vista ? 56 : 40; height: Theme.vista ? 56 : 40
                 activeFocusOnTab: true
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
                         Config.toggleLauncher(win.screen ? win.screen.name : ""); event.accepted = true;
                     }
                 }
+                VistaOrb {
+                    visible: Theme.vista
+                    anchors.fill: parent
+                    size: 56
+                    hovered: embMouse.containsMouse
+                    pressed: embMouse.pressed || Config.launcherOpen
+                }
                 Emblem {
+                    visible: !Theme.vista
                     anchors.fill: parent
                     size: 40
                     color: Theme.fg

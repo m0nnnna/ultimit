@@ -705,11 +705,7 @@ PanelWindow {
                     id: powerRow
                     width: parent.width
                     function disarmAll() { outB.disarm(); rebB.disarm(); offB.disarm(); hibB.disarm(); }
-                    // "Reopen windows": Log out and Restart note the open apps (and close the browser
-                    // so it keeps its tabs); the next login starts them again. Shut down never does.
-                    readonly property string tool: "'" + Quickshell.shellPath("bin/ultimit-reopen") + "' "
-                    function reopen() { return Config.reopenWindows ? tool + "--save; " : forget(); }
-                    function forget() { return tool + "--forget; "; }
+                    // Log out / Restart save the open windows to reopen (SysState.reopenCmd); Shut down never does.
                     readonly property bool asking: outB.armed || rebB.armed
                     height: Theme.space(10) + (asking ? reopenRow.height + Theme.space(2) : 0)
                     Row {
@@ -724,27 +720,27 @@ PanelWindow {
                         }
                         IconBtn {
                             id: outB; width: pflow.bw; glyph: "logout"; tip: "Log out"; confirm: true
-                            onActivated: { SysState.closeQs(); SysState.exec(["sh", "-c", powerRow.reopen() + "loginctl terminate-session \"$XDG_SESSION_ID\""]); }
+                            onActivated: { SysState.closeQs(); SysState.logOut(); }
                             onArmedChanged: if (armed) { hibB.disarm(); rebB.disarm(); offB.disarm(); }
                         }
                         IconBtn {
                             id: susB; width: pflow.bw; glyph: "sleep"; tip: "Sleep"
-                            onActivated: { SysState.closeQs(); SysState.exec(["systemctl", "suspend"]); }
+                            onActivated: { SysState.closeQs(); SysState.suspend(); }
                         }
                         IconBtn {
                             id: hibB; width: pflow.bw; glyph: "hibernate"; tip: "Hibernate"; confirm: true
                             visible: SysState.canHibernate
-                            onActivated: { SysState.closeQs(); SysState.exec(["systemctl", "hibernate"]); }
+                            onActivated: { SysState.closeQs(); SysState.hibernate(); }
                             onArmedChanged: if (armed) { outB.disarm(); rebB.disarm(); offB.disarm(); }
                         }
                         IconBtn {
                             id: rebB; width: pflow.bw; glyph: "restart"; tip: "Restart"; confirm: true
-                            onActivated: { SysState.closeQs(); SysState.exec(["sh", "-c", powerRow.reopen() + "systemctl reboot"]); }
+                            onActivated: { SysState.closeQs(); SysState.reboot(); }
                             onArmedChanged: if (armed) { outB.disarm(); hibB.disarm(); offB.disarm(); }
                         }
                         IconBtn {
                             id: offB; width: pflow.bw; glyph: "power"; tip: "Shut down"; confirm: true
-                            onActivated: { SysState.closeQs(); SysState.exec(["sh", "-c", powerRow.forget() + "systemctl poweroff"]); }
+                            onActivated: { SysState.closeQs(); SysState.powerOff(); }
                             onArmedChanged: if (armed) { outB.disarm(); hibB.disarm(); rebB.disarm(); }
                         }
                     }

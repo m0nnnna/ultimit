@@ -146,6 +146,8 @@ Scope {
     // motion setting.
     function pushChrome() {
         Quickshell.execDetached(["ultimitctl", "skin"].concat(Theme.chromeArgs, [Theme.display]));
+        // Ultimit Vista's glass titlebars. A compositor older than the command just answers "unknown command".
+        Quickshell.execDetached(["ultimitctl", "chrome-gloss", Theme.vista ? "on" : "off"]);
         Quickshell.execDetached(["ultimitctl", "motion", Config.motion ? "on" : "off"]);
     }
 

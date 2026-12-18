@@ -123,6 +123,44 @@ Item {
         }
     }
 
+    // Ultimit Vista: the glass gloss on every floating surface (launcher, menus, flyouts, toasts):
+    // a lit upper band with a hard step, faint diagonal streaks in the glass, a light inner rim.
+    Item {
+        visible: Theme.vista
+        anchors.fill: parent
+        clip: true
+        Rectangle {
+            width: parent.width; height: Math.min(parent.height * 0.42, 64)
+            gradient: Gradient {
+                GradientStop { position: 0; color: Theme.glossHi }
+                GradientStop { position: 1; color: Theme.glossLo }
+            }
+        }
+        Repeater {   // streaks: wide soft bands at a slant, like light on the glass
+            model: [{ x: 0.18, w: 70, a: 0.05 }, { x: 0.34, w: 18, a: 0.06 }, { x: 0.72, w: 110, a: 0.035 }]
+            Rectangle {
+                required property var modelData
+                x: parent.width * modelData.x; y: -parent.height
+                width: modelData.w; height: parent.height * 3
+                rotation: 28
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0) }
+                    GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, modelData.a) }
+                    GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
+                }
+            }
+        }
+        Rectangle {
+            anchors.fill: parent; anchors.margins: 1
+            color: "transparent"; border.width: 1; border.color: Theme.glassRim
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: "transparent"; border.width: 1; border.color: Theme.glassEdge
+        }
+    }
+
     GlowFrame {
         anchors.fill: parent
         visible: root.glow

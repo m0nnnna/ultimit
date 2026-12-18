@@ -12,7 +12,7 @@ import Quickshell
 Singleton {
     id: root
 
-    // One of: "mine", "amber", "silver", "verdant", "sakura", "paper", "void", "frostbite", "blizzard"
+    // One of: "mine", "amber", "silver", "verdant", "sakura", "paper", "void", "frostbite", "blizzard", "vista"
     property string skin: {
         const e = Quickshell.env("ULTIMIT_SKIN");
         return (e && e in root.skins) ? e : "mine";
@@ -101,6 +101,21 @@ Singleton {
             ok: "#1f8a52", warn: "#a66b00", bad: "#c0392b",
             shard: "255,255,255", edge: "60,100,145", shade: "70,110,155", hexc: "40,80,120",
             light: true, snow: "120,168,215"
+        },
+        // Ultimit Vista: not just a palette. `style: "vista"` turns on the glass-and-light
+        // treatment (components/Vista*.qml): aurora wallpaper, glossy hex orb, glass rail and bar
+        // with a specular split, glow tiles, desktop gadgets, reflective wordmark.
+        // aurora = the three ribbon colours of the wallpaper (r,g,b).
+        vista: {
+            bg1: "#01040a", bg2: "#08243f",
+            panel: [6, 18, 32, .46], panel2: [170, 225, 255, .08], rail: [3, 9, 17, .52],
+            fg: "#f3f9ff", dim: "#9fb8cd",
+            line: [190, 232, 255, .22], lineStrong: [205, 240, 255, .58],
+            accent: "#4fd4ff", onAccent: "#021019",
+            ok: "#7cf0a8", warn: "#ffd27a", bad: "#ff7a7a",
+            shard: "205,242,255", edge: "225,247,255", shade: "0,16,34", hexc: "150,220,255",
+            light: false, style: "vista",
+            aurora: ["40,235,190", "45,140,255", "140,95,255"]
         },
         void: {
             bg1: "#000000", bg2: "#06080e",
@@ -223,6 +238,16 @@ Singleton {
     readonly property bool light: cur.light
     // Falling snow on the wallpaper (components/SnowLayer.qml): the flakes' "r,g,b", "" = none.
     readonly property string snow: cur.snow ?? ""
+
+    // ---- Ultimit Vista (style: "vista") ----
+    // Components check `Theme.vista` and swap in the glass treatment; every other skin is untouched.
+    readonly property bool vista: (cur.style ?? "") === "vista"
+    readonly property var aurora: (cur.aurora ?? ["40,235,190", "45,140,255", "140,95,255"]).map(s => { const c = _csv(s); return Qt.rgba(c[0] / 255, c[1] / 255, c[2] / 255, 1); })
+    // Specular gloss of glass surfaces: the upper "lit" half and the darker lower half.
+    readonly property color glossHi: Qt.rgba(1, 1, 1, 0.16)
+    readonly property color glossLo: Qt.rgba(1, 1, 1, 0.045)
+    readonly property color glassRim: Qt.rgba(1, 1, 1, 0.22)    // inner light border
+    readonly property color glassEdge: Qt.rgba(0, 0, 0, 0.55)   // outer dark border
 
     // ---- fonts (installed system-wide via fontconfig) ----
     // The family triple comes from the chosen font set (Settings > Appearance, "fontSet" in

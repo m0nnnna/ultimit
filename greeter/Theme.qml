@@ -12,7 +12,7 @@ import Quickshell
 Singleton {
     id: root
 
-    // One of: "mine", "amber", "silver", "verdant", "sakura", "paper", "void", "frostbite", "blizzard"
+    // One of: "mine", "amber", "silver", "verdant", "sakura", "paper", "void", "frostbite", "blizzard", "vista"
     property string skin: {
         const e = Quickshell.env("ULTIMIT_GREETER_SKIN");
         return (e && e in root.skins) ? e : "mine";
@@ -101,6 +101,16 @@ Singleton {
             ok: "#1f8a52", warn: "#a66b00", bad: "#c0392b",
             shard: "255,255,255", edge: "60,100,145", shade: "70,110,155", hexc: "40,80,120",
             light: true, snow: "120,168,215"
+        },
+        vista: {   // Ultimit Vista's palette (the greeter has none of the shell's glass effects)
+            bg1: "#01040a", bg2: "#08243f",
+            panel: [6, 18, 32, .46], panel2: [170, 225, 255, .08], rail: [3, 9, 17, .52],
+            fg: "#f3f9ff", dim: "#9fb8cd",
+            line: [190, 232, 255, .22], lineStrong: [205, 240, 255, .58],
+            accent: "#4fd4ff", onAccent: "#021019",
+            ok: "#7cf0a8", warn: "#ffd27a", bad: "#ff7a7a",
+            shard: "205,242,255", edge: "225,247,255", shade: "0,16,34", hexc: "150,220,255",
+            light: false
         },
         void: {
             bg1: "#000000", bg2: "#06080e",

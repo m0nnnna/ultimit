@@ -52,3 +52,10 @@ LockFx 1.0 LockFx.qml
 WeatherIcon 1.0 WeatherIcon.qml
 RainLayer 1.0 RainLayer.qml
 WeatherCard 1.0 WeatherCard.qml
+VistaAurora 1.0 VistaAurora.qml
+VistaGlass 1.0 VistaGlass.qml
+VistaOrb 1.0 VistaOrb.qml
+VistaWordmark 1.0 VistaWordmark.qml
+VistaGadgets 1.0 VistaGadgets.qml
+VistaRailGloss 1.0 VistaRailGloss.qml
+VistaStartSide 1.0 VistaStartSide.qml

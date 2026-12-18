@@ -303,6 +303,19 @@ static void run_command(struct ul_server *server, char *line, struct out *o) {
 		put(o, "{\"ok\":true}");
 		return;
 	}
+	if (strcmp(cmd, "chrome-gloss") == 0) {
+		/* chrome-gloss on|off: Ultimit Vista's glass titlebars (gloss band, glass caption buttons).
+		 * Its own command, so a shell that sends it to an older compositor only gets an error back. */
+		char what[8] = {0};
+		if (sscanf(line, "%*s %7s", what) != 1 || (strcmp(what, "on") && strcmp(what, "off"))) {
+			put(o, "{\"error\":\"usage: chrome-gloss on|off\"}");
+			return;
+		}
+		server->skin.gloss = strcmp(what, "on") == 0;
+		decoration_restyle_all(server);
+		put(o, "{\"ok\":true}");
+		return;
+	}
 	if (strcmp(cmd, "panel-shadow") == 0) {
 		/* panel-shadow NAMESPACE OUTPUT|- ID X Y W H ELEV ALPHA MS: the shell reports where a
 		 * panel sits inside its layer surface; the compositor draws the soft shadow behind it

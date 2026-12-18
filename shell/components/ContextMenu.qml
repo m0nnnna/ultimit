@@ -32,7 +32,8 @@ PanelWindow {
         { id: "mine", n: "Mine" }, { id: "amber", n: "Amber" },
         { id: "silver", n: "Silver" }, { id: "verdant", n: "Verdant" },
         { id: "sakura", n: "Sakura" }, { id: "paper", n: "Paper" }, { id: "void", n: "Void" },
-        { id: "frostbite", n: "Frostbite" }, { id: "blizzard", n: "Blizzard" }
+        { id: "frostbite", n: "Frostbite" }, { id: "blizzard", n: "Blizzard" },
+        { id: "vista", n: "Vista" }
     ]
     // kind: "item" | "sep"
     readonly property var desktopItems: [

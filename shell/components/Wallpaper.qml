@@ -24,9 +24,20 @@ PanelWindow {
     // A fullscreen window on any screen stops the animation until it goes (Config.desktopPaused).
     readonly property bool covered: Config.isCovered(win.screen ? win.screen.name : "")
     readonly property bool picture: Config.wallpaper !== "" && pic.status !== Image.Error
-    WallpaperArt { id: cv; anchors.fill: parent; visible: !win.picture; active: win.visible && !win.picture && !win.covered && !Config.desktopPaused
+    WallpaperArt { id: cv; anchors.fill: parent; visible: !win.picture && !Theme.vista; active: win.visible && !win.picture && !Theme.vista && !win.covered && !Config.desktopPaused
                    animate: Config.motion && Config.wallpaperMotion
                    reactPointer: Config.reactPointer; reactAudio: Config.reactAudio }
+    // Ultimit Vista: the aurora takes the shards' place (a picture wallpaper still wins).
+    Loader {
+        id: auroraLd
+        anchors.fill: parent
+        active: Theme.vista && !win.picture
+        sourceComponent: VistaAurora {
+            active: win.visible && !win.covered && !Config.desktopPaused
+            animate: Config.motion && Config.wallpaperMotion
+            reactPointer: Config.reactPointer
+        }
+    }
     // Snow over the shards or the picture (Frostbite / Blizzard; hidden on every other skin).
     SnowLayer { anchors.fill: parent; running: win.visible && !win.covered && !Config.desktopPaused && Config.motion && Config.wallpaperMotion }
     // Reactive shards (settings: Appearance > Effects). The position is only stored; the art reads it
@@ -35,6 +46,11 @@ PanelWindow {
         enabled: cv.running && Config.reactPointer
         onPointChanged: { cv.rawX = point.position.x; cv.rawY = point.position.y; }
         onHoveredChanged: if (!hovered) { cv.rawX = -1; cv.rawY = -1; }
+    }
+    HoverHandler {   // the aurora's pointer lamp
+        enabled: auroraLd.item !== null && Config.reactPointer
+        onPointChanged: { auroraLd.item.rawX = point.position.x; auroraLd.item.rawY = point.position.y; }
+        onHoveredChanged: if (!hovered && auroraLd.item) { auroraLd.item.rawX = -1; auroraLd.item.rawY = -1; }
     }
     Connections {   // Ultimit has no workspaces: the active window changing stands in for a switch
         target: ToplevelManager
@@ -70,7 +86,26 @@ PanelWindow {
         }
         return false;
     }
+    VistaWordmark {
+        visible: Theme.vista
+        dimmed: win.windowsHere
+        anchors.right: parent.right
+        anchors.rightMargin: 16
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 14
+    }
+    Loader {   // Ultimit Vista desktop gadgets, right side under the top bar (only loaded on Vista: the meter wakes SysStats)
+        active: Theme.vista
+        anchors.right: parent.right
+        anchors.rightMargin: 28
+        y: (Config.isMainScreen(win.screen ? win.screen.name : "") ? Config.barHeight : 0) + 28
+        sourceComponent: VistaGadgets {
+            dimmed: win.windowsHere
+            live: !win.covered && !Config.desktopPaused
+        }
+    }
     Wordmark {
+        visible: !Theme.vista
         dimmed: win.windowsHere
         anchors.right: parent.right
         anchors.rightMargin: 30

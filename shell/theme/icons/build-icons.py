@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """build-icons.py - build the four Ultimit freedesktop icon themes from SVG templates.
 
-    build-icons.py OUTDIR [--skin mine|amber|silver|verdant|sakura|paper|void|frostbite|blizzard] [--sheet FILE.html]
+    build-icons.py OUTDIR [--skin mine|amber|silver|verdant|sakura|paper|void|frostbite|blizzard|vista] [--sheet FILE.html]
 
 Reads ./templates/<context>/<name>.svg (placeholder colours, see make-templates.py),
 substitutes the per-skin palette and writes OUTDIR/Ultimit-<Skin>/ :
@@ -45,6 +45,8 @@ SKINS = {
                     folder="#1f6aa8", panel="#fafdff", inherits="Yaru,Adwaita,hicolor"),
     "void":    dict(accent="#4f9dff", fg="#e8ecf2", dim="#7c8596", fill="#4f9dff", fillop="0.15",
                     folder="#7fb6ff", panel="#000000", inherits="Yaru-dark,Adwaita,hicolor"),
+    "vista":   dict(accent="#4fd4ff", fg="#f3f9ff", dim="#9fb8cd", fill="#4fd4ff", fillop="0.16",
+                    folder="#7fdcff", panel="#061220", inherits="Yaru-dark,Adwaita,hicolor"),
 }
 CONTEXTS = {  # directory -> index.theme Context
     "apps": "Applications", "places": "Places", "devices": "Devices", "mimetypes": "MimeTypes",

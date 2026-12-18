@@ -13,6 +13,7 @@
   ultimitctl motion on|off         window animations on/off (the shell sends its motion setting)
   ultimitctl skin PANEL FG DIM LINE LINE_STRONG ACCENT BAD [HL] [FONT FAMILY]
                                    window chrome colors (#rrggbb[aa]) and title font; the shell sends these
+  ultimitctl chrome-gloss on|off   glass titlebars (Ultimit Vista); the shell sends it with the skin
   ultimitctl keys                  JSON: every compositor keybinding (for cheat sheets)
   ultimitctl release-keys          release keys stuck "held" (a lost key-up after resume)
   ultimitctl events                stream compositor events (Alt+Tab switcher), one JSON per line

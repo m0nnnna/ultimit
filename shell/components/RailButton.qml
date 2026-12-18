@@ -70,7 +70,21 @@ Item {
     readonly property bool pressed: mouse.pressed
 
     // hover / press wash (tokens: hover, press), faded in and out
+    // Ultimit Vista: a glass tile instead of the flat wash. Faint while the app runs, lit and
+    // glowing up from its foot under the pointer, brightest on the focused app.
+    VistaGlass {
+        visible: Theme.vista && opacity > 0.01
+        anchors.fill: parent
+        anchors.margins: 2
+        chamfer: 9
+        tint: Qt.rgba(Theme.accent.r * 0.25, Theme.accent.g * 0.35, Theme.accent.b * 0.5, 0.35)
+        opacity: root.pressed ? 1 : (mouse.containsMouse ? 1 : (root.focused ? 0.85 : (root.on ? 0.45 : 0)))
+        glow: root.pressed ? 1 : (mouse.containsMouse ? 0.9 : (root.focused ? 0.45 : 0.1))
+        Behavior on opacity { NumberAnimation { duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase } }
+        Behavior on glow { NumberAnimation { duration: Config.dur(Theme.motion.slow); easing.type: Theme.easeSlow } }
+    }
     Rectangle {
+        visible: !Theme.vista
         anchors.fill: parent
         color: root.pressed ? Theme.press : (mouse.containsMouse ? Theme.hover : Theme.clear(Theme.hover))
         Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }

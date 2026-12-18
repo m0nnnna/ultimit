@@ -70,10 +70,15 @@ SKINS = {
         line=(160, 185, 225, .14), line2=(160, 185, 225, .42),
         accent=(79, 157, 255), on_acc=(0, 16, 31),
         ok=(95, 224, 176), warn=(255, 207, 112), bad=(255, 107, 122), light=False),
+    "vista": dict(
+        panel=(6, 18, 32), fg=(243, 249, 255), dim=(159, 184, 205),
+        line=(190, 232, 255, .22), line2=(205, 240, 255, .58),
+        accent=(79, 212, 255), on_acc=(2, 16, 25),
+        ok=(124, 240, 168), warn=(255, 210, 122), bad=(255, 122, 122), light=False),
 }
 NAMES = {"mine": "Mine", "amber": "Amber", "silver": "Silver", "verdant": "Verdant",
          "sakura": "Sakura", "paper": "Paper", "void": "Void",
-         "frostbite": "Frostbite", "blizzard": "Blizzard"}
+         "frostbite": "Frostbite", "blizzard": "Blizzard", "vista": "Vista"}
 
 # Mirror of Theme.qml fontSets: the families the CSS names first.
 FONTSETS = {

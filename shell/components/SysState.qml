@@ -62,6 +62,18 @@ Singleton {
         if (dryRun) { console.log("[dry-run] " + (shown || argv.join(" "))); return; }
         Quickshell.execDetached(argv);
     }
+    // ---------------- power ----------------
+    // Shared by Quick Settings' power row and the Vista Start panel. "Reopen windows": Log out and
+    // Restart note the open apps (and close the browser so it keeps its tabs); the next login starts
+    // them again (Config.reopenWindows). Shut down never does.
+    readonly property string reopenTool: "'" + Quickshell.shellPath("bin/ultimit-reopen") + "' "
+    function reopenCmd() { return Config.reopenWindows ? reopenTool + "--save; " : forgetCmd(); }
+    function forgetCmd() { return reopenTool + "--forget; "; }
+    function logOut() { exec(["sh", "-c", reopenCmd() + "loginctl terminate-session \"$XDG_SESSION_ID\""]); }
+    function suspend() { exec(["systemctl", "suspend"]); }
+    function hibernate() { exec(["systemctl", "hibernate"]); }
+    function reboot() { exec(["sh", "-c", reopenCmd() + "systemctl reboot"]); }
+    function powerOff() { exec(["sh", "-c", forgetCmd() + "systemctl poweroff"]); }
     function note(text) { if (dryRun) console.log("[dry-run] " + text); }
 
     // ---------------- network ----------------

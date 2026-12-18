@@ -40,7 +40,8 @@ Page {
         { id: "paper",   n: "Paper",   a: "#d6cdb6", b: "#fbf8f1", c: "#0e7c70" },
         { id: "void",    n: "Void",    a: "#000000", b: "#06080e", c: "#4f9dff" },
         { id: "frostbite", n: "Frostbite", a: "#040913", b: "#14304c", c: "#7fe0ff" },
-        { id: "blizzard",  n: "Blizzard",  a: "#b7cde3", b: "#f4f9fe", c: "#1f6aa8" }
+        { id: "blizzard",  n: "Blizzard",  a: "#b7cde3", b: "#f4f9fe", c: "#1f6aa8" },
+        { id: "vista",     n: "Vista",     a: "#01040a", b: "#1a7fa8", c: "#4fd4ff" }
     ]
     readonly property var curSkin: skinList.find(k => k.id === Theme.skin) ?? skinList[0]
     RowLayout {

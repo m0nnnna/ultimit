@@ -117,9 +117,10 @@ PanelWindow {
         glow: true; brackets: true
         elevation: 2; shadowNs: "ultimit-launcher"; shadowWanted: win.shown
         x: Config.railWidth + 12
-        y: 12
-        width: 420
+        // Ultimit Vista: the Start panel, the app list plus a darker pane of places and power.
+        width: Theme.vista ? 420 + 236 : 420
         height: Math.min(win.height - 24, 600)
+        y: Theme.vista ? 44 : 12
         // swallow clicks
         MouseArea { anchors.fill: parent }
 
@@ -131,9 +132,17 @@ PanelWindow {
             ShowBehavior on x { ms: Theme.motion.base; hidden: -14 }
         }
 
+        Loader {
+            active: Theme.vista
+            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+            width: 236
+            sourceComponent: VistaStartSide { onDone: Config.closeLauncher() }
+        }
+
         Column {
             anchors.fill: parent
             anchors.margins: Theme.space(4)
+            anchors.rightMargin: Theme.vista ? 236 + Theme.space(4) : Theme.space(4)
             spacing: Theme.space(3)
 
             DecodeText {
