@@ -211,6 +211,7 @@ step "Building NekoPlayer (the music player)"
 "$ROOT/scripts/build-nekoshot.sh" "$WORK" "$PREFIX" || warn "NekoShot didn't install (see above); BACKUP needs it"
 "$ROOT/scripts/build-bitwarden.sh" "$WORK" "$PREFIX" || warn "Bitwarden's bw tool didn't install (see above); VAULT needs it"
 "$ROOT/scripts/build-ente.sh" "$WORK" "$PREFIX" || warn "Ente's CLI didn't install (see above); VAULT's Ente codes need it"
+"$ROOT/scripts/build-vkcapture.sh" "$WORK" "$PREFIX" || warn "obs-vkcapture didn't build (see above); OBS's Game Capture needs it for Steam and Proton games"
 
 # ------------------------------------------------------------------------------------ the desktop
 # Everything that needs root from here on (shared with the ISO installer): scripts/system-install.sh

@@ -72,3 +72,14 @@ libglib2.0-dev
 libcli11-dev
 # oo7
 libssl-dev
+# obs-vkcapture (scripts/build-vkcapture.sh): 32-bit hook for 32-bit games
+gcc-multilib
+libvulkan-dev:i386
+libegl-dev:i386
+libgl-dev:i386
+libx11-dev:i386
+libxcb1-dev:i386
+libxcb-xfixes0-dev:i386
+libwayland-dev:i386
+libdrm-dev:i386
+libgbm-dev:i386

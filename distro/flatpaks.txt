@@ -7,6 +7,10 @@ com.obsproject.Studio
 com.obsproject.Studio.Plugin.BackgroundRemoval
 # Per-app audio capture (Application Audio Capture source): stream one program, not the whole desktop
 com.obsproject.Studio.Plugin.PipeWireAudioCapture
+# Game Capture source (Vulkan/OpenGL, like Windows' Game Capture); the hook for the games themselves is
+# scripts/build-vkcapture.sh (native Steam and Proton) plus the extension below (Flatpak games)
+com.obsproject.Studio.Plugin.OBSVkCapture
+org.freedesktop.Platform.VulkanLayer.OBSVkCapture
 # Clean mic (RNNoise, Deep Noise Remover)
 com.github.wwmm.easyeffects
 # Discord with Vencord built in; ultimit-discord runs one per account, side by side

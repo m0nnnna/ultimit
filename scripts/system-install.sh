@@ -200,6 +200,19 @@ if [ -x "$P/nekoplayer/nekoplayer" ]; then
 	gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
 	update-desktop-database -q /usr/share/applications 2>/dev/null || true
 fi
+# OBS Game Capture (built into $P/vkcapture by scripts/build-vkcapture.sh): the Vulkan layer is
+# switched on for every Vulkan game (the manifests lose their OBS_VKCAPTURE=1 condition, so Steam and
+# Proton games need no launch option); obs-gamecapture hooks OpenGL games. The OBS side is the
+# OBSVkCapture Flatpak plugin (distro/flatpaks.txt).
+if [ -f "$P/vkcapture/lib/x86_64-linux-gnu/libVkLayer_obs_vkcapture.so" ]; then
+	for m in "$P"/vkcapture/share/vulkan/implicit_layer.d/obs_vkcapture_*.json; do
+		[ -e "$m" ] || continue
+		install -d /usr/share/vulkan/implicit_layer.d
+		python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["layer"].pop("enable_environment",None); json.dump(d,open(sys.argv[2],"w"),indent=4)' \
+			"$m" "/usr/share/vulkan/implicit_layer.d/$(basename "$m")"
+	done
+	for b in obs-gamecapture obs-vkcapture obs-glcapture; do ln -sfn "$P/vkcapture/bin/$b" "/usr/local/bin/$b"; done
+fi
 # Unlock the keyring (oo7) with the password typed at the login screen
 if ! grep -q pam_oo7 /etc/pam.d/greetd 2>/dev/null; then
 	printf "\n# Ultimit: unlock the oo7 keyring with the login password.\nauth     optional pam_oo7.so\nsession  optional pam_oo7.so auto_start\n" >>/etc/pam.d/greetd
