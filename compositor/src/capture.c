@@ -18,12 +18,14 @@
 #include <stdlib.h>
 #include <time.h>
 #include <wlr/interfaces/wlr_ext_image_capture_source_v1.h>
+#include <wlr/render/drm_syncobj.h>
 #include <wlr/render/pass.h>
 #include <wlr/render/swapchain.h>
 #include <wlr/types/wlr_buffer.h>
 #include <wlr/types/wlr_ext_foreign_toplevel_list_v1.h>
 #include <wlr/types/wlr_ext_image_capture_source_v1.h>
 #include <wlr/types/wlr_ext_image_copy_capture_v1.h>
+#include <wlr/types/wlr_linux_drm_syncobj_v1.h>
 #include "ext-image-capture-source-v1-protocol.h"
 #include "server.h"
 
@@ -105,9 +107,25 @@ static void draw_cb(struct wlr_surface *surface, int sx, int sy, void *data) {
 	}
 	struct wlr_fbox src;
 	wlr_surface_get_buffer_source_box(surface, &src);
+
+	/* With explicit sync the client's buffer may still be being drawn: its
+	 * acquire point says when it is done. The scene graph waits on it when
+	 * it composites; the capture has to as well, or it copies frames that
+	 * are half drawn or still the previous one. */
+	struct wlr_drm_syncobj_timeline *wait_timeline = NULL;
+	uint64_t wait_point = 0;
+	struct wlr_linux_drm_syncobj_surface_v1_state *sync =
+		wlr_linux_drm_syncobj_v1_get_surface_state(surface);
+	if (sync) {
+		wait_timeline = sync->acquire_timeline;
+		wait_point = sync->acquire_point;
+	}
+
 	wlr_render_pass_add_texture(d->pass, &(struct wlr_render_texture_options){
 		.texture = texture,
 		.src_box = src,
+		.wait_timeline = wait_timeline,
+		.wait_point = wait_point,
 		.dst_box = {
 			.x = (sx - d->origin.x) * d->scale,
 			.y = (sy - d->origin.y) * d->scale,
