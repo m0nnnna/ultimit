@@ -17,10 +17,13 @@ Singleton {
     property bool cliChecked: false
     property string codexPath: ""       // the Codex CLI, for Codex accounts
     property string codexVersion: ""
+    property string agyPath: ""         // Antigravity's CLI (agy), for the art helper
+    property string agyVersion: ""
     function checkCli() {
         run(["cli"], o => {
             root.cliPath = o.path || ""; root.cliVersion = o.version || ""; root.cliChecked = true;
             root.codexPath = (o.codex || {}).path || ""; root.codexVersion = (o.codex || {}).version || "";
+            root.agyPath = (o.agy || {}).path || ""; root.agyVersion = (o.agy || {}).version || "";
         });
     }
 
@@ -47,12 +50,15 @@ Singleton {
     }
     function account(id) { return accounts.find(a => a.id === id) || null; }
     function accountName(id) { const a = account(id); return a ? a.name : ""; }
+    // Antigravity only ever helps; every other account can lead a chat
+    function canLead(a) { return !!a && (a.provider || "claude") !== "antigravity"; }
+    readonly property var leads: accounts.filter(a => canLead(a))
     function project(id) { return projects.find(p => p.id === id) || null; }
     // The account a project's new chats use: its own, else the first one signed in, else the first one.
     function accountFor(p) {
-        if (p && account(p.account)) return p.account;
-        const inn = accounts.find(a => (status[a.id] || {}).loggedIn);
-        return inn ? inn.id : (accounts.length ? accounts[0].id : "");
+        if (p && canLead(account(p.account))) return p.account;
+        const inn = leads.find(a => (status[a.id] || {}).loggedIn);
+        return inn ? inn.id : (leads.length ? leads[0].id : "");
     }
     function saveProject(p, cb) {
         run(["project-save"], o => { if (o.ok) reload(() => cb && cb(o)); else if (cb) cb(o); }, JSON.stringify(p));

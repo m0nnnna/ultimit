@@ -111,6 +111,7 @@ import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I leaves our own folder off sys.path
 import codex  # noqa: E402
+import agy  # noqa: E402  (not "antigravity": a stdlib module has that name)
 
 HOME = os.path.expanduser("~")
 XDG_DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
@@ -121,11 +122,13 @@ STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".lo
 # Nothing Claude Code reads from the environment comes from the desktop: credentials (ANTHROPIC_API_KEY,
 # CLAUDE_CODE_OAUTH_TOKEN, ...), endpoints and options all belong to the account, in its own settings.json "env".
 COMPACT_WINDOW = "120000"   # chats compact at this many tokens (a plain number: Claude Code reads "200k" as 100k)
-DROP_PREFIXES = ("ANTHROPIC_", "CLAUDE_", "CLAUDECODE", "DISABLE_AUTO_COMPACT", "DISABLE_COMPACT", "OPENAI_", "CODEX_")
-PROVIDERS = ("claude", "codex")
+DROP_PREFIXES = ("ANTHROPIC_", "CLAUDE_", "CLAUDECODE", "DISABLE_AUTO_COMPACT", "DISABLE_COMPACT", "OPENAI_", "CODEX_",
+                 "GEMINI_", "GOOGLE_API_KEY", "GOOGLE_GENAI_")
+PROVIDERS = ("claude", "codex", "antigravity")
 GOOD_AT = {"claude": "architecture, systems code, debugging, long multi-file changes",
-           "codex": "visual design, art, UI look and styling, images"}
-DEFAULT_NAME = {"claude": "My Claude Code", "codex": "My Codex"}
+           "codex": "visual design, art, UI look and styling, images", "antigravity": agy.GOOD_AT}
+DEFAULT_NAME = {"claude": "My Claude Code", "codex": "My Codex", "antigravity": agy.DEFAULT_NAME}
+HELPER_ONLY = "Antigravity can only be a helper"
 PERM_MODES = ("default", "acceptEdits", "plan", "auto", "bypassPermissions")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_EFFORT = "medium"   # the chat's own effort; subagents set theirs in SUBAGENTS
@@ -250,13 +253,14 @@ def projects():
     rest = []
     for p in stored:
         if p.get("id") == SYSTEM_ID:   # the user's choices for the built-in one (account, model, notes)
-            for k in ("account", "model", "perm", "effort", "notes", "helpers"):
+            for k in ("account", "model", "perm", "effort", "notes", "helpers", "art"):
                 if k in p:
                     sysp[k] = p[k]
         else:
             rest.append(p)
     for p in [sysp] + rest:
         p.setdefault("helpers", [])
+        p["art"] = agy.safe_art(p.get("art")) or "art"     # where an art helper's images go, in the project dir
     return [sysp] + rest
 
 
@@ -296,9 +300,20 @@ def find_codex():
     return c if os.access(c, os.X_OK) else ""
 
 
+def find_agy():
+    b = os.environ.get("ULTIMIT_AGY_BIN")
+    if b:
+        return b if os.access(b, os.X_OK) else ""
+    w = shutil.which("agy")
+    if w:
+        return w
+    c = os.path.join(HOME, ".local", "bin", "agy")
+    return c if os.access(c, os.X_OK) else ""
+
+
 def account_env(a):
     env = {k: v for k, v in os.environ.items() if not k.startswith(DROP_PREFIXES)}
-    if a and a.get("dir"):
+    if a and a.get("dir") and provider(a) != "antigravity":      # Antigravity: one sign-in, the user's own
         env["CODEX_HOME" if provider(a) == "codex" else "CLAUDE_CONFIG_DIR"] = a["dir"]
     local_bin = os.path.join(HOME, ".local", "bin")
     if local_bin not in env.get("PATH", "").split(":"):
@@ -308,7 +323,7 @@ def account_env(a):
 
 def account_dir(a):
     """The account's configuration directory (Claude Code's, or Codex's CODEX_HOME)."""
-    return (a or {}).get("dir") or os.path.join(HOME, ".codex" if provider(a) == "codex" else ".claude")
+    return (a or {}).get("dir") or os.path.join(HOME, {"codex": ".codex", "antigravity": ".gemini"}.get(provider(a), ".claude"))
 
 
 def ensure_auto_compact(a):
@@ -338,7 +353,7 @@ def cmd_cli():
         v = ""
     if v:
         maybe_update(b)
-    return {"ok": True, "path": b, "version": v, "codex": codex_cli()}
+    return {"ok": True, "path": b, "version": v, "codex": codex_cli(), "agy": agy_cli()}
 
 
 def codex_cli():
@@ -352,6 +367,20 @@ def codex_cli():
         v = ""
     if v and not os.environ.get("ULTIMIT_CODEX_BIN"):
         maybe_update_codex(v)
+    return {"path": b, "version": v}
+
+
+def agy_cli():
+    """Antigravity's CLI (it keeps itself up to date: `agy update`)."""
+    b = find_agy()
+    if not b:
+        return {"path": "", "version": ""}
+    try:
+        p = subprocess.run([b, "--version"], capture_output=True, text=True, timeout=20, env=account_env(None),
+                           stdin=subprocess.DEVNULL)
+        v = p.stdout.strip().split(" ")[-1] if p.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        v = ""
     return {"path": b, "version": v}
 
 
@@ -465,13 +494,18 @@ def cmd_account_add(name, prov="claude"):
         return {"ok": False, "err": "Unknown kind of account: " + prov}
     name = name.strip() or "Account"
     a = accounts()
+    if prov == "antigravity":      # it has one sign-in per PC (the user's ~/.gemini), so one account
+        have = [x for x in a if provider(x) == "antigravity"]
+        if have:
+            return {"ok": False, "err": "Antigravity has one sign-in on this PC; it's the account \"%s\"" % have[0]["name"]}
     base = slug(name)
     aid, n = base, 2
     while any(x["id"] == aid for x in a) or os.path.exists(path("accounts", aid)):
         aid, n = "%s-%d" % (base, n), n + 1
-    d = path("accounts", aid)
-    os.makedirs(d, mode=0o700, exist_ok=True)
-    os.chmod(d, 0o700)
+    d = "" if prov == "antigravity" else path("accounts", aid)
+    if d:
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        os.chmod(d, 0o700)
     acc = {"id": aid, "name": name, "dir": d, "provider": prov}
     save_accounts(a + [acc])
     return {"ok": True, "account": acc}
@@ -533,6 +567,8 @@ def cmd_auth_status(aid):
         return {"ok": False, "err": "No such account"}
     if provider(a) == "codex":
         return codex_auth_status(a)
+    if provider(a) == "antigravity":
+        return agy_auth_status()
     b = find_claude()
     if not b:
         return {"ok": False, "err": "Claude Code is not installed"}
@@ -576,6 +612,64 @@ def codex_auth_status(a):
     text = (p.stdout + p.stderr).strip()
     method = "chatgpt" if "chatgpt" in text.lower() else ("apikey" if "api key" in text.lower() else "")
     return {"ok": True, "loggedIn": p.returncode == 0, "method": method, "email": "", "org": "", "raw": {"text": text}}
+
+
+def agy_auth_status():
+    b = find_agy()
+    if not b:
+        return {"ok": False, "err": "Antigravity is not installed"}
+    try:
+        p = subprocess.run([b, "login", "--status"], capture_output=True, text=True, timeout=30, env=account_env(None),
+                           stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired) as ex:
+        return {"ok": False, "err": str(ex)}
+    text = (p.stdout + p.stderr).strip()
+    m = re.search(r"Signed in as (\S+)", text)
+    return {"ok": True, "loggedIn": p.returncode == 0, "method": "google" if "Google" in text else "",
+            "email": m.group(1).rstrip(".") if m and p.returncode == 0 else "", "org": "", "raw": {"text": text}}
+
+
+def agy_login():
+    """`agy login --no-browser`: relays the sign-in URL; the code the browser shows comes back as a line on stdin."""
+    b = find_agy()
+    if not b:
+        out({"ev": "done", "ok": False, "err": "Antigravity is not installed"})
+        return
+    try:
+        p = subprocess.Popen([b, "login", "--no-browser"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, env=account_env(None), start_new_session=True)
+    except OSError as ex:
+        out({"ev": "done", "ok": False, "err": str(ex)})
+        return
+    signal.signal(signal.SIGTERM, lambda *_: (p.terminate(), sys.exit(1)))   # the window cancelled
+
+    def pass_stdin():
+        for line in sys.stdin:
+            try:
+                p.stdin.write(line.strip().encode() + b"\n")
+                p.stdin.flush()
+            except OSError:
+                return
+    threading.Thread(target=pass_stdin, daemon=True).start()
+    log, seen_url, asked = [], False, False
+    for raw in p.stdout:
+        line = raw.decode("utf-8", "replace").rstrip()
+        m = URL_RE.search(line)
+        if m and not seen_url:
+            seen_url = True
+            out({"ev": "url", "url": m.group(0)})
+        elif re.search(r"(?i)paste the authorization code", line):
+            if not asked:
+                asked = True
+                out({"ev": "code"})
+        elif line.strip() and not m:
+            log.append(line)
+            out({"ev": "line", "text": line})
+    p.wait()
+    st = agy_auth_status()
+    ok = p.returncode == 0 and st.get("loggedIn", False)
+    out({"ev": "done", "ok": ok, "status": st,
+         "err": "" if ok else ("\n".join(l for l in log[-6:] if l.strip()) or "Sign-in did not finish")})
 
 
 def codex_login(a):
@@ -627,6 +721,8 @@ def cmd_login(aid, console=False):
     a = account(aid)
     if a and provider(a) == "codex":
         return codex_login(a)
+    if a and provider(a) == "antigravity":
+        return agy_login()
     b = find_claude()
     if not a or not b:
         out({"ev": "done", "ok": False, "err": "No such account" if not a else "Claude Code is not installed"})
@@ -697,6 +793,13 @@ def cmd_login(aid, console=False):
 
 def cmd_logout(aid):
     a = account(aid)
+    if a and provider(a) == "antigravity":
+        b = find_agy()
+        if not b:
+            return {"ok": False, "err": "Antigravity is not installed"}
+        p = subprocess.run([b, "logout"], capture_output=True, text=True, timeout=30, env=account_env(None),
+                           stdin=subprocess.DEVNULL)
+        return {"ok": p.returncode == 0, "err": (p.stderr or p.stdout).strip()[-400:]}
     if a and provider(a) == "codex":
         b = find_codex()
         if not b:
@@ -718,9 +821,13 @@ def cmd_project_save(o):
     pid = o.get("id") or ""
     if o.get("effort") and o["effort"] not in EFFORTS:
         return {"ok": False, "err": "Unknown effort level"}
+    if o.get("account") and provider(account(o["account"])) == "antigravity":
+        return {"ok": False, "err": HELPER_ONLY}
+    if "art" in o and agy.safe_art(o.get("art")) is None:
+        return {"ok": False, "err": "The art folder must be inside the project folder"}
     if pid == SYSTEM_ID:
         p = ps[0]
-        for k in ("account", "model", "perm", "effort", "notes", "helpers"):
+        for k in ("account", "model", "perm", "effort", "notes", "helpers", "art"):
             if k in o:
                 p[k] = o[k]
     else:
@@ -732,10 +839,13 @@ def cmd_project_save(o):
         p = {"id": pid, "name": (o.get("name") or os.path.basename(d) or "Project").strip(), "dir": d,
              "account": o.get("account", ""), "model": o.get("model", ""), "perm": o.get("perm", "default"),
              "effort": o.get("effort", ""), "notes": o.get("notes", ""),
-             "helpers": [h for h in o.get("helpers") or [] if isinstance(h, str)]}
+             "helpers": [h for h in o.get("helpers") or [] if isinstance(h, str)], "art": agy.safe_art(o.get("art"))}
         if pid and any(x["id"] == pid for x in ps):
-            if "helpers" not in o:      # a save that doesn't name helpers keeps the project's
-                p["helpers"] = [x for x in ps if x["id"] == pid][0].get("helpers") or []
+            old = [x for x in ps if x["id"] == pid][0]
+            if "helpers" not in o:      # a save that doesn't name helpers (or the art folder) keeps the project's
+                p["helpers"] = old.get("helpers") or []
+            if "art" not in o:
+                p["art"] = old.get("art") or "art"
             ps = [p if x["id"] == pid else x for x in ps]
         else:
             p["id"] = slug(p["name"])[:24] + "-" + secrets.token_hex(2)
@@ -881,6 +991,8 @@ def cmd_chat_account(pid, cid, aid):
     new, old = account(aid), account(m.get("account", ""))
     if not new:
         return {"ok": False, "err": "No such account"}
+    if provider(new) == "antigravity":
+        return {"ok": False, "err": HELPER_ONLY}
     if old and provider(old) != provider(new):
         return {"ok": False, "err": "A chat can only move between accounts of the same kind"}
     sid = m.get("session") or ""
@@ -2054,6 +2166,195 @@ class CodexSession(Session):
                 self.emit(e)
 
 
+class AgySession(CodexSession):
+    """A helper on Google Antigravity: `agy acp` (ACP, JSON-RPC 2.0 over stdio), the same events to the window
+    as Session. Helper only: it gets no crew tools. meta["session"] is the ACP session id (Antigravity's
+    conversation). Every edit and command it wants comes to the window as an ask; image generation doesn't ask,
+    and the images it makes (in its own brain dir) are copied into the project's art folder after each turn."""
+
+    def call(self, method, params, cb=None):
+        self.rpc_id += 1
+        self.pending[self.rpc_id] = cb
+        self.write({"jsonrpc": "2.0", "id": self.rpc_id, "method": method, "params": params})
+
+    def start(self):
+        if not self.helper:
+            self.emit({"ev": "exit", "code": -1, "err": HELPER_ONLY})
+            return False
+        b = find_agy()
+        if not b:
+            self.emit({"ev": "exit", "code": -1, "err": "Antigravity is not installed"})
+            return False
+        if not self.acc:
+            self.emit({"ev": "exit", "code": -1, "err": "This helper's account is gone"})
+            return False
+        self.perm = self.proj.get("perm") or "default"
+        self.cwd = self.proj["dir"] if os.path.isdir(self.proj["dir"]) else HOME
+        self.art_rel = self.proj.get("art") or "art"
+        self.art = os.path.join(self.cwd, self.art_rel)
+        self.text = ""
+        try:
+            self.child = subprocess.Popen([b, "acp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                          cwd=self.cwd, env=account_env(None), start_new_session=True)
+        except OSError as ex:
+            self.emit({"ev": "exit", "code": -1, "err": str(ex)})
+            return False
+        self.stderr = []
+        signal.signal(signal.SIGTERM, lambda *_: (self.child.terminate(), sys.exit(1)))
+        threading.Thread(target=self.read_err, daemon=True).start()
+        self.call("initialize", {"protocolVersion": 1, "clientCapabilities": {
+            "fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}}, self.on_init)
+        self.emit({"ev": "started", "chat": self.cid, "meta": self.meta, "cwd": self.cwd,
+                   "account": self.acc.get("name", ""), "perm": self.perm, "crew": []})
+        return True
+
+    def on_init(self, res, err):
+        if err:
+            return self.fail(err.get("message") or "Antigravity did not start")
+        params = {"cwd": self.cwd, "mcpServers": []}
+        if self.meta.get("session"):
+            self.call("session/resume", dict(params, sessionId=self.meta["session"]), self.on_resume)
+        else:
+            self.call("session/new", params, self.on_thread)
+
+    def on_resume(self, res, err):
+        if err and "auth" not in (err.get("message") or "").lower():
+            self.emit({"ev": "note", "text": "Antigravity no longer has this chat's earlier turns; it carries on without them."})
+            self.call("session/new", {"cwd": self.cwd, "mcpServers": []}, self.on_thread)
+            return
+        self.on_thread(dict(res or {}, sessionId=(res or {}).get("sessionId") or self.meta["session"]), err)
+
+    def on_thread(self, res, err):
+        if err:
+            return self.fail(err.get("message") or "Antigravity could not open the chat")
+        sid = (res or {}).get("sessionId") or ""
+        self.meta["session"] = sid
+        self.emit({"ev": "init", "session": sid, "model": "", "mode": self.perm, "version": ""})
+
+        def ready(*_):
+            self.thread = sid
+            q, self.queue = self.queue, []
+            for inp in q:
+                self.start_turn(inp)
+        mode = agy.MODES.get(self.perm, "default")
+        if mode != "default":
+            self.call("session/set_mode", {"sessionId": sid, "modeId": mode}, ready)
+        else:
+            ready()
+
+    def deliver(self, body, blocks, paths):
+        lead_in = "Save the images you make for this in %s/ (in the project folder).\n\n" % self.art_rel
+        inp = [{"type": "text", "text": lead_in + body}]
+        for b in blocks:
+            src = b.get("source") or {}
+            if src.get("data"):
+                inp.append({"type": "image", "mimeType": src.get("media_type") or "image/png", "data": src["data"]})
+        if self.start_err:
+            self.turn_error(self.start_err)
+        elif not self.thread:
+            self.queue.append(inp)
+        else:
+            self.start_turn(inp)
+
+    def start_turn(self, inp):
+        self.text, self.t0, self.turn = "", time.time(), "on"
+        self.call("session/prompt", {"sessionId": self.thread, "prompt": inp}, self.turn_done)
+        if self.stop_asked:          # Stop came before the conversation was ready
+            self.interrupt()
+
+    def turn_done(self, res, err):
+        for rid in list(self.asks):                  # an ask the turn ended without: gone from the window
+            self.asks.pop(rid)
+            self.emit({"ev": "asked", "rid": rid, "allow": False, "cancelled": True})
+        self.busy, self.turn, self.stop_asked = False, None, False
+        stop = (res or {}).get("stopReason") or ""
+        self.count_tokens((res or {}).get("usage") or {})
+        self.save_art()
+        if self.text.strip():
+            self.record({"k": "claude", "text": self.text})
+            self.emit({"ev": "text", "text": self.text})
+        failed = bool(err) or stop not in ("end_turn", "max_tokens", "max_turn_requests")
+        text = (err or {}).get("message") or ("Interrupted" if stop == "cancelled" else stop) if failed else ""
+        if failed:
+            self.record({"k": "note", "text": text, "kind": "error"})
+        self.emit({"ev": "result", "usage": self.meta.get("usage"), "context": self.meta.get("context"), "error": failed,
+                   "cost": None, "turns": None, "ms": int((time.time() - self.t0) * 1000), "text": text, "denied": 0})
+
+    def save_art(self):
+        """Copy the images this turn generated (Antigravity keeps them in its brain dir) into the art folder."""
+        made = agy.new_images(agy.brain_dir(HOME, self.thread or ""), self.t0)
+        saved = []
+        for src in made:
+            dst = os.path.join(self.art, os.path.basename(src))
+            if os.path.exists(dst):
+                continue
+            try:
+                os.makedirs(self.art, exist_ok=True)
+                shutil.copy2(src, dst)
+                saved.append(os.path.basename(src))
+            except OSError:
+                pass
+        if saved:
+            note = "Saved %d image%s in %s/: %s" % (len(saved), "" if len(saved) == 1 else "s", self.art_rel, ", ".join(saved))
+            self.record({"k": "note", "text": note})
+            self.emit({"ev": "note", "text": note})
+
+    def count_tokens(self, u):
+        n = lambda v: v if isinstance(v, int) else 0
+        t = dict({"cost": 0.0, "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "turns": 0},
+                 **(self.meta.get("usage") or {}))
+        t["input"] += n(u.get("inputTokens"))
+        t["output"] += n(u.get("outputTokens")) + n(u.get("thoughtTokens"))
+        t["cacheRead"] += n(u.get("cachedReadTokens"))
+        t["cacheWrite"] += n(u.get("cachedWriteTokens"))
+        t["turns"] += 1
+        self.meta["usage"] = t
+
+    def interrupt(self):
+        if self.thread and self.turn:
+            self.stop_asked = False
+            self.write({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": self.thread}})
+        elif self.busy:
+            self.stop_asked = True
+
+    def permit(self, rid, allow, always, answers=None):
+        req = self.asks.pop(rid, None)
+        if req is None:
+            return
+        opt = agy.reply_of(req["options"], allow, always)
+        outcome = {"outcome": "selected", "optionId": opt} if opt else {"outcome": "cancelled"}
+        self.write({"jsonrpc": "2.0", "id": req["id"], "result": {"outcome": outcome}})
+        self.record({"k": "note", "text": ("Allowed" if allow else "Declined") + ": " + req["tool"] + " " + req["summary"],
+                     "kind": "perm"})
+        self.emit({"ev": "asked", "rid": rid, "allow": allow})
+
+    def handle(self, m):
+        meth = m.get("method")
+        if meth is None and "id" in m:                       # the answer to one of our requests
+            cb = self.pending.pop(m["id"], None)
+            if cb:
+                cb(m.get("result"), m.get("error"))
+            return
+        p = m.get("params") or {}
+        if "id" in m:                                        # Antigravity asks us something
+            if meth == "session/request_permission":
+                rid = "ag_%s_%s" % (m["id"], secrets.token_hex(3))
+                ask = agy.ask_of(rid, p)
+                self.asks[rid] = {"id": m["id"], "options": p.get("options") or [], "tool": ask["tool"], "summary": ask["summary"]}
+                self.emit(ask)
+            else:
+                self.write({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32601, "message": "Not supported by AI"}})
+            return
+        if meth != "session/update":
+            return
+        for e in agy.map_update(p.get("update") or {}):
+            if e["ev"] == "delta":
+                self.text += e["text"]
+            elif e["ev"] in ("tool", "tool_result"):
+                self.record(dict((k, v) for k, v in e.items() if k != "ev") | {"k": e["ev"]})
+            self.emit(e)
+
+
 def make_session(pid, cid, aid="", helper=""):
     """The chat's session: a CodexSession when its account is a Codex one. helper: run as that helper."""
     proj = project(pid)
@@ -2064,6 +2365,10 @@ def make_session(pid, cid, aid="", helper=""):
         else:
             m = load_json(chat_meta_path(pid, safe_id(cid)), None) or {}
             acc = account(m.get("account", ""))
+    if provider(acc) == "antigravity":
+        if not helper:
+            raise ValueError(HELPER_ONLY)
+        return AgySession(pid, cid, aid, helper)
     return (CodexSession if provider(acc) == "codex" else Session)(pid, cid, aid, helper)
 
 

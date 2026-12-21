@@ -20,6 +20,7 @@ Rectangle {
     property string perm: project && project.perm ? project.perm : "default"
     property string effort: project && project.effort ? project.effort : ""
     property var helpers: project && project.helpers ? project.helpers.slice() : []   // new chats start with these
+    readonly property bool hasArtHelper: helpers.some(h => ((Claude.account(h) || {}).provider) === "antigravity")
     property string err: ""
     property bool confirmRemove: false
 
@@ -30,7 +31,7 @@ Rectangle {
     function save() {
         const o = { id: isNew ? "" : project.id, name: nameE.text, dir: dirE.text.replace(/^~(?=\/|$)/, Quickshell.env("HOME")),
                     account: account, model: modelE.text.trim(), perm: perm, effort: effort, notes: notes.text,
-                    helpers: helpers.filter(h => h !== account) };
+                    helpers: helpers.filter(h => h !== account), art: artE.text.trim() || "art" };
         Claude.saveProject(o, r => {
             if (!r.ok) { root.err = r.err; return; }
             root.host.overlay = "";
@@ -76,12 +77,12 @@ Rectangle {
             ChamferButton { implicitHeight: 32; text: "Browse…"; onClicked: root.picking = true }
         }
 
-        Label_ { text: "Account" }
+        Label_ { text: "Lead account" }
         Flow {
             Layout.fillWidth: true
             spacing: 6
             Repeater {
-                model: Claude.accounts
+                model: Claude.leads
                 delegate: Chip {
                     required property var modelData
                     text: modelData.name; sel: root.account === modelData.id
@@ -98,11 +99,17 @@ Rectangle {
                 model: Claude.accounts.filter(a => a.id !== root.account)
                 delegate: Chip {
                     required property var modelData
-                    text: modelData.name + (modelData.provider === "codex" ? " · Codex" : "")
+                    text: modelData.name + (modelData.provider === "codex" ? " · Codex" : modelData.provider === "antigravity" ? " · Antigravity" : "")
                     sel: root.helpers.indexOf(modelData.id) >= 0
                     onClicked: root.helpers = sel ? root.helpers.filter(h => h !== modelData.id) : root.helpers.concat([modelData.id])
                 }
             }
+        }
+
+        Label_ { text: "Art folder (where an Antigravity helper's images go, inside the project folder)"; visible: !root.builtin && root.hasArtHelper }
+        Entry {
+            id: artE; Layout.fillWidth: true; mono: true; visible: !root.builtin && root.hasArtHelper
+            text: root.project && root.project.art ? root.project.art : "art"; placeholder: "art"
         }
 
         Label_ { text: "Model" }

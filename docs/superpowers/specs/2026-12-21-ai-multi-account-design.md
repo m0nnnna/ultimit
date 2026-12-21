@@ -188,3 +188,14 @@ The user wants Google's Antigravity for its image generation, and for help with 
   with approvals; Live2D rigging and VRoid stay manual. Where its image tool saves files in headless
   mode isn't documented: the build checks this first, and if images land outside the art folder, the
   app copies them in.
+
+### As built (2026-12-21, checked against agy 1.6.1 on this PC)
+
+Antigravity turned out to have an approval channel after all: `agy acp` speaks ACP (Agent Client Protocol),
+where it asks before every file edit and command (`session/request_permission`). So the helper runs over ACP and
+every edit or command it wants comes to the window's Allow/Deny prompt like the other accounts; no allow rules
+are written into Antigravity's settings. Image generation (its built-in image-generator) runs without asking and
+saves into `~/.gemini/antigravity-cli/brain/<conversation>/`; the app copies each turn's new images into the
+project's art folder (default `art/`, set in the project panel, must stay inside the project). Sign-in happens in
+the app (`agy login --no-browser`: a Google page, then a code pasted into the Accounts panel). Still true: one
+Antigravity sign-in per PC (a separate folder doesn't separate it), and it only helps, never leads.

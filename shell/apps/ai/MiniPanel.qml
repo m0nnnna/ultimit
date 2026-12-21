@@ -27,7 +27,7 @@ PanelWindow {
 
     property string projectId: "system"
     readonly property var proj: Claude.project(projectId) || (Claude.projects.length ? Claude.projects[0] : null)
-    readonly property bool ready: Claude.cliPath !== "" && Claude.accounts.length > 0
+    readonly property bool ready: Claude.cliPath !== "" && Claude.leads.length > 0
     property ChatSession chat: null
     readonly property bool canSend: ready && chat !== null && !chat.busy && !chat.loading && input.text.trim() !== ""
 

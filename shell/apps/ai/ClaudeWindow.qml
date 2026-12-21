@@ -40,7 +40,7 @@ FloatingWindow {
     readonly property string accountId: chat.chatId !== "" && chat.meta.account ? chat.meta.account
                                         : (chat.account !== "" && Claude.account(chat.account) ? chat.account : Claude.accountFor(proj))
     readonly property var accountStatus: Claude.status[accountId] || {}
-    readonly property bool ready: Claude.cliPath !== "" && Claude.accounts.length > 0
+    readonly property bool ready: Claude.cliPath !== "" && Claude.leads.length > 0
     readonly property bool canSend: ready && !chat.busy && !chat.loading && (input.text.trim() !== "" || attachments.length > 0)
 
     // ---- images to send with the next message: [{path, w, h}] (ai.py keeps the files) ----
@@ -106,14 +106,14 @@ FloatingWindow {
 
     // ---- the account the open chat uses ----
     function kindOf(id) { const a = Claude.account(id); return a ? (a.provider || "claude") : "claude"; }
-    function kindLabel(k) { return k === "codex" ? "Codex" : "Claude"; }
+    function kindLabel(k) { return k === "codex" ? "Codex" : k === "antigravity" ? "Antigravity" : "Claude"; }
     // who is asking: the helper an ask came from, or the lead
     function asker(a) { return a ? (Claude.accountName(a.helper || win.accountId) || "Claude") : ""; }
     function accountMenu(from, x, y) {
         // a chat that has started carries on only with an account of the same kind (Claude Code sessions can be
         // copied between Claude accounts; Codex threads can't move)
         const started = chat.chatId !== "";
-        const items = Claude.accounts.filter(a => !started || a.id === win.accountId
+        const items = Claude.leads.filter(a => !started || a.id === win.accountId
                                                     || (kindOf(win.accountId) === "claude" && (a.provider || "claude") === "claude"))
             .map(a => ({
             id: "acc:" + a.id,

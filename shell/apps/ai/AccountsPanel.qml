@@ -2,6 +2,7 @@
 // good at, and pick the one the open project uses. Claude: `claude auth login` in the account's own folder;
 // the browser opens and normally hands the login back by itself, otherwise it shows a code to paste here.
 // Codex: `codex login --device-auth`; the page asks for the code shown here.
+// Antigravity (an art helper, never a lead): one sign-in per PC, `agy login --no-browser`; the page shows a code to paste here.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -28,10 +29,12 @@ Rectangle {
     function signIn(id, console_) {
         cancelLogin();
         const codex = (Claude.account(id) || {}).provider === "codex";
+        const google = (Claude.account(id) || {}).provider === "antigravity";
         loginId = id; loginUrl = ""; askCode = false; showCode = "";
         loginMsg = codex ? "Getting a sign-in code from OpenAI…" : "Opening the sign-in page in your browser…"; loginErr = "";
         login = Claude.stream(["login", id].concat(console_ ? ["console"] : []), o => {
-            if (o.ev === "url") { root.loginUrl = o.url; if (codex) { Qt.openUrlExternally(o.url); root.loginMsg = "Sign in on the page that opened, then enter the code below there."; } }
+            if (o.ev === "url" && google) { root.loginUrl = o.url; Qt.openUrlExternally(o.url); root.loginMsg = "Sign in with Google on the page that opened, then paste the code it shows below."; }
+            else if (o.ev === "url") { root.loginUrl = o.url; if (codex) { Qt.openUrlExternally(o.url); root.loginMsg = "Sign in on the page that opened, then enter the code below there."; } }
             else if (o.ev === "code" && o.code) root.showCode = o.code;
             else if (o.ev === "code") root.askCode = true;
             else if (o.ev === "line") root.loginMsg = o.text;
@@ -48,8 +51,17 @@ Rectangle {
     function cancelLogin() { if (login) { login.onEvent = null; login.running = false; login = null; } loginId = ""; loginErr = ""; }
     Component.onDestruction: cancelLogin()
     function add(kind) {
-        if (newName.text.trim() === "") return;
-        Claude.run(["account-add", newName.text, kind], o => { newName.text = ""; if (o.ok) Claude.reload(() => root.signIn(o.account.id, false)); });
+        if (newName.text.trim() === "" && kind !== "antigravity") return;
+        Claude.run(["account-add", newName.text.trim() || "Antigravity", kind], o => {
+            newName.text = "";
+            if (!o.ok) return;
+            // Antigravity uses this PC's one sign-in: only sign in when it isn't already
+            if (kind === "antigravity")
+                Claude.reload(() => Claude.run(["auth-status", o.account.id], st => {
+                    if (st.ok && st.loggedIn) Claude.setStatus(o.account.id, st); else root.signIn(o.account.id, false);
+                }));
+            else Claude.reload(() => root.signIn(o.account.id, false));
+        });
     }
 
     property string renaming: ""
@@ -79,7 +91,7 @@ Rectangle {
         }
         Text {
             Layout.fillWidth: true; wrapMode: Text.Wrap
-            text: "Each account is its own Claude Code or Codex folder with its own sign-in, settings and history. "
+            text: "Each account is its own Claude Code or Codex folder with its own sign-in, settings and history; Antigravity uses this PC's one Google sign-in and only helps. "
                 + (root.host.proj ? "\"" + root.host.proj.name + "\" uses the one marked USED HERE; its older chats keep the account they started with." : "")
             color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
         }
@@ -123,8 +135,9 @@ Rectangle {
                                         width: parent.width; elide: Text.ElideMiddle
                                         text: (acc.st.checking ? "checking…" : acc.st.loggedIn
                                                ? "signed in" + (acc.st.email ? " as " + acc.st.email : "") + (acc.st.method ? " (" + acc.st.method + ")" : "")
-                                               : "not signed in") + "   ·   " + (acc.modelData.provider === "codex" ? "Codex" : "Claude")
-                                               + "   ·   " + root.host.tilde(acc.modelData.dir || (acc.modelData.provider === "codex" ? "~/.codex" : "~/.claude"))
+                                               : "not signed in") + "   ·   " + root.host.kindLabel(acc.modelData.provider)
+                                               + (acc.modelData.provider === "antigravity" ? "   ·   helper only"
+                                                  : "   ·   " + root.host.tilde(acc.modelData.dir || (acc.modelData.provider === "codex" ? "~/.codex" : "~/.claude")))
                                         color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
                                     }
                                 }
@@ -221,14 +234,14 @@ Rectangle {
                                 Layout.fillWidth: true
                                 spacing: 6
                                 ChamferButton {
-                                    implicitHeight: 28; text: "Use here"; visible: !acc.here && !!root.host.proj; primary: true
+                                    implicitHeight: 28; text: "Use here"; visible: !acc.here && !!root.host.proj && Claude.canLead(acc.modelData); primary: true
                                     onClicked: {
                                         const p = root.host.proj;
                                         Claude.saveProject({ id: p.id, name: p.name, dir: p.dir, account: acc.modelData.id, model: p.model, perm: p.perm, notes: p.notes });
                                     }
                                 }
                                 ChamferButton { implicitHeight: 28; text: "Sign in"; visible: !acc.st.loggedIn; onClicked: root.signIn(acc.modelData.id, false) }
-                                ChamferButton { implicitHeight: 28; text: "Sign in with Console"; visible: !acc.st.loggedIn && acc.modelData.provider !== "codex"; onClicked: root.signIn(acc.modelData.id, true) }
+                                ChamferButton { implicitHeight: 28; text: "Sign in with Console"; visible: !acc.st.loggedIn && (acc.modelData.provider || "claude") === "claude"; onClicked: root.signIn(acc.modelData.id, true) }
                                 ChamferButton {
                                     implicitHeight: 28; text: "Sign out"; visible: !!acc.st.loggedIn
                                     onClicked: Claude.run(["logout", acc.modelData.id], () => Claude.checkAccount(acc.modelData.id))
@@ -255,6 +268,12 @@ Rectangle {
             ChamferButton {
                 implicitHeight: 32; text: "Add Codex"; enabled: Claude.codexPath !== ""
                 onClicked: root.add("codex")
+            }
+            ChamferButton {
+                // one Antigravity sign-in per PC; it helps with art and never leads
+                implicitHeight: 32; text: "Add Antigravity"; visible: Claude.agyPath !== ""
+                enabled: !Claude.accounts.some(a => a.provider === "antigravity")
+                onClicked: root.add("antigravity")
             }
         }
         RowLayout {
