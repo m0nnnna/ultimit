@@ -339,7 +339,8 @@ class ClaudeHelper(unittest.TestCase):
         self.assertEqual(self.events("session", "nope", "new"), [{"ev": "exit", "code": -1, "err": "No such project"}])
 
     def test_cli_version(self):
-        self.assertEqual(self.j("cli"), {"ok": True, "path": FAKE, "version": "9.9.9"})
+        c = self.j("cli")
+        self.assertEqual((c["ok"], c["path"], c["version"]), (True, FAKE, "9.9.9"))
 
     def test_dirs(self):
         os.makedirs(os.path.join(self.home, "src", "b"))

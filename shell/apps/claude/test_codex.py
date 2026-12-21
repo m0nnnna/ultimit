@@ -68,6 +68,26 @@ class CodexAccounts(CodexHelper):
         self.assertTrue(os.path.exists(os.path.join(self.home, ".codex", "auth.json")))
 
 
+class CodexCli(CodexHelper):
+    def test_cli_reports_codex(self):
+        self.assertEqual(self.j("cli")["codex"], {"path": FAKE_CODEX, "version": "9.9.9"})
+        self.env["ULTIMIT_CODEX_BIN"] = os.path.join(self.tmp.name, "nope")
+        self.assertEqual(self.j("cli")["codex"]["path"], "")
+
+    def test_install_codex_cmd(self):
+        self.env["ULTIMIT_CODEX_INSTALL_CMD"] = "echo installed"
+        ev = self.events("install", "codex")
+        self.assertIn({"ev": "line", "text": "installed"}, ev)
+        self.assertTrue(ev[-1]["ok"], ev)
+        self.assertEqual(ev[-1]["cli"]["codex"]["version"], "9.9.9")
+
+    def test_install_codex_failure(self):
+        self.env["ULTIMIT_CODEX_INSTALL_CMD"] = "echo 'no network'; exit 3"
+        ev = self.events("install", "codex")
+        self.assertFalse(ev[-1]["ok"])
+        self.assertIn("no network", ev[-1]["err"])
+
+
 class LoginLines(unittest.TestCase):
     def test_parse_login_line(self):
         self.assertEqual(codex.parse_login_line("Open https://x.y/z now"), {"ev": "url", "url": "https://x.y/z"})

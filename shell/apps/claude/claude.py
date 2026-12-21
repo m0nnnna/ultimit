@@ -23,8 +23,9 @@ move to another project (chat-move); its Claude Code session is copied to where 
 folder keeps it, since Claude Code files sessions by working directory.
 
   claude.py state                        JSON {ok, cli, accounts[], projects[], dataDir}
-  claude.py cli                          JSON {ok, path, version}
-  claude.py install                      JSON lines {ev: line|done}: Anthropic's installer, for this user
+  claude.py cli                          JSON {ok, path, version, codex{path, version}}
+  claude.py install [codex]              JSON lines {ev: line|done}: Anthropic's installer, for this user
+                                         (codex: OpenAI's release build into ~/.local/bin)
   claude.py account-add <name> [codex]   JSON {ok, account}      (a new, empty configuration dir)
   claude.py account-default [codex]      JSON {ok, account}      (adds "My Claude Code" = ~/.claude, or
                                          "My Codex" = ~/.codex)
@@ -308,7 +309,46 @@ def cmd_cli():
         v = ""
     if v:
         maybe_update(b)
-    return {"ok": True, "path": b, "version": v}
+    return {"ok": True, "path": b, "version": v, "codex": codex_cli()}
+
+
+def codex_cli():
+    b = find_codex()
+    if not b:
+        return {"path": "", "version": ""}
+    try:
+        p = subprocess.run([b, "--version"], capture_output=True, text=True, timeout=20, env=account_env(None))
+        v = p.stdout.strip().split(" ")[-1] if p.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        v = ""
+    if v and not os.environ.get("ULTIMIT_CODEX_BIN"):
+        maybe_update_codex(v)
+    return {"path": b, "version": v}
+
+
+def maybe_update_codex(v):
+    """Codex doesn't update itself when installed from its release: once a day, in the background, ask
+    GitHub for the latest release and install it when it differs (codex-update.log beside claude-update.log)."""
+    stamp = os.path.join(STATE, "codex-update.stamp")
+    try:
+        if time.time() - os.path.getmtime(stamp) < 24 * 3600:
+            return
+    except OSError:
+        pass
+    check = ('tag=$(curl -fsSI https://github.com/openai/codex/releases/latest | sed -n "s|^[Ll]ocation: .*/tag/||p" | tr -d "\\r");'
+             ' case "$tag" in ""|*"%s") exit 0;; esac; ' % v) + CODEX_INSTALL_CMD
+    try:
+        os.makedirs(STATE, exist_ok=True)
+        with open(stamp, "w"):
+            pass
+        log = open(os.path.join(STATE, "codex-update.log"), "a")
+        log.write("\n== %s\n" % time.strftime("%F %T"))
+        log.flush()
+        subprocess.Popen(["sh", "-c", check], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                         env=account_env(None), cwd=HOME, start_new_session=True)
+        log.close()
+    except OSError:
+        pass
 
 
 UPDATE_EVERY = 6 * 3600   # Claude Code only updates itself in interactive sessions, never under `claude -p`
@@ -348,11 +388,27 @@ def cmd_state():
 INSTALL_CMD = "curl -fsSL https://claude.ai/install.sh | bash"   # the official native installer, per user
 
 
-def cmd_install():
+# Codex: OpenAI's standalone release build (no Node needed), into ~/.local/bin/codex
+CODEX_INSTALL_CMD = (
+    'set -e; a=$(uname -m); case "$a" in x86_64|aarch64) ;; *) echo "There is no Codex build for $a"; exit 1;; esac; '
+    't=$(mktemp -d); trap \'rm -rf "$t"\' EXIT; '
+    'curl -fsSL "https://github.com/openai/codex/releases/latest/download/codex-$a-unknown-linux-musl.tar.gz" | tar -xz -C "$t"; '
+    'mkdir -p "$HOME/.local/bin"; install -m 0755 "$t/codex-$a-unknown-linux-musl" "$HOME/.local/bin/codex"; '
+    'echo "Codex installed: $("$HOME/.local/bin/codex" --version)"')
+
+
+def cmd_install(what="claude"):
     """Install Claude Code for this user with Anthropic's own installer (~/.local/bin/claude; it keeps
-    itself up to date). JSON lines {ev: line|done}."""
+    itself up to date), or Codex (what == "codex", CODEX_INSTALL_CMD). JSON lines {ev: line|done}."""
+    if what == "codex":
+        cmd = os.environ.get("ULTIMIT_CODEX_INSTALL_CMD") or CODEX_INSTALL_CMD
+    elif what == "claude":
+        cmd = INSTALL_CMD
+    else:
+        out({"ev": "done", "ok": False, "err": "Nothing called " + what + " to install"})
+        return
     try:
-        p = subprocess.Popen(["sh", "-c", INSTALL_CMD], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        p = subprocess.Popen(["sh", "-c", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, env=account_env(None), cwd=HOME)
     except OSError as ex:
         out({"ev": "done", "ok": False, "err": str(ex)})
@@ -365,7 +421,7 @@ def cmd_install():
             out({"ev": "line", "text": line})
     p.wait()
     cli = cmd_cli()
-    ok = p.returncode == 0 and bool(cli["path"])
+    ok = p.returncode == 0 and bool(cli["codex"]["path"] if what == "codex" else cli["path"])
     out({"ev": "done", "ok": ok, "cli": cli, "err": "" if ok else "\n".join(log[-5:]) or "The installer failed"})
 
 
@@ -1506,7 +1562,7 @@ def main(argv):
         elif c == "cli":
             out(cmd_cli())
         elif c == "install":
-            cmd_install()
+            cmd_install(a[0] if a else "claude")
         elif c == "account-add":
             out(cmd_account_add(a[0] if a else "", a[1] if len(a) > 1 else "claude"))
         elif c == "account-default":
