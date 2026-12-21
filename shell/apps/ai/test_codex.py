@@ -147,6 +147,21 @@ class CodexChats(CodexHelper):
         self.assertEqual(r, {"ok": False, "err": "A chat can only move between accounts of the same kind"})
 
 
+class ReviewFixes(unittest.TestCase):
+    def test_lead_waits_long_for_helpers(self):
+        a = codex.app_server_args("codex", {"name": "ai", "command": "py", "args": [], "env": {}})
+        self.assertIn("mcp_servers.ai.tool_timeout_sec=3600", a)     # a helper task can take many minutes
+
+    def test_accept_edits_still_asks_before_commands(self):
+        self.assertEqual(codex.PERM["acceptEdits"][0], "untrusted")
+
+    def test_mcp_tool_result_text(self):
+        e = codex.map_notification({"method": "item/completed", "params": {"item": {
+            "type": "mcpToolCall", "id": "m1", "server": "ai", "tool": "ask_helper", "status": "completed",
+            "result": {"content": [{"type": "text", "text": "done"}]}, "error": None}}})
+        self.assertEqual(e, [{"ev": "tool_result", "id": "m1", "error": False, "out": "done"}])
+
+
 class CodexPure(unittest.TestCase):
     def test_usage_of(self):
         u = codex.usage_of({"primary": {"usedPercent": 40, "windowDurationMins": 300, "resetsAt": 5},

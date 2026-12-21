@@ -136,6 +136,7 @@ DEFAULT_MODEL = "sonnet"    # the chat's own model when the project picks none; 
 SYSTEM_ID = "system"
 CREW_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "crew.py")
 HELPER_CLIP = 8000         # the most of a helper's answer the lead gets back
+HELPER_STOP_WAIT = 8       # seconds a helper gets to stop after Stop before it is ended
 
 
 def out(o):
@@ -1029,7 +1030,12 @@ def cmd_chat_move(pid, cid, to):
     if safe_id(to) == safe_id(pid):
         return {"ok": True, "meta": m}
     a, sid = account(m.get("account", "")), m.get("session") or ""
-    if sid and a and src and src["dir"] != dst["dir"]:
+    moved = bool(src) and src["dir"] != dst["dir"]
+    if moved:       # a Claude helper's session lives under the old folder: it starts fresh in the new one
+        for h in m.get("helpers") or []:
+            if provider(account(h.get("account", ""))) == "claude":
+                h["session"] = ""
+    if sid and a and moved and provider(a) == "claude":      # Codex threads resume by id from anywhere
         if not re.fullmatch(r"[A-Za-z0-9-]{1,80}", sid):
             return {"ok": False, "err": "bad session id"}
         root = os.path.join(account_dir(a), "projects")
@@ -1353,9 +1359,11 @@ task the goal, the files involved and what done looks like. One helper at a time
 tell the person the work is done."""
 
 
+KIND_LABEL = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity"}
+
+
 def helper_line(h):
-    return "- %s: %s (%s), good at: %s" % (h["account"], h["name"], "Codex" if h["provider"] == "codex" else "Claude",
-                                          h["goodAt"])
+    return "- %s: %s (%s), good at: %s" % (h["account"], h["name"], KIND_LABEL.get(h["provider"], "Claude"), h["goodAt"])
 
 
 def system_prompt(proj, subagents=True, crew=()):
@@ -1456,6 +1464,7 @@ class Session:
         self.helper_asks = {}     # an ask's rid -> the helper it came from
         self.helper_busy = ""     # the helper working right now
         self.helper_stopped = False
+        self.helper_stop_t = 0.0
         self.crew_sock = ""
 
     # -- the crew: helpers the lead can hand work to
@@ -1519,7 +1528,7 @@ class Session:
             if not secrets.compare_digest(str(req.get("token", "")), self.crew_token):
                 rep = {"ok": False, "err": "denied"}
             elif req.get("op") == "list":
-                lines = ["%s: %s (%s) — good at: %s" % (h["account"], h["name"], "Codex" if h["provider"] == "codex" else "Claude",
+                lines = ["%s: %s (%s) — good at: %s" % (h["account"], h["name"], KIND_LABEL.get(h["provider"], "Claude"),
                                                        h["goodAt"]) for h in self.crew()]
                 rep = {"ok": True, "text": "\n".join(lines) or "No helpers in this chat."}
             elif req.get("op") == "ask":
@@ -1578,7 +1587,14 @@ class Session:
             self.emit({"ev": "helper_start", "helper": aid, "name": name, "task": task})
             last, ok, err = "", False, ""
             while True:
-                e = q.get()
+                try:
+                    e = q.get(timeout=1)
+                except queue.Empty:
+                    if self.helper_stopped and time.time() - self.helper_stop_t > HELPER_STOP_WAIT:
+                        p.terminate()       # it didn't stop when asked: end it (its CLI goes with it)
+                        self.drop_helper(aid)
+                        break
+                    continue
                 ev = e.get("ev")
                 if ev in ("started", "init"):
                     continue
@@ -1591,7 +1607,7 @@ class Session:
                     ok, err = not e.get("error"), e.get("text") or ""
                     break
                 if ev == "exit":
-                    self.helper_procs.pop(aid, None)
+                    self.drop_helper(aid)
                     err = "%s stopped%s" % (name, (": " + e["err"]) if e.get("err") else "")
                     break
                 if ev == "text":
@@ -1609,6 +1625,13 @@ class Session:
             self.record({"k": "helper_done", "by": aid, "text": text, "error": not ok})
             self.emit({"ev": "helper_done", "helper": aid, "text": text, "error": not ok})
             return ok, text
+
+    def drop_helper(self, aid):
+        """A helper that is gone: forget it, and take its open asks off the window."""
+        self.helper_procs.pop(aid, None)
+        for rid in [r for r, a in self.helper_asks.items() if a == aid]:
+            self.helper_asks.pop(rid)
+            self.emit({"ev": "asked", "rid": rid, "allow": False, "cancelled": True, "helper": aid})
 
     def close_helpers(self):
         for aid, (p, _) in list(self.helper_procs.items()):
@@ -1935,7 +1958,7 @@ class Session:
             elif op == "crew":
                 self.set_crew(c.get("helpers") or [])
             elif op == "interrupt" and self.helper_busy:     # Stop while a helper works stops the helper
-                self.helper_stopped = True
+                self.helper_stopped, self.helper_stop_t = True, time.time()
                 self.to_helper(self.helper_busy, {"op": "interrupt"})
             elif op == "interrupt":
                 self.interrupt()
@@ -2025,7 +2048,7 @@ class CodexSession(Session):
 
     def on_resume(self, res, err):
         if err and "logged in" not in (err.get("message") or "").lower():
-            self.emit({"ev": "note", "text": "Codex no longer has this chat's earlier turns; it carries on without them."})
+            self.emit({"ev": "note", "kind": "info", "text": "Codex no longer has this chat's earlier turns; it carries on without them."})
             self.call("thread/start", self.thread_params(), self.on_thread)
             return
         self.on_thread(res, err)
@@ -2219,7 +2242,7 @@ class AgySession(CodexSession):
 
     def on_resume(self, res, err):
         if err and "auth" not in (err.get("message") or "").lower():
-            self.emit({"ev": "note", "text": "Antigravity no longer has this chat's earlier turns; it carries on without them."})
+            self.emit({"ev": "note", "kind": "info", "text": "Antigravity no longer has this chat's earlier turns; it carries on without them."})
             self.call("session/new", {"cwd": self.cwd, "mcpServers": []}, self.on_thread)
             return
         self.on_thread(dict(res or {}, sessionId=(res or {}).get("sessionId") or self.meta["session"]), err)
@@ -2269,7 +2292,9 @@ class AgySession(CodexSession):
         self.busy, self.turn, self.stop_asked = False, None, False
         stop = (res or {}).get("stopReason") or ""
         self.count_tokens((res or {}).get("usage") or {})
-        self.save_art()
+        saved = self.save_art()
+        if saved:                   # the lead hears where the images went
+            self.text = (self.text.rstrip() + "\n\n" + saved).strip()
         if self.text.strip():
             self.record({"k": "claude", "text": self.text})
             self.emit({"ev": "text", "text": self.text})
@@ -2281,12 +2306,22 @@ class AgySession(CodexSession):
                    "cost": None, "turns": None, "ms": int((time.time() - self.t0) * 1000), "text": text, "denied": 0})
 
     def save_art(self):
-        """Copy the images this turn generated (Antigravity keeps them in its brain dir) into the art folder."""
+        """Copy the images this turn generated (Antigravity keeps them in its brain dir) into the art folder, which
+        must really be inside the project (no link out). Nothing in plan mode or without the project folder.
+        Returns the note it made ("" when none)."""
         made = agy.new_images(agy.brain_dir(HOME, self.thread or ""), self.t0)
+        if not made or self.perm == "plan" or self.cwd != self.proj["dir"]:
+            return ""
+        root = os.path.realpath(self.cwd)
+        if os.path.commonpath([root, os.path.realpath(self.art)]) != root:
+            note = "Didn't save the images: the art folder (%s/) leads outside the project" % self.art_rel
+            self.record({"k": "note", "text": note, "kind": "error"})
+            self.emit({"ev": "note", "text": note, "kind": "error"})
+            return ""
         saved = []
         for src in made:
             dst = os.path.join(self.art, os.path.basename(src))
-            if os.path.exists(dst):
+            if os.path.lexists(dst):
                 continue
             try:
                 os.makedirs(self.art, exist_ok=True)
@@ -2296,8 +2331,10 @@ class AgySession(CodexSession):
                 pass
         if saved:
             note = "Saved %d image%s in %s/: %s" % (len(saved), "" if len(saved) == 1 else "s", self.art_rel, ", ".join(saved))
-            self.record({"k": "note", "text": note})
-            self.emit({"ev": "note", "text": note})
+            self.record({"k": "note", "text": note, "kind": "info"})
+            self.emit({"ev": "note", "text": note, "kind": "info"})
+            return note
+        return ""
 
     def count_tokens(self, u):
         n = lambda v: v if isinstance(v, int) else 0
@@ -2314,6 +2351,10 @@ class AgySession(CodexSession):
         if self.thread and self.turn:
             self.stop_asked = False
             self.write({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": self.thread}})
+            for rid in list(self.asks):          # ACP: the client answers its open asks "cancelled"
+                req = self.asks.pop(rid)
+                self.write({"jsonrpc": "2.0", "id": req["id"], "result": {"outcome": {"outcome": "cancelled"}}})
+                self.emit({"ev": "asked", "rid": rid, "allow": False, "cancelled": True})
         elif self.busy:
             self.stop_asked = True
 

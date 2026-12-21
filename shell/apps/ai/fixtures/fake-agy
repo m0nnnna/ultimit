@@ -27,6 +27,8 @@ This fake: signed in when $HOME/.gemini/fake-signed-in exists (holding the email
   "draw <x>"   image-generator tool call (no ask), a JPEG in the brain dir, then a short reply
   "run <cmd>"  run_command asks; allowed -> completed with "ran <cmd>", denied -> failed
   "slow"       a reply after 3 s (for Stop: answers cancelled)
+  "freeze"     never answers and ignores Stop (for the app's own give-up)
+  On session/cancel an open permission ask stays open until the client answers it (ACP: with "cancelled").
   anything else -> "agy <cwd> leak=<GEMINI_API_KEY/ANTHROPIC/OPENAI leaked?> mode=<mode> resumed=<bool>"
 """
 import json
@@ -128,7 +130,12 @@ def turn(mid, sid, text):
         tc = {"toolCallId": "call_cmd", "name": "run_command", "kind": "execute", "title": cmd,
               "args": {"CommandLine": cmd}, "rawInput": {"CommandLine": cmd}}
         update(sid, dict(tc, sessionUpdate="tool_call", status="pending"))
-        if ask(sid, dict(tc, sessionUpdate="tool_call", status="pending")):
+        ok = ask(sid, dict(tc, sessionUpdate="tool_call", status="pending"))
+        if sid in cancelled:
+            cancelled.discard(sid)
+            send({"id": mid, "result": {"stopReason": "cancelled"}})
+            return
+        if ok:
             update(sid, dict(tc, sessionUpdate="tool_call_update", status="completed",
                              rawOutput={"output": "ran " + cmd, "exit_code": 0},
                              content=[{"type": "content", "content": {"type": "text", "text": "ran " + cmd}}]))
@@ -136,6 +143,9 @@ def turn(mid, sid, text):
         else:
             update(sid, dict(tc, sessionUpdate="tool_call_update", status="failed"))
             say(sid, "not allowed: " + cmd)
+    elif text == "freeze":                  # never answers, ignores Stop
+        while True:
+            time.sleep(1)
     elif text == "slow":
         for _ in range(30):
             time.sleep(0.1)
@@ -185,11 +195,8 @@ def acp():
             text = " ".join(b.get("text", "") for b in p.get("prompt") or [] if b.get("type") == "text")
             text = text.rsplit("\n\n", 1)[-1]          # the app may put a line about the art folder first
             threading.Thread(target=turn, args=(mid, p["sessionId"], text), daemon=True).start()
-        elif meth == "session/cancel":
+        elif meth == "session/cancel":       # open asks stay open: ACP's client must answer them "cancelled"
             cancelled.add(p.get("sessionId"))
-            for w in list(waiting.values()):
-                w[1] = {"outcome": {"outcome": "cancelled"}}
-                w[0].set()
         elif mid is not None:
             send({"id": mid, "error": {"code": -32601, "message": "Method not found"}})
 

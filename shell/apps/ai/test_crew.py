@@ -242,6 +242,29 @@ class HandOff(CrewBase):
 
 
 
+class MoveAndLabels(CrewBase):
+    def test_codex_chat_moves_and_claude_helper_starts_fresh(self):
+        lead, two = self.add_codex("Art"), self.add_logged_in("Work")
+        pid = self.project(lead, [two])
+        other = os.path.join(self.tmp.name, "src", "other")
+        os.makedirs(other)
+        to = self.j("project-save", stdin=json.dumps({"name": "O", "dir": other, "account": lead["id"]}))["project"]["id"]
+        ev = self.session(pid, "new", {"op": "send", "text": "delegate %s check the build" % two["id"]})
+        chat = self.started(ev)["chat"]
+        meta = self.j("chat", pid, chat)["meta"]
+        self.assertTrue(meta["session"] and meta["helpers"][0]["session"])
+        m = self.j("chat-move", pid, chat, to)
+        self.assertTrue(m["ok"], m)
+        self.assertEqual(m["meta"]["session"], meta["session"])            # a Codex thread resumes by id anywhere
+        self.assertEqual(m["meta"]["helpers"][0]["session"], "")           # a Claude helper's session stays with the old folder
+
+    def test_antigravity_helper_is_named_so(self):
+        sys.path.insert(0, HERE)
+        import ai
+        line = ai.helper_line({"account": "pics", "name": "Pics", "provider": "antigravity", "goodAt": "art"})
+        self.assertIn("(Antigravity)", line)
+
+
 class LeadPrompt(CrewBase):
     def reply(self, ev):
         return [e["text"] for e in ev if e["ev"] == "text" and "helper" not in e and e["text"].startswith("lead=")]

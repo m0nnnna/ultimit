@@ -21,7 +21,7 @@ def parse_login_line(line):
 # The project's permission mode -> (approvalPolicy, sandbox) for thread/start. "auto" has no Codex twin: on-request
 # in a workspace-write sandbox (Codex decides when to ask) is the closest.
 PERM = {"default": ("untrusted", "workspace-write"),
-        "acceptEdits": ("on-request", "workspace-write"),
+        "acceptEdits": ("untrusted", "workspace-write"),    # edits in the workspace; commands still ask
         "plan": ("on-request", "read-only"),
         "auto": ("on-request", "workspace-write"),
         "bypassPermissions": ("never", "danger-full-access")}
@@ -36,6 +36,7 @@ def app_server_args(b, mcp=None):
         k = "mcp_servers." + mcp["name"]
         args += ["-c", '%s.command=%s' % (k, json.dumps(mcp["command"])),
                  "-c", '%s.args=%s' % (k, json.dumps(mcp.get("args") or []))]
+        args += ["-c", "%s.tool_timeout_sec=3600" % k]       # a helper's task can take many minutes (default 60 s)
         for ek, ev in (mcp.get("env") or {}).items():
             args += ["-c", '%s.env.%s=%s' % (k, ek, json.dumps(ev))]
     return args
@@ -118,7 +119,7 @@ def map_notification(msg):
         if item.get("type") == "mcpToolCall":
             r = item.get("result") or {}
             out = "\n".join(c.get("text", "") for c in r.get("content") or [] if isinstance(c, dict)) or \
-                (item.get("error") or {}).get("message", "") if isinstance(item.get("error"), dict) else ""
+                ((item.get("error") or {}).get("message", "") if isinstance(item.get("error"), dict) else "")
         if item.get("type") == "fileChange" and not out:
             out = item.get("status", "")
         return [{"ev": "tool_result", "id": item.get("id", ""), "error": err, "out": out[:4000]}]

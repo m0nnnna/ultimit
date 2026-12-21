@@ -89,7 +89,7 @@ class AgyHandOff(AgyHelper):
         notes = [e["text"] for e in hs if e["ev"] == "note"]
         self.assertIn("Saved 1 image in art/: " + pics_made[0], notes)
         self.assertFalse(hs[-1]["error"])
-        self.assertIn("helper said: I drew a cat.", self.lead_texts(ev))
+        self.assertIn("helper said: I drew a cat.\n\nSaved 1 image in art/: " + pics_made[0], self.lead_texts(ev))
         chat = self.j("chat", pid, self.started(ev)["chat"])
         self.assertTrue(chat["meta"]["helpers"][0]["session"])
         self.assertIn("note", [i["k"] for i in chat["items"] if i.get("by") == pics["id"]])
@@ -178,6 +178,61 @@ class AgyStop(AgyHelper):
         self.assertIn({"k": "note", "text": "Interrupted", "kind": "error", "by": pics["id"]}, items)
         time.sleep(0.5)
         self.assertEqual(self.procs_with(FAKE_AGY), [])
+
+
+class AgyReviewFixes(AgyHelper):
+    drive = test_crew.HandOff.drive
+    procs_with = test_crew.HandOff.procs_with
+
+    def stop_on(self, pid, text, when):
+        def act(p, e):
+            p.stdin.write(json.dumps({"op": "interrupt" if when(e) else "close"}) + "\n")
+            p.stdin.flush()
+        return self.drive(pid, text, lambda e: when(e) or (e["ev"] == "result" and not e.get("helper")), act)
+
+    def test_stop_while_agy_asks(self):
+        lead, pics = self.add_logged_in("Work"), self.add_agy()
+        pid = self.project(lead, [pics])
+        ev = self.stop_on(pid, "delegate %s run ls" % pics["id"], lambda e: e["ev"] == "ask")
+        rid = [e for e in ev if e["ev"] == "ask"][0]["rid"]
+        self.assertIn({"ev": "asked", "rid": rid, "allow": False, "cancelled": True, "helper": pics["id"]}, ev)
+        self.assertEqual([e for e in ev if e["ev"] == "helper_done"][0]["text"], "Interrupted by the user.")
+
+    def test_stop_ends_a_helper_that_wont_stop(self):
+        lead, pics = self.add_logged_in("Work"), self.add_agy()
+        pid = self.project(lead, [pics])
+        t0 = time.time()
+        ev = self.stop_on(pid, "delegate %s freeze" % pics["id"], lambda e: e["ev"] == "helper_start")
+        self.assertEqual([e for e in ev if e["ev"] == "helper_done"][0]["text"], "Interrupted by the user.")
+        self.assertLess(time.time() - t0, 30)
+        time.sleep(0.5)
+        self.assertEqual(self.procs_with(FAKE_AGY), [])
+
+    def test_art_never_lands_outside_the_project(self):
+        lead, pics = self.add_logged_in("Work"), self.add_agy()
+        pid = self.project(lead, [pics])
+        outside = os.path.join(self.tmp.name, "outside")
+        os.makedirs(outside)
+        os.symlink(outside, os.path.join(self.proj_dir, "art"))
+        ev = self.session(pid, "new", {"op": "send", "text": "delegate %s draw a cat" % pics["id"]})
+        self.assertEqual(os.listdir(outside), [])
+        self.assertTrue(any(e["ev"] == "note" and "outside the project" in e["text"] for e in ev if e.get("helper")))
+
+    def test_plan_mode_saves_no_art(self):
+        lead, pics = self.add_logged_in("Work"), self.add_agy()
+        pid = self.j("project-save", stdin=json.dumps({"name": "G", "dir": self.proj_dir, "account": lead["id"],
+                                                         "helpers": [pics["id"]], "perm": "plan"}))["project"]["id"]
+        self.session(pid, "new", {"op": "send", "text": "delegate %s draw a cat" % pics["id"]})
+        self.assertFalse(os.path.exists(os.path.join(self.proj_dir, "art")))
+
+    def test_saved_note_is_info_and_lead_hears_where(self):
+        lead, pics = self.add_logged_in("Work"), self.add_agy()
+        pid = self.project(lead, [pics])
+        ev = self.session(pid, "new", {"op": "send", "text": "delegate %s draw a cat" % pics["id"]})
+        note = [e for e in ev if e["ev"] == "note" and e.get("helper")][0]
+        self.assertEqual(note["kind"], "info")
+        said = [t for t in self.lead_texts(ev) if t.startswith("helper said:")][0]
+        self.assertIn("Saved 1 image in art/", said)
 
 
 class AgyPure(unittest.TestCase):
