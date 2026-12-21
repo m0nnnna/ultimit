@@ -104,6 +104,7 @@ if a[:1] == ["app-server"]:
                 os.makedirs(sessions, exist_ok=True)
                 with open(os.path.join(sessions, tid + ".json"), "w") as f:
                     json.dump(par, f)
+            dev = par.get("developerInstructions") or ""
             send({"id": mid, "result": {"thread": {"id": tid}}})
         elif meth == "turn/start":
             tid = par.get("threadId")
@@ -112,7 +113,8 @@ if a[:1] == ["app-server"]:
             send({"id": mid, "result": {"turn": {"id": turn, "status": "inProgress"}}})
             note("turn/started", {"threadId": tid, "turn": {"id": turn, "status": "inProgress"}})
             status = "completed"
-            said = fakemcp.lead_reply(mcp or None, text)
+            said = ["lead=%s text=%s" % ("You are the lead in this chat" in dev, text)] if "prompt?" in text else \
+                fakemcp.lead_reply(mcp or None, text)
             if said is not None:
                 for t in said:
                     message(tid, turn, t)

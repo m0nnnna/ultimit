@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 from test_codex import CodexHelper  # noqa: E402  (setUp and helpers only; it carries no tests)
 
 
-class Crew(CodexHelper):
+class CrewBase(CodexHelper):
     def project(self, lead, helpers=()):
         return self.j("project-save", stdin=json.dumps({"name": "G", "dir": self.proj_dir, "account": lead["id"],
                                                         "helpers": [h["id"] for h in helpers]}))["project"]["id"]
@@ -23,6 +23,8 @@ class Crew(CodexHelper):
     def started(self, ev):
         return [e for e in ev if e["ev"] == "started"][0]
 
+
+class Crew(CrewBase):
     def test_new_chat_takes_project_helpers(self):
         lead, art = self.add_logged_in("Work"), self.add_codex("Art")
         pid = self.project(lead, [art, lead])
@@ -71,7 +73,7 @@ class Crew(CodexHelper):
 
 
 
-class HandOff(Crew):
+class HandOff(CrewBase):
     def lead_texts(self, ev):
         return [e["text"] for e in ev if e["ev"] == "text" and "helper" not in e]
 
@@ -219,6 +221,39 @@ class HandOff(Crew):
         self.drive(pid, "delegate %s slow" % art["id"], lambda e: e["ev"] == "helper_start", probe)
         self.assertEqual(seen["mode"], 0o600)
         self.assertEqual(seen["reply"], {"ok": False, "err": "denied"})
+
+
+
+class LeadPrompt(CrewBase):
+    def reply(self, ev):
+        return [e["text"] for e in ev if e["ev"] == "text" and "helper" not in e and e["text"].startswith("lead=")]
+
+    def check(self, lead_acc):
+        art = self.add_codex("Paint") if lead_acc["provider"] == "claude" else self.add_logged_in("Two")
+        pid = self.project(lead_acc, [art])
+        ev = self.session(pid, "new", {"op": "send", "text": "prompt?"})
+        self.assertTrue(self.reply(ev)[0].startswith("lead=True"), ev)
+        chat = self.started(ev)["chat"]
+        ev = self.session(pid, chat, {"op": "crew", "helpers": []}, {"op": "send", "text": "prompt?"})
+        self.assertIn("text=[Helpers now: none — see list_helpers]", self.reply(ev)[0])
+        pid2 = self.project(lead_acc)
+        self.assertTrue(self.reply(self.session(pid2, "new", {"op": "send", "text": "prompt?"}))[0].startswith("lead=False"))
+
+    def test_claude_lead_prompt(self):
+        self.check(self.add_logged_in("Work"))
+
+    def test_codex_lead_prompt(self):
+        self.check(self.add_codex("Art"))
+
+    def test_prompt_text(self):
+        import claude
+        p = claude.system_prompt({"id": "x", "name": "G", "dir": "/g", "notes": ""}, crew=[
+            {"account": "art", "name": "Art", "provider": "codex", "goodAt": "pixel art"}])
+        self.assertIn("You are the lead in this chat, with helpers you can hand work to (tools list_helpers and ask_helper):\n"
+                      "- art: Art (Codex), good at: pixel art\n"
+                      "Hand a part of the work to a helper when that part is what the helper is better at, not to save "
+                      "your own usage.", p)
+        self.assertNotIn("You are the lead", claude.system_prompt({"id": "x", "name": "G", "dir": "/g", "notes": ""}))
 
 
 if __name__ == "__main__":

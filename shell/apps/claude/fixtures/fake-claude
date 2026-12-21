@@ -109,7 +109,11 @@ for line in sys.stdin:
         f.write(json.dumps({"prompt": text}) + "\n")
     out({"type": "system", "subtype": "task_summary", "detail": "Thinking it over", "session_id": session})
     mcp = (json.loads(a[a.index("--mcp-config") + 1]).get("mcpServers") or {}).get("ai") if "--mcp-config" in a else None
-    said = fakemcp.lead_reply(mcp, text)
+    if "prompt?" in text:
+        sp = a[a.index("--append-system-prompt") + 1] if "--append-system-prompt" in a else ""
+        said = ["lead=%s text=%s" % ("You are the lead in this chat" in sp, text)]
+    else:
+        said = fakemcp.lead_reply(mcp, text)
     if said is not None:          # the lead hands work to a helper through the crew's MCP tools
         for t in said:
             out({"type": "assistant", "parent_tool_use_id": None, "session_id": session, "message": {"role": "assistant",

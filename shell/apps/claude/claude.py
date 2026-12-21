@@ -1176,7 +1176,20 @@ It is costly; use it rarely.
 - Keep your own replies short and don't restate what the person can already see."""
 
 
-def system_prompt(proj, subagents=True):
+LEAD_PROMPT = """You are the lead in this chat, with helpers you can hand work to (tools list_helpers and ask_helper):
+{helpers}
+Hand a part of the work to a helper when that part is what the helper is better at, not to save your own usage. \
+When the person names a helper ("have Codex do the design"), use that helper. Helpers cannot see this chat: give each \
+task the goal, the files involved and what done looks like. One helper at a time. Check a helper's result before you \
+tell the person the work is done."""
+
+
+def helper_line(h):
+    return "- %s: %s (%s), good at: %s" % (h["account"], h["name"], "Codex" if h["provider"] == "codex" else "Claude",
+                                          h["goodAt"])
+
+
+def system_prompt(proj, subagents=True, crew=()):
     parts = [ULTIMIT_PROMPT]
     if proj["id"] == SYSTEM_ID:
         parts.append("This chat is for troubleshooting and looking after this PC. Start from what the person says "
@@ -1186,6 +1199,8 @@ def system_prompt(proj, subagents=True):
         parts.append('This chat belongs to the project "%s" in %s.' % (proj["name"], proj["dir"]))
     if subagents:
         parts.append(SUBAGENT_PROMPT)
+    if crew:
+        parts.append(LEAD_PROMPT.format(helpers="\n".join(helper_line(h) for h in crew)))
     if (proj.get("notes") or "").strip():
         parts.append("Project notes from the person (keep to them):\n" + proj["notes"].strip())
     return "\n\n".join(parts)
@@ -1294,9 +1309,14 @@ class Session:
                 out_.append({"account": a["id"], "name": a.get("name", ""), "provider": provider(a), "goodAt": good_at(a)})
         return out_
 
+    def lead_crew(self):
+        """The crew the lead's prompt names (a helper leads nothing)."""
+        return [] if self.helper else self.crew()
+
     def set_crew(self, ids):
         old = {h["account"]: h for h in self.meta.get("helpers") or []}
         self.meta["helpers"] = self.clean_helpers([old.get(i) or {"account": i} for i in ids if isinstance(i, str)])
+        self.crew_note = True     # the lead hears of it with its next message
         if self.meta.get("title"):
             self.save_meta()
         self.emit({"ev": "crew", "crew": self.crew()})
@@ -1498,7 +1518,7 @@ class Session:
         perm = self.proj.get("perm") or "default"
         args = [b, "-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
                 "--include-partial-messages", "--permission-prompt-tool", "stdio", "--permission-mode", perm,
-                "--append-system-prompt", system_prompt(self.proj),
+                "--append-system-prompt", system_prompt(self.proj, crew=self.lead_crew()),
                 "--effort", self.proj.get("effort") or DEFAULT_EFFORT, "--agents", json.dumps(SUBAGENTS)]
         args += ["--model", self.proj.get("model") or DEFAULT_MODEL]
         spec = self.crew_spec()
@@ -1532,6 +1552,10 @@ class Session:
     # -- from the window
     def send(self, text, with_sysinfo, images=()):
         body = text
+        if getattr(self, "crew_note", False) and not self.helper:
+            self.crew_note = False
+            now = ", ".join("%s (%s)" % (h["account"], h["name"]) for h in self.crew()) or "none"
+            body = "[Helpers now: %s — see list_helpers]\n\n%s" % (now, body)
         if with_sysinfo:
             body = "<system-summary>\n%s\n</system-summary>\n\n%s" % (sysinfo(), text)
         blocks, sent = [], []
@@ -1832,7 +1856,7 @@ class CodexSession(Session):
     def thread_params(self):
         approval, sandbox = codex.PERM.get(self.perm, codex.PERM["default"])
         return {"cwd": self.cwd, "approvalPolicy": approval, "sandbox": sandbox,
-                "developerInstructions": system_prompt(self.proj, subagents=False)}
+                "developerInstructions": system_prompt(self.proj, subagents=False, crew=self.lead_crew())}
 
     def on_init(self, res, err):
         if err:
