@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=AI
+GenericName=AI coding assistant
+Comment=Claude and Codex working on your projects together, and troubleshooting this PC, with several accounts
+Exec=ultimit-ai %f
+Icon=ultimit-ai
+Terminal=false
+Categories=Development;Utility;
+Keywords=claude;codex;ai;assistant;chat;troubleshoot;help;
+Actions=troubleshoot;
+
+[Desktop Action troubleshoot]
+Name=Troubleshoot this PC
+Exec=ultimit-ai --troubleshoot

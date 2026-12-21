@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Tests for claude.py (CLAUDE's helper) against fixtures/fake-claude: python3 apps/claude/test_claude.py"""
+"""Tests for ai.py (AI's helper) against fixtures/fake-claude: python3 -I apps/ai/test_ai.py"""
 import json
 import os
 import subprocess
@@ -27,7 +27,7 @@ class ClaudeHelper(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_helper(self, *args, stdin=""):
-        p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "claude.py")] + list(args), input=stdin,
+        p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "ai.py")] + list(args), input=stdin,
                            capture_output=True, text=True, env=self.env, timeout=60)
         self.assertEqual(p.stderr, "")
         return p.stdout
@@ -47,7 +47,7 @@ class ClaudeHelper(unittest.TestCase):
     def session(self, pid, chat, *sends, answer=None, account=None):
         """Drive a chat like the window does: send each message once the previous turn has finished,
         answer permission asks with answer(ask) -> (allow, always), then close. Returns every event."""
-        p = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "claude.py"), "session", pid, chat] + ([account] if account else []),
+        p = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "ai.py"), "session", pid, chat] + ([account] if account else []),
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=self.env)
         ev, todo = [], list(sends)
         watchdog = threading.Timer(45, p.kill)       # a missing event fails the test instead of hanging it
@@ -345,6 +345,37 @@ class ClaudeHelper(unittest.TestCase):
     def test_cli_version(self):
         c = self.j("cli")
         self.assertEqual((c["ok"], c["path"], c["version"]), (True, FAKE, "9.9.9"))
+
+    def test_migrates_old_data_dir_once(self):
+        sys.path.insert(0, HERE)
+        import ai
+        old, new = os.path.join(self.tmp.name, "xdg", "ultimit", "claude"), os.path.join(self.tmp.name, "xdg", "ultimit", "ai")
+        os.makedirs(os.path.join(old, "accounts", "work"))
+        with open(os.path.join(old, "accounts.json"), "w") as f:
+            json.dump({"accounts": [{"id": "work", "name": "Work", "dir": os.path.join(old, "accounts", "work")},
+                                    {"id": "default", "name": "Mine", "dir": ""}]}, f)
+        self.assertTrue(ai.migrate_data_dir(old, new))
+        self.assertTrue(os.path.islink(old))
+        self.assertEqual(os.path.realpath(old), os.path.realpath(new))
+        with open(os.path.join(new, "accounts.json")) as f:
+            acc = json.load(f)["accounts"]
+        self.assertEqual([a["dir"] for a in acc], [os.path.join(new, "accounts", "work"), ""])
+        self.assertTrue(os.path.isdir(os.path.join(new, "accounts", "work")))
+        self.assertFalse(ai.migrate_data_dir(old, new))          # again: nothing to do
+        with open(os.path.join(new, "accounts.json")) as f:
+            self.assertEqual(json.load(f)["accounts"], acc)
+
+    def test_default_data_dir_moves_to_ai(self):
+        env = dict(self.env, XDG_DATA_HOME=os.path.join(self.tmp.name, "xdg"))
+        del env["ULTIMIT_CLAUDE_HOME"]
+        old = os.path.join(self.tmp.name, "xdg", "ultimit", "claude")
+        os.makedirs(old)
+        with open(os.path.join(old, "accounts.json"), "w") as f:
+            json.dump({"accounts": [{"id": "work", "name": "Work", "dir": os.path.join(old, "accounts", "work")}]}, f)
+        p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "ai.py"), "state"], capture_output=True, text=True, env=env)
+        st = json.loads(p.stdout)
+        self.assertEqual(st["dataDir"], os.path.join(self.tmp.name, "xdg", "ultimit", "ai"))
+        self.assertEqual(st["accounts"][0]["dir"], os.path.join(st["dataDir"], "accounts", "work"))
 
     def test_dirs(self):
         os.makedirs(os.path.join(self.home, "src", "b"))

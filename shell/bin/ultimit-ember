@@ -4,7 +4,7 @@
 # when its window closes.
 shell="${ULTIMIT_SHELL_DIR:-$(dirname "$(dirname "$(readlink -f "$0")")")}"
 cfg="$shell/ember-shell.qml"
-# Started from a launcher, PATH can lack Ultimit's bin dir: find qs like ultimit-claude.
+# Started from a launcher, PATH can lack Ultimit's bin dir: find qs like ultimit-ai.
 QS=$(command -v qs) || for q in "$shell/../bin/qs" "${ULTIMIT_DEPS:-$HOME/.local/ultimit-deps}/bin/qs"; do
 	[ -x "$q" ] && QS=$q && break
 done

@@ -273,8 +273,12 @@ add("apps", "ultimit-reel",
     S("M5 9H31V15", D), S("M5 9V31H9", D),
     P(cp(11, 15, 32, 24, 4, ("tl", "br")), A, "fill"),
     SOL("M23 21L31 27L23 33Z", A), S("M15 35H39", F))
-add("apps", "ultimit-claude",
+add("apps", "ultimit-ai",
     # a speech bubble with a spark in it: the assistant
+    P("M6 13L11 8H42V31L37 36H20L12 42V36H6Z", A, "fill"),
+    SOL("M24 13L26.2 19.8L33 22L26.2 24.2L24 31L21.8 24.2L15 22L21.8 19.8Z", F),
+    SOL("M35 12h3v3h-3z", A))
+add("apps", "ultimit-claude",   # the old name (CLAUDE became AI): kept one release for menus and pins that still use it
     P("M6 13L11 8H42V31L37 36H20L12 42V36H6Z", A, "fill"),
     SOL("M24 13L26.2 19.8L33 22L26.2 24.2L24 31L21.8 24.2L15 22L21.8 19.8Z", F),
     SOL("M35 12h3v3h-3z", A))

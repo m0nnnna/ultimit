@@ -57,7 +57,8 @@ Singleton {
         if (title === Config.gamesTitle) return "ultimit-games";
         if (title.endsWith("\u2014 MEMO")) return "ultimit-memo";   // "<name> - MEMO" (em dash)
         if (title === "IMAGE" || title.endsWith("\u2014 IMAGE")) return "ultimit-image";   // "<name> - IMAGE"
-        if (title === "CLAUDE" || title.endsWith("\u2014 CLAUDE")) return "ultimit-claude";   // "<chat> - CLAUDE"
+        if (title === "AI" || title.endsWith("\u2014 AI")) return "ultimit-ai";               // "<chat> - AI"
+        if (title === "CLAUDE" || title.endsWith("\u2014 CLAUDE")) return "ultimit-ai";   // before the rename
         if (title === "EMBER" || title.endsWith("\u2014 EMBER")) return "ultimit-ember";     // "<chat> - EMBER"
         const own = { DATA: "ultimit-data", CALC: "ultimit-calc", SHARES: "ultimit-shares", FIREWALL: "ultimit-firewall", DISKS: "ultimit-disks", TASKS: "ultimit-tasks", ITEMS: "ultimit-items",
                       BROADCAST: "ultimit-broadcast", STORE: "ultimit-store" };

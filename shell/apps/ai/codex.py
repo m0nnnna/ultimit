@@ -1,4 +1,4 @@
-"""codex.py - the Codex CLI's side of AI (stdlib only, no imports from claude.py): what its output means."""
+"""codex.py - the Codex CLI's side of AI (stdlib only, no imports from ai.py): what its output means."""
 import json
 import re
 import time

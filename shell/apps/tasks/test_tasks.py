@@ -101,7 +101,9 @@ class Windows(unittest.TestCase):
          dict(pid=13, ppid=10, cmd="/app/chromium/chrome_crashpad_handler --monitor", names={"chromium", "chrome_crashpad_handler"}),
          dict(pid=20, ppid=1, cmd="qs -p /opt/ultimit/shell", names={"qs"}),
          dict(pid=21, ppid=1, cmd="qs -p /x/claude-shell.qml", names={"qs", "quickshell"}),
-         dict(pid=22, ppid=1, cmd="qs -p /x/disks-shell.qml", names={"qs", "quickshell"})]
+         dict(pid=22, ppid=1, cmd="qs -p /x/disks-shell.qml", names={"qs", "quickshell"}),
+         dict(pid=23, ppid=1, cmd="qs -p /x/ai-shell.qml", names={"qs", "quickshell"}),
+         dict(pid=24, ppid=1, cmd="qs -p /x/email-shell.qml", names={"qs", "quickshell"})]
 
     def test_main_process_gets_all_titles(self):
         w = [{"app_id": "io.github.ungoogled_software.ungoogled_chromium", "title": "A"},
@@ -114,6 +116,11 @@ class Windows(unittest.TestCase):
         self.assertEqual(list(tk.match_windows(w, procs)), [21])
         self.assertEqual(tk.match_windows([{"app_id": "org.quickshell", "title": "Open File"}], procs), {})   # no guess
 
+    def test_short_app_titles(self):
+        procs = [dict(p, names=p["names"] | {"quickshell"}) for p in self.P]
+        for t in ("AI", "Fix the clock \u2014 AI"):
+            self.assertEqual(list(tk.match_windows([{"app_id": "org.quickshell", "title": t}], procs)), [23], t)
+
     def test_no_match(self):
         self.assertEqual(tk.match_windows([{"app_id": "nothing.here", "title": "x"}, {"app_id": "", "title": ""}], self.P), {})
 
@@ -124,6 +131,7 @@ class Windows(unittest.TestCase):
         self.assertTrue(c(2689, "qs", "qs -p /opt/ultimit/shell"))
         self.assertTrue(c(2667, "ultimit-shell", "/bin/sh /opt/ultimit/session/ultimit-shell"))
         self.assertFalse(c(7173, "qs", "/opt/ultimit/bin/qs -p /opt/ultimit/shell/claude-shell.qml -n -d"))
+        self.assertFalse(c(7174, "qs", "/opt/ultimit/bin/qs -p /opt/ultimit/shell/ai-shell.qml -n -d"))
         self.assertFalse(c(5, "firefox", "/usr/bin/firefox"))
 
 

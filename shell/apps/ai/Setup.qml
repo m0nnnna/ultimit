@@ -32,8 +32,8 @@ Column {
         width: parent.width; wrapMode: Text.Wrap
         visible: root.step !== "checking"
         text: root.step === "install"
-            ? "CLAUDE runs on Claude Code, Anthropic's own command-line Claude. It isn't installed for you yet. Installing it puts it in ~/.local/bin (no password needed) and it keeps itself up to date."
-            : "Add the account Claude should use. Each account keeps its own sign-in, settings and history, so a work and a personal account never mix. You pick the account per project."
+            ? "AI runs on Claude Code, Anthropic's own command-line Claude. It isn't installed for you yet. Installing it puts it in ~/.local/bin (no password needed) and it keeps itself up to date."
+            : "Add the account the AI should use. Each account keeps its own sign-in, settings and history, so a work and a personal account never mix. You pick the account per project."
         color: Theme.fg; font.family: Theme.ui; font.pixelSize: Theme.type.body
     }
     Row {

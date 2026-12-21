@@ -177,6 +177,7 @@ for b in "$P"/shell/bin/*; do ln -sfn "$b" "/usr/local/bin/$(basename "$b")"; do
 for d in "$P"/shell/apps/*/ultimit-*.desktop; do
 	sed "s|^Exec=ultimit-|Exec=$P/shell/bin/ultimit-|" "$d" >"/usr/share/applications/$(basename "$d")"
 done
+rm -f /usr/share/applications/ultimit-claude.desktop   # CLAUDE became AI (ultimit-ai.desktop)
 # NekoMail, the mail app (built into $P/nekomail by scripts/build-nekomail.sh): the nekomail
 # command, its menu entry (the mailto: handler; ultimit-session makes it the default when none is
 # set), icon, and the user unit that syncs mail in the background (ultimit-session starts it)

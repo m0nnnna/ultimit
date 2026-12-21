@@ -1,5 +1,5 @@
 // ChatSession.qml - the chat on screen in a ClaudeWindow: its history (items), and while Claude works,
-// the running `claude.py session` (Claude Code in stream-json mode) with what it streams back.
+// the running `ai.py session` (Claude Code in stream-json mode) with what it streams back.
 // load(project, chat) shows a chat ("" = a new one); send() starts or resumes Claude Code as needed.
 // The window keeps one per chat it has open or that is still working: switching chats leaves a
 // working one running (working); it says done() once it has nothing left to do, and is then let go.
@@ -12,7 +12,7 @@ Item {
 
     property string projectId: ""
     property string chatId: ""          // "" = a new chat, not saved until its first message
-    property var meta: ({})             // { title, account, session, ... } from claude.py
+    property var meta: ({})             // { title, account, session, ... } from ai.py
     property bool loading: false
     property bool busy: false           // a turn is running
     property bool live: proc !== null   // Claude Code is running for this chat

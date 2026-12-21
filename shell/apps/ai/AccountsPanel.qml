@@ -18,7 +18,7 @@ Rectangle {
     Keys.onEscapePressed: if (!login) host.overlay = ""
 
     // ---- signing in ----
-    property var login: null            // the running claude.py login process
+    property var login: null            // the running ai.py login process
     property string loginId: ""
     property string loginUrl: ""
     property bool askCode: false

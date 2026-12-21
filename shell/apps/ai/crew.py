@@ -4,7 +4,7 @@
   python3 -I crew.py <socket>        env AI_CREW_TOKEN
 
 The lead's CLI (Claude Code or Codex) starts this; it serves two tools, list_helpers and ask_helper, and
-asks the chat's own process (claude.py session) for each over a private Unix socket: one JSON line out,
+asks the chat's own process (ai.py session) for each over a private Unix socket: one JSON line out,
 {"token", "op": "list"|"ask", "helper", "task"}, one JSON line back, {"ok", "text"} or {"ok": false, "err"}.
 Calls run in threads, so a CLI calling two tools at once gets both answered; the chat itself runs the
 helpers one at a time."""

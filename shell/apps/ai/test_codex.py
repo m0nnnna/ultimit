@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Tests for Codex support in claude.py, against fixtures/fake-codex: python3 -I apps/claude/test_codex.py"""
+"""Tests for Codex support in ai.py, against fixtures/fake-codex: python3 -I apps/ai/test_codex.py"""
 import json
 import os
 import sys
@@ -7,7 +7,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import test_claude  # noqa: E402
+import test_ai as test_claude  # noqa: E402
 import codex  # noqa: E402
 
 # test_claude's setUp and helpers, without its tests (so they don't run again here)

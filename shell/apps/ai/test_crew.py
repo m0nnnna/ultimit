@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """Tests for chats with helpers (the crew), against fixtures/fake-claude and fake-codex:
-python3 -I apps/claude/test_crew.py"""
+python3 -I apps/ai/test_crew.py"""
 import json
 import os
 import socket
@@ -160,7 +160,7 @@ class HandOff(CrewBase):
 
     def drive(self, pid, text, until, then):
         """Run a chat by hand: send text, and when an event matches until(e), do then(proc). Returns the events."""
-        p = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "claude.py"), "session", pid, "new"],
+        p = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "ai.py"), "session", pid, "new"],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=self.env)
         ev = []
         watchdog = threading.Timer(45, p.kill)
@@ -264,7 +264,7 @@ class LeadPrompt(CrewBase):
         self.check(self.add_codex("Art"))
 
     def test_prompt_text(self):
-        import claude
+        import ai as claude
         p = claude.system_prompt({"id": "x", "name": "G", "dir": "/g", "notes": ""}, crew=[
             {"account": "art", "name": "Art", "provider": "codex", "goodAt": "pixel art"}])
         self.assertIn("You are the lead in this chat, with helpers you can hand work to (tools list_helpers and ask_helper):\n"

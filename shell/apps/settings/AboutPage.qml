@@ -92,7 +92,7 @@ Page {
         }
         ChamferButton {
             text: "Troubleshoot with Claude"
-            onClicked: Quickshell.execDetached([Quickshell.shellPath("bin/ultimit-claude"), "--troubleshoot"])
+            onClicked: Quickshell.execDetached([Quickshell.shellPath("bin/ultimit-ai"), "--troubleshoot"])
         }
     }
     Process {

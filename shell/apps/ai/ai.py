@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""claude.py - helper for CLAUDE, the Ultimit Claude app (stdlib only). Talks to the official Claude
+"""ai.py - helper for CLAUDE, the Ultimit Claude app (stdlib only). Talks to the official Claude
 Code CLI (`claude`); never to the API directly, and never stores a credential itself.
 
 Accounts: each account is its own Claude Code configuration directory (CLAUDE_CONFIG_DIR), so every
@@ -22,41 +22,41 @@ started with. Claude only ever sees its own chat: nothing reads the other chats'
 move to another project (chat-move); its Claude Code session is copied to where the new project's
 folder keeps it, since Claude Code files sessions by working directory.
 
-  claude.py state                        JSON {ok, cli, accounts[], projects[], dataDir}
-  claude.py cli                          JSON {ok, path, version, codex{path, version}}
-  claude.py install [codex]              JSON lines {ev: line|done}: Anthropic's installer, for this user
+  ai.py state                        JSON {ok, cli, accounts[], projects[], dataDir}
+  ai.py cli                          JSON {ok, path, version, codex{path, version}}
+  ai.py install [codex]              JSON lines {ev: line|done}: Anthropic's installer, for this user
                                          (codex: OpenAI's release build into ~/.local/bin)
-  claude.py account-add <name> [codex]   JSON {ok, account}      (a new, empty configuration dir)
-  claude.py account-default [codex]      JSON {ok, account}      (adds "My Claude Code" = ~/.claude, or
+  ai.py account-add <name> [codex]   JSON {ok, account}      (a new, empty configuration dir)
+  ai.py account-default [codex]      JSON {ok, account}      (adds "My Claude Code" = ~/.claude, or
                                          "My Codex" = ~/.codex)
-  claude.py account-goodat <id> <text>   JSON {ok}               what the account is good at (told to the lead)
-  claude.py account-rename <id> <name>   JSON {ok}
-  claude.py account-remove <id> [purge]  JSON {ok}               (purge: also delete its directory)
-  claude.py auth-status <id>             JSON {ok, loggedIn, method, email, org, raw}
-  claude.py login <id> [console]         JSON lines {ev: url|code|line|done}; a line on stdin is the
+  ai.py account-goodat <id> <text>   JSON {ok}               what the account is good at (told to the lead)
+  ai.py account-rename <id> <name>   JSON {ok}
+  ai.py account-remove <id> [purge]  JSON {ok}               (purge: also delete its directory)
+  ai.py auth-status <id>             JSON {ok, loggedIn, method, email, org, raw}
+  ai.py login <id> [console]         JSON lines {ev: url|code|line|done}; a line on stdin is the
                                          code the browser shows (when it cannot hand it back itself)
-  claude.py logout <id>                  JSON {ok, err}
-  claude.py project-save                 stdin: project JSON (no id: new)  -> JSON {ok, project}
-  claude.py project-remove <id>          JSON {ok}               (its chats go too)
-  claude.py chats <project>              JSON {ok, chats[]}      newest first
-  claude.py chat <project> <chat>        JSON {ok, meta, items[]}
-  claude.py chat-rename <project> <chat> <title>   JSON {ok}
-  claude.py chat-remove <project> <chat>           JSON {ok}
-  claude.py chat-move <project> <chat> <to>        JSON {ok, meta}  the chat goes to project <to>
-  claude.py chat-helpers <project> <chat> <id,id…>  JSON {ok, meta, crew}  set the chat's helpers
-  claude.py chat-account <project> <chat> <account> JSON {ok, meta}  carry on the chat with another account
+  ai.py logout <id>                  JSON {ok, err}
+  ai.py project-save                 stdin: project JSON (no id: new)  -> JSON {ok, project}
+  ai.py project-remove <id>          JSON {ok}               (its chats go too)
+  ai.py chats <project>              JSON {ok, chats[]}      newest first
+  ai.py chat <project> <chat>        JSON {ok, meta, items[]}
+  ai.py chat-rename <project> <chat> <title>   JSON {ok}
+  ai.py chat-remove <project> <chat>           JSON {ok}
+  ai.py chat-move <project> <chat> <to>        JSON {ok, meta}  the chat goes to project <to>
+  ai.py chat-helpers <project> <chat> <id,id…>  JSON {ok, meta, crew}  set the chat's helpers
+  ai.py chat-account <project> <chat> <account> JSON {ok, meta}  carry on the chat with another account
                                          (its Claude Code session is copied into that account's folder)
-  claude.py usage                        JSON {ok, accounts{id: usage}}  each account's plan limits as last
+  ai.py usage                        JSON {ok, accounts{id: usage}}  each account's plan limits as last
                                          reported (see Usage)
-  claude.py sysinfo                      JSON {ok, text}         the system summary (Markdown)
-  claude.py dirs <folder>                JSON {ok, dir, parent, dirs[{n, h}]}  the folders in a folder
+  ai.py sysinfo                      JSON {ok, text}         the system summary (Markdown)
+  ai.py dirs <folder>                JSON {ok, dir, parent, dirs[{n, h}]}  the folders in a folder
                                          (the project folder picker; ~ works)
-  claude.py paste-image                  JSON {ok, path, w, h} the image on the clipboard (or an image
+  ai.py paste-image                  JSON {ok, path, w, h} the image on the clipboard (or an image
                                          file copied in DATA), saved for sending; {ok:false, none:true}
                                          when the clipboard holds no image
-  claude.py add-image <file>             JSON {ok, path, w, h} the same for a file (dropped on the window)
-  claude.py drop-image <path>            JSON {ok} forget an image that wasn't sent
-  claude.py session <project> <chat|new> [account]
+  ai.py add-image <file>             JSON {ok, path, w, h} the same for a file (dropped on the window)
+  ai.py drop-image <path>            JSON {ok} forget an image that wasn't sent
+  ai.py session <project> <chat|new> [account]
                                          JSON lines (see Session; account: a new chat's, instead of the
                                          project's); stdin: JSON commands
                                          {op:send,text,sysinfo,images[paths]} {op:permit,rid,allow,always}
@@ -89,7 +89,8 @@ turns}, context{used, window, compactAt} (the last turn's prompt + reply, of the
 compactAt: COMPACT_WINDOW) and compactions (how often it was compacted). The window warns from these when
 it is time for a new chat.
 
-Environment: ULTIMIT_CLAUDE_HOME (data dir, default $XDG_DATA_HOME/ultimit/claude),
+Environment: ULTIMIT_AI_HOME or ULTIMIT_CLAUDE_HOME (data dir, default $XDG_DATA_HOME/ultimit/ai; the first run
+moves CLAUDE's old $XDG_DATA_HOME/ultimit/claude there and leaves a link behind),
 ULTIMIT_CLAUDE_BIN (the claude binary), ULTIMIT_CLAUDE_FAKE_SYSINFO (text, for tests).
 """
 import base64
@@ -112,8 +113,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I le
 import codex  # noqa: E402
 
 HOME = os.path.expanduser("~")
-DATA = os.environ.get("ULTIMIT_CLAUDE_HOME") or os.path.join(
-    os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share"), "ultimit", "claude")
+XDG_DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
+OLD_DATA = os.path.join(XDG_DATA, "ultimit", "claude")     # where CLAUDE (before it became AI) kept everything
+DATA = os.environ.get("ULTIMIT_AI_HOME") or os.environ.get("ULTIMIT_CLAUDE_HOME") or os.path.join(XDG_DATA, "ultimit", "ai")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local", "state"), "ultimit")
 
 # Nothing Claude Code reads from the environment comes from the desktop: credentials (ANTHROPIC_API_KEY,
@@ -167,6 +169,26 @@ def safe_id(s):
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", s or "") or s.startswith("."):
         raise ValueError("bad id")
     return s
+
+
+def migrate_data_dir(old, new):
+    """CLAUDE became AI: move its data dir to the new name (one rename, same filesystem), leave a link at the old
+    path for anything still pointing there, and point the accounts that live inside it at their new dirs.
+    Returns whether it moved anything; a second call does nothing."""
+    if os.path.lexists(new) or os.path.islink(old) or not os.path.isdir(old):
+        return False
+    os.makedirs(os.path.dirname(new), mode=0o700, exist_ok=True)
+    os.rename(old, new)
+    os.symlink(new, old)
+    p = os.path.join(new, "accounts.json")
+    a = load_json(p, None)
+    if isinstance(a, dict):
+        for x in a.get("accounts") or []:
+            d = x.get("dir") or ""
+            if d == old or d.startswith(old + "/"):
+                x["dir"] = new + d[len(old):]
+        save_json(p, a)
+    return True
 
 
 def accounts():
@@ -2051,6 +2073,11 @@ def main(argv):
         print(__doc__.strip())
         return 2
     c, a = argv[0], argv[1:]
+    if not (os.environ.get("ULTIMIT_AI_HOME") or os.environ.get("ULTIMIT_CLAUDE_HOME")):
+        try:
+            migrate_data_dir(OLD_DATA, DATA)
+        except OSError:
+            pass
     try:
         if c == "state":
             out(cmd_state())

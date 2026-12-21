@@ -267,8 +267,11 @@ def match_windows(windows, procs):
         ids = {p["pid"] for p in cand}
         roots = [p for p in cand if p["ppid"] not in ids and "--type=" not in p["cmd"] and "crashpad" not in p["cmd"].split(" ")[0]]
         if len(roots) > 1:
-            word = title.split(" ")[0].lower() if title else ""
-            roots = [p for p in roots if len(word) >= 3 and word in p["cmd"].lower()]
+            # the app's name: the title's first word ("DATA"), or its last after an em dash ("<chat> — AI");
+            # a short one ("AI") only counts as the name of an app's own <name>-shell.qml
+            words = {w.lower() for w in ((title.split(" ")[0] if title else ""), title.rsplit("\u2014", 1)[-1].strip() if "\u2014" in title else "") if w}
+            roots = [p for p in roots if any((len(w) >= 3 and w in p["cmd"].lower()) or ("/" + w + "-shell.qml") in p["cmd"].lower()
+                                             for w in words)]
         if len(roots) != 1:
             continue
         e = res.setdefault(roots[0]["pid"], {"app": app, "titles": []})

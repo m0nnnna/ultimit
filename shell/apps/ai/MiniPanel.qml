@@ -1,5 +1,5 @@
 // MiniPanel.qml - CLAUDE in the bottom-right corner: a small chat above the bottom bar, opened from the
-// Claude button in the tray cluster (top bar, components/bar -> ultimit-claude --mini). It talks to one project
+// Claude button in the tray cluster (top bar, components/bar -> ultimit-ai --mini). It talks to one project
 // ("This PC" unless a project is picked from its header menu); EXPAND carries the chat, still running,
 // into the full window (Claude.expand -> ClaudeWindow.adopt). Hiding it leaves a working chat running.
 // A layer-shell panel, so it sits above windows without a frame or a taskbar entry. Created by ClaudeApp.qml.
@@ -22,7 +22,7 @@ PanelWindow {
     color: "transparent"
     visible: Claude.miniShown
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.namespace: "ultimit-claude-mini"
+    WlrLayershell.namespace: "ultimit-ai-mini"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
 
     property string projectId: "system"
@@ -86,7 +86,7 @@ PanelWindow {
             Text {
                 id: title
                 x: 14; anchors.verticalCenter: parent.verticalCenter
-                text: "CLAUDE"
+                text: "AI"
                 color: Theme.accent; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 2
             }
             SmallLink {
@@ -164,14 +164,14 @@ PanelWindow {
                 visible: !!win.chat && win.chat.items.count === 0 && !win.chat.busy
                 Text {
                     width: parent.width; horizontalAlignment: Text.AlignHCenter
-                    text: !win.ready ? "CLAUDE ISN'T SET UP YET" : win.projectId === "system" ? "WHAT'S UP WITH THIS PC?" : "NEW CHAT"
+                    text: !win.ready ? "AI ISN'T SET UP YET" : win.projectId === "system" ? "WHAT'S UP WITH THIS PC?" : "NEW CHAT"
                     color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 2
                 }
                 Text {
                     width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
                     text: !win.ready ? "Open the full window (EXPAND) to install Claude Code and sign in."
                         : win.projectId === "system" ? "Ask anything about this PC. EXPAND opens this chat in the full window."
-                        : "Claude works in " + (win.proj ? win.proj.dir : "") + ". EXPAND opens this chat in the full window."
+                        : "The AI works in " + (win.proj ? win.proj.dir : "") + ". EXPAND opens this chat in the full window."
                     color: Theme.fg; font.family: Theme.ui; font.pixelSize: Theme.type.body
                 }
             }
@@ -193,8 +193,8 @@ PanelWindow {
                 readonly property bool isQuestion: !!win.chat && !!win.chat.ask && !!win.chat.ask.questions && win.chat.ask.questions.length > 0
                 Text {
                     width: parent.width; elide: Text.ElideRight
-                    text: askCol.isQuestion ? "CLAUDE HAS A QUESTION" + (win.chat.askQueue.length ? "   (+" + win.chat.askQueue.length + " MORE)" : "")
-                          : win.chat && win.chat.ask ? ("Claude wants to use " + win.chat.ask.tool).toUpperCase()
+                    text: askCol.isQuestion ? ((win.chat.ask && win.chat.ask.helper ? Claude.accountName(win.chat.ask.helper) : "AI") + " has a question").toUpperCase() + (win.chat.askQueue.length ? "   (+" + win.chat.askQueue.length + " MORE)" : "")
+                          : win.chat && win.chat.ask ? ((win.chat.ask.helper ? Claude.accountName(win.chat.ask.helper) : "AI") + " wants to use " + win.chat.ask.tool).toUpperCase()
                           + (win.chat.askQueue.length ? "   (+" + win.chat.askQueue.length + " MORE)" : "") : ""
                     color: Theme.warn; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6
                 }
@@ -239,7 +239,7 @@ PanelWindow {
                         background: null
                         padding: 9
                         color: Theme.fg; selectionColor: Theme.accent; selectedTextColor: Theme.onAccent
-                        placeholderText: win.projectId === "system" ? "Ask about this PC…" : "Ask Claude about " + (win.proj ? win.proj.name : "this project") + "…"
+                        placeholderText: win.projectId === "system" ? "Ask about this PC…" : "Ask AI about " + (win.proj ? win.proj.name : "this project") + "…"
                         placeholderTextColor: Theme.dim
                         font.family: Theme.ui; font.pixelSize: Theme.type.body
                         enabled: win.ready

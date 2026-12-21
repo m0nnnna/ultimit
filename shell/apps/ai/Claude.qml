@@ -1,7 +1,7 @@
 pragma Singleton
 
 // Claude.qml - state of CLAUDE, the Ultimit Claude app: Claude Code (the CLI it runs on), the accounts,
-// the projects, which window is open, and the helper (claude.py). One ClaudeWindow, see ClaudeApp.qml.
+// the projects, which window is open, and the helper (ai.py). One ClaudeWindow, see ClaudeApp.qml.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -9,7 +9,7 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    readonly property string helper: Quickshell.shellPath("apps/claude/claude.py")
+    readonly property string helper: Quickshell.shellPath("apps/ai/ai.py")
 
     // ---- Claude Code ----
     property string cliPath: ""
@@ -24,7 +24,7 @@ Singleton {
         });
     }
 
-    // ---- accounts and projects (claude.py state) ----
+    // ---- accounts and projects (ai.py state) ----
     property var accounts: []           // [{ id, name, dir, provider: claude|codex, goodAt }]  dir "" = ~/.claude or ~/.codex
     property var projects: []           // [{ id, name, dir, account, model, perm, notes, builtin? }]
     property bool defaultUsed: false    // an account already uses ~/.claude
@@ -107,7 +107,7 @@ Singleton {
     }
 
     Component.onCompleted: { checkCli(); reload(); loadUsage(); }
-    // Re-check every 6 h: picks up a new version and lets claude.py run `claude update` (it only
+    // Re-check every 6 h: picks up a new version and lets ai.py run `claude update` (it only
     // updates itself in interactive sessions, never under -p).
     Timer { interval: 6 * 3600 * 1000; repeat: true; running: true; onTriggered: root.checkCli() }
 

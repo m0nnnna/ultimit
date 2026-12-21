@@ -68,7 +68,7 @@ Rectangle {
         Label_ { text: "Name"; visible: !root.builtin }
         Entry { id: nameE; Layout.fillWidth: true; visible: !root.builtin; text: root.project && root.project.name ? root.project.name : ""; placeholder: "e.g. ultimit" }
 
-        Label_ { text: "Folder Claude works in"; visible: !root.builtin }
+        Label_ { text: "Folder the AI works in"; visible: !root.builtin }
         RowLayout {
             visible: !root.builtin
             Layout.fillWidth: true
@@ -143,7 +143,7 @@ Rectangle {
             font.family: Theme.ui; font.pixelSize: Theme.type.label
         }
 
-        Label_ { text: "Without asking, Claude may" }
+        Label_ { text: "Without asking, the AI may" }
         Flow {
             Layout.fillWidth: true
             spacing: 6
@@ -160,16 +160,16 @@ Rectangle {
         }
         Text {
             Layout.fillWidth: true; wrapMode: Text.Wrap
-            text: ({ default: "Claude asks before it edits a file or runs a command; you answer in the chat.",
-                     acceptEdits: "Claude edits files in the project folder freely and asks before running other commands.",
+            text: ({ default: "It asks before it edits a file or runs a command; you answer in the chat.",
+                     acceptEdits: "It edits files in the project folder freely and asks before running other commands.",
                      auto: "Claude Code's own safety check decides what is fine to run and asks you about the rest.",
-                     plan: "Claude only reads and plans; it changes nothing.",
-                     bypassPermissions: "Claude runs anything without asking. Only for a folder you can afford to lose." })[root.perm] || ""
+                     plan: "It only reads and plans; it changes nothing.",
+                     bypassPermissions: "It runs anything without asking. Only for a folder you can afford to lose." })[root.perm] || ""
             color: root.perm === "bypassPermissions" ? Theme.warn : Theme.dim
             font.family: Theme.ui; font.pixelSize: Theme.type.label
         }
 
-        Label_ { text: root.builtin ? "Notes about this PC (Claude reads them in every chat)" : "Notes (Claude reads them in every chat in this project)" }
+        Label_ { text: root.builtin ? "Notes about this PC (the AI reads them in every chat)" : "Notes (Claude reads them in every chat in this project)" }
         Rectangle {
             Layout.fillWidth: true; Layout.preferredHeight: 110
             color: Theme.field

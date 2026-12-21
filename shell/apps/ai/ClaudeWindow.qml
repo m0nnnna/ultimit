@@ -17,7 +17,7 @@ import "../data" as DataApp
 FloatingWindow {
     id: win
 
-    title: (chat.meta.title ? chat.meta.title + " — " : "") + "CLAUDE"
+    title: (chat.meta.title ? chat.meta.title + " — " : "") + "AI"
     implicitWidth: 1180
     implicitHeight: 780
     minimumSize: Qt.size(760, 480)
@@ -43,7 +43,7 @@ FloatingWindow {
     readonly property bool ready: Claude.cliPath !== "" && Claude.accounts.length > 0
     readonly property bool canSend: ready && !chat.busy && !chat.loading && (input.text.trim() !== "" || attachments.length > 0)
 
-    // ---- images to send with the next message: [{path, w, h}] (claude.py keeps the files) ----
+    // ---- images to send with the next message: [{path, w, h}] (ai.py keeps the files) ----
     property var attachments: []
     property string attachNote: ""          // why the last paste or drop didn't attach
     function addAttachment(o) {
@@ -206,7 +206,7 @@ FloatingWindow {
         const at = c && c.compactAt ? c.compactAt : 120000;
         if (chat.compactions > 0)
             return "This chat was compacted" + (chat.compactions > 1 ? " " + chat.compactions + " times" : "")
-                   + ": Claude works from a summary of it now. For the next thing, a new chat is sharper and cheaper.";
+                   + ": the AI works from a summary of it now. For the next thing, a new chat is sharper and cheaper.";
         if (c && c.used >= at * 2 / 3)
             return "This chat is long (" + tokens(c.used) + " tokens): every message re-sends all of it, and it compacts at "
                    + tokens(at) + ". Start a new chat for the next topic.";
@@ -228,7 +228,7 @@ FloatingWindow {
         for (let i = 0; i < chat.items.count; i++) {
             const it = chat.items.get(i);
             if (it.k === "user") out.push("**You:** " + it.text);
-            else if (it.k === "claude") out.push("**Claude:** " + it.text);
+            else if (it.k === "claude") out.push("**AI:** " + it.text);
             else if (it.k === "tool") out.push("`" + it.name + "` " + it.summary);
         }
         return out.join("\n\n");
@@ -427,7 +427,7 @@ FloatingWindow {
                     spacing: 10
 
                     Text {
-                        text: "[ CLAUDE ]"
+                        text: "[ AI ]"
                         color: Theme.fg; font.family: Theme.display; font.pixelSize: Theme.ds(15); font.letterSpacing: Theme.dt(3)
                     }
                     Text {
@@ -687,8 +687,8 @@ FloatingWindow {
                             Text {
                                 width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
                                 text: win.projectId === "system"
-                                    ? "Describe the problem. Claude gets a summary of this PC (Ultimit version, graphics, monitors, recent errors) with your first message, can read the logs, and asks before it changes anything."
-                                    : "Claude works in " + win.tilde(win.proj ? win.proj.dir : "") + " and keeps to this project's notes. Chats stay in the list on the left, so you can pick one up later."
+                                    ? "Describe the problem. The AI gets a summary of this PC (Ultimit version, graphics, monitors, recent errors) with your first message, can read the logs, and asks before it changes anything."
+                                    : "The AI works in " + win.tilde(win.proj ? win.proj.dir : "") + " and keeps to this project's notes. Chats stay in the list on the left, so you can pick one up later."
                                 color: Theme.fg; font.family: Theme.ui; font.pixelSize: Theme.type.body
                             }
                         }
@@ -872,7 +872,7 @@ FloatingWindow {
                                     padding: 10
                                     color: Theme.fg; selectionColor: Theme.accent; selectedTextColor: Theme.onAccent
                                     placeholderText: win.projectId === "system" ? "Describe what's wrong, or ask anything about this PC…"
-                                                                                 : "Ask Claude about " + (win.proj ? win.proj.name : "this project") + "…"
+                                                                                 : "Ask AI about " + (win.proj ? win.proj.name : "this project") + "…"
                                     placeholderTextColor: Theme.dim
                                     font.family: Theme.ui; font.pixelSize: Theme.type.body
                                     enabled: win.ready
