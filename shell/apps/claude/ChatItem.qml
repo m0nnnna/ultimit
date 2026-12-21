@@ -1,5 +1,6 @@
 // ChatItem.qml - one entry in a CLAUDE chat: your message, Claude's reply (Markdown, selectable),
-// a tool Claude ran (click for its output), or a note (permission answers, errors). Images you sent
+// a tool Claude ran (click for its output), a note (permission answers, errors), or the head of a
+// helper's block (k "helper": who, the task, how it went; click folds the helper's own items away). Images you sent
 // show as thumbnails in your message; click one to open it in IMAGE. Right-click asks
 // for a menu: menu(x, y, link) in the item, with the link under the pointer if there is one.
 import QtQuick
@@ -8,7 +9,11 @@ import "../.."
 
 Item {
     id: root
-    property string k: ""               // user | claude | tool | note
+    property string k: ""               // user | claude | tool | note | helper
+    property string by: ""              // a helper's work: that helper's account id
+    property bool hidden: false         // folded away inside a helper's block
+    property bool collapsed: false      // helper: its block is folded
+    signal toggled()
     property string text: ""
     property string name: ""            // tool name
     property string summary: ""         // tool: what it ran on
@@ -32,9 +37,48 @@ Item {
         onTapped: pt => root.menu(pt.position.x, pt.position.y, root.k === "claude" ? reply.hoveredLink : "")
     }
 
-    implicitHeight: k === "user" ? userBox.height : k === "claude" ? reply.implicitHeight
-                  : k === "tool" ? toolCol.implicitHeight : noteT.implicitHeight + 4
+    implicitHeight: hidden ? 0 : k === "user" ? userBox.height : k === "claude" ? reply.implicitHeight
+                  : k === "tool" ? toolCol.implicitHeight : k === "helper" ? helperCol.implicitHeight : noteT.implicitHeight + 4
     height: implicitHeight
+    visible: !hidden
+
+    // a helper's work sits behind a thin rule
+    Rectangle { visible: root.by !== "" && root.k !== "helper"; x: -12; width: 2; height: parent.height; color: Theme.dim; opacity: 0.5 }
+
+    // ---- the head of a helper's block
+    Column {
+        id: helperCol
+        visible: root.k === "helper"
+        width: parent.width
+        spacing: 4
+        Item {
+            width: parent.width; height: 24
+            Rectangle {
+                width: 8; height: 8; anchors.verticalCenter: parent.verticalCenter
+                color: root.status === "error" ? Theme.bad : root.status === "ok" ? Theme.ok : Theme.accent
+            }
+            Text {
+                id: helperName
+                x: 16; anchors.verticalCenter: parent.verticalCenter
+                text: (root.collapsed ? "▸ " : "▾ ") + (root.name + (root.status === "run" ? " is working" : root.status === "error" ? " couldn't finish" : " finished")).toUpperCase()
+                color: root.status === "error" ? Theme.bad : Theme.accent
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.4
+            }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggled() }
+        }
+        Text {
+            x: 16; width: parent.width - 16
+            wrapMode: Text.Wrap; maximumLineCount: root.collapsed ? 2 : 8; elide: Text.ElideRight
+            text: root.k === "helper" ? root.text : ""
+            color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
+        }
+        Text {
+            visible: root.collapsed && root.status === "error" && root.out !== ""
+            x: 16; width: parent.width - 16; wrapMode: Text.Wrap
+            text: root.k === "helper" ? root.out : ""
+            color: Theme.bad; font.family: Theme.mono; font.pixelSize: Theme.type.label
+        }
+    }
 
     // ---- you
     Rectangle {
@@ -163,7 +207,7 @@ Item {
         id: noteT
         visible: root.k === "note"
         width: parent.width; wrapMode: Text.Wrap
-        text: root.k === "note" ? (root.kind === "error" ? "⚠ " : "") + root.text : ""
+        text: root.k === "note" ? (root.kind === "error" ? "⚠ " : root.kind === "denied" ? "⊘ " : "") + root.text : ""
         color: root.kind === "error" ? Theme.bad : Theme.dim
         font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.6
     }

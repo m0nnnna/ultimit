@@ -43,6 +43,7 @@ folder keeps it, since Claude Code files sessions by working directory.
   claude.py chat-rename <project> <chat> <title>   JSON {ok}
   claude.py chat-remove <project> <chat>           JSON {ok}
   claude.py chat-move <project> <chat> <to>        JSON {ok, meta}  the chat goes to project <to>
+  claude.py chat-helpers <project> <chat> <id,id…>  JSON {ok, meta, crew}  set the chat's helpers
   claude.py chat-account <project> <chat> <account> JSON {ok, meta}  carry on the chat with another account
                                          (its Claude Code session is copied into that account's folder)
   claude.py usage                        JSON {ok, accounts{id: usage}}  each account's plan limits as last
@@ -711,6 +712,8 @@ def cmd_project_save(o):
              "effort": o.get("effort", ""), "notes": o.get("notes", ""),
              "helpers": [h for h in o.get("helpers") or [] if isinstance(h, str)]}
         if pid and any(x["id"] == pid for x in ps):
+            if "helpers" not in o:      # a save that doesn't name helpers keeps the project's
+                p["helpers"] = [x for x in ps if x["id"] == pid][0].get("helpers") or []
             ps = [p if x["id"] == pid else x for x in ps]
         else:
             p["id"] = slug(p["name"])[:24] + "-" + secrets.token_hex(2)
@@ -815,6 +818,38 @@ def session_files(a, sid):
             if os.path.exists(p):
                 found.append((p, os.path.join("projects", d, name)))
     return found
+
+
+def clean_helpers(lead, hs):
+    """A chat's helpers: known accounts only, never the lead, each once."""
+    seen, keep = {lead}, []
+    for h in hs:
+        aid = h.get("account") if isinstance(h, dict) else None
+        if aid and aid not in seen and account(aid):
+            seen.add(aid)
+            keep.append({"account": aid, "session": h.get("session") or ""})
+    return keep
+
+
+def crew_of(meta):
+    """A chat's helpers as the window and the lead see them: [{account, name, provider, goodAt}]."""
+    out_ = []
+    for h in meta.get("helpers") or []:
+        a = account(h["account"])
+        if a:
+            out_.append({"account": a["id"], "name": a.get("name", ""), "provider": provider(a), "goodAt": good_at(a)})
+    return out_
+
+
+def cmd_chat_helpers(pid, cid, ids):
+    """Set a chat's helpers while it isn't running (a running one takes {op: crew})."""
+    m = load_json(chat_meta_path(pid, safe_id(cid)), None)
+    if m is None:
+        return {"ok": False, "err": "No such chat"}
+    old = {h.get("account"): h for h in m.get("helpers") or [] if isinstance(h, dict)}
+    m["helpers"] = clean_helpers(m.get("account", ""), [old.get(i) or {"account": i} for i in ids if i])
+    save_json(chat_meta_path(pid, safe_id(cid)), m)
+    return {"ok": True, "meta": m, "crew": crew_of(m)}
 
 
 def cmd_chat_account(pid, cid, aid):
@@ -1291,23 +1326,10 @@ class Session:
 
     # -- the crew: helpers the lead can hand work to
     def clean_helpers(self, hs):
-        """Known accounts only, never the lead, each once."""
-        seen, keep = {self.meta.get("account", "")}, []
-        for h in hs:
-            aid = h.get("account") if isinstance(h, dict) else None
-            if aid and aid not in seen and account(aid):
-                seen.add(aid)
-                keep.append({"account": aid, "session": h.get("session") or ""})
-        return keep
+        return clean_helpers(self.meta.get("account", ""), hs)
 
     def crew(self):
-        """The helpers as the window and the lead see them."""
-        out_ = []
-        for h in self.meta.get("helpers") or []:
-            a = account(h["account"])
-            if a:
-                out_.append({"account": a["id"], "name": a.get("name", ""), "provider": provider(a), "goodAt": good_at(a)})
-        return out_
+        return crew_of(self.meta)
 
     def lead_crew(self):
         """The crew the lead's prompt names (a helper leads nothing)."""
@@ -2062,6 +2084,8 @@ def main(argv):
             out(cmd_chat(a[0], a[1]))
         elif c == "chat-rename":
             out(cmd_chat_rename(a[0], a[1], a[2]))
+        elif c == "chat-helpers":
+            out(cmd_chat_helpers(a[0], a[1], (a[2] if len(a) > 2 else "").split(",")))
         elif c == "chat-account":
             out(cmd_chat_account(a[0], a[1], a[2]))
         elif c == "chat-move":

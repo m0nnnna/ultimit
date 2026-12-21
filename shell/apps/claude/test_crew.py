@@ -59,6 +59,24 @@ class Crew(CrewBase):
         self.session(pid, chat, {"op": "crew", "helpers": [art["id"]]})
         self.assertEqual(self.j("chat", pid, chat)["meta"]["helpers"], [{"account": art["id"], "session": "thread-1"}])
 
+    def test_saving_a_project_without_helpers_keeps_them(self):
+        lead, art = self.add_logged_in("Work"), self.add_codex("Art")
+        pid = self.project(lead, [art])
+        self.j("project-save", stdin=json.dumps({"id": pid, "name": "G2", "dir": self.proj_dir, "account": lead["id"]}))
+        p = [x for x in self.j("state")["projects"] if x["id"] == pid][0]
+        self.assertEqual((p["name"], p["helpers"]), ("G2", [art["id"]]))
+
+    def test_chat_helpers_cmd(self):
+        lead, art = self.add_logged_in("Work"), self.add_codex("Art")
+        pid = self.project(lead)
+        chat = self.started(self.session(pid, "new", {"op": "send", "text": "hi"}))["chat"]
+        r = self.j("chat-helpers", pid, chat, ",".join([art["id"], "nope", lead["id"]]))
+        self.assertTrue(r["ok"])
+        self.assertEqual([h["account"] for h in r["crew"]], [art["id"]])
+        self.assertEqual(self.j("chat", pid, chat)["meta"]["helpers"], [{"account": art["id"], "session": ""}])
+        self.assertEqual(self.j("chat-helpers", pid, chat, "")["crew"], [])
+        self.assertFalse(self.j("chat-helpers", pid, "nochat", "")["ok"])
+
     def test_old_chat_meta_has_no_helpers(self):
         lead = self.add_logged_in("Work")
         pid = self.project(lead)

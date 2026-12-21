@@ -15,18 +15,26 @@ Singleton {
     property string cliPath: ""
     property string cliVersion: ""
     property bool cliChecked: false
-    function checkCli() { run(["cli"], o => { root.cliPath = o.path || ""; root.cliVersion = o.version || ""; root.cliChecked = true; }); }
+    property string codexPath: ""       // the Codex CLI, for Codex accounts
+    property string codexVersion: ""
+    function checkCli() {
+        run(["cli"], o => {
+            root.cliPath = o.path || ""; root.cliVersion = o.version || ""; root.cliChecked = true;
+            root.codexPath = (o.codex || {}).path || ""; root.codexVersion = (o.codex || {}).version || "";
+        });
+    }
 
     // ---- accounts and projects (claude.py state) ----
-    property var accounts: []           // [{ id, name, dir }]  dir "" = the usual ~/.claude
+    property var accounts: []           // [{ id, name, dir, provider: claude|codex, goodAt }]  dir "" = ~/.claude or ~/.codex
     property var projects: []           // [{ id, name, dir, account, model, perm, notes, builtin? }]
     property bool defaultUsed: false    // an account already uses ~/.claude
+    property bool defaultCodexUsed: false   // an account already uses ~/.codex
     property var status: ({})           // account id -> { loggedIn, method, email, org } (or { checking: true })
     property bool loaded: false
     function reload(cb) {
         run(["state"], o => {
             if (!o.ok) return;
-            root.accounts = o.accounts; root.projects = o.projects; root.defaultUsed = o.defaultUsed;
+            root.accounts = o.accounts; root.projects = o.projects; root.defaultUsed = o.defaultUsed; root.defaultCodexUsed = !!o.defaultCodexUsed;
             root.loaded = true;
             for (const a of o.accounts) if (!(a.id in root.status)) root.checkAccount(a.id);
             if (cb) cb();

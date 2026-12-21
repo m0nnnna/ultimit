@@ -21,6 +21,8 @@ Column {
         if (k === "five_hour") return "SESSION";
         if (k === "seven_day") return "WEEK";
         if (k.startsWith("seven_day_")) return "WEEK · " + k.substring(10).toUpperCase();
+        const m = /^w(\d+)m$/.exec(k);           // Codex windows of other lengths
+        if (m) return +m[1] % 1440 === 0 ? (+m[1] / 1440) + " DAYS" : +m[1] % 60 === 0 ? (+m[1] / 60) + " H" : m[1] + " MIN";
         return k.replace(/_/g, " ").toUpperCase();
     }
     function resetText(t) {

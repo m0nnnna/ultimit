@@ -19,6 +19,7 @@ Rectangle {
     property string model: project && project.model ? project.model : ""
     property string perm: project && project.perm ? project.perm : "default"
     property string effort: project && project.effort ? project.effort : ""
+    property var helpers: project && project.helpers ? project.helpers.slice() : []   // new chats start with these
     property string err: ""
     property bool confirmRemove: false
 
@@ -28,7 +29,8 @@ Rectangle {
 
     function save() {
         const o = { id: isNew ? "" : project.id, name: nameE.text, dir: dirE.text.replace(/^~(?=\/|$)/, Quickshell.env("HOME")),
-                    account: account, model: modelE.text.trim(), perm: perm, effort: effort, notes: notes.text };
+                    account: account, model: modelE.text.trim(), perm: perm, effort: effort, notes: notes.text,
+                    helpers: helpers.filter(h => h !== account) };
         Claude.saveProject(o, r => {
             if (!r.ok) { root.err = r.err; return; }
             root.host.overlay = "";
@@ -84,6 +86,21 @@ Rectangle {
                     required property var modelData
                     text: modelData.name; sel: root.account === modelData.id
                     onClicked: root.account = modelData.id
+                }
+            }
+        }
+
+        Label_ { text: "Helpers for new chats" }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 6
+            Repeater {
+                model: Claude.accounts.filter(a => a.id !== root.account)
+                delegate: Chip {
+                    required property var modelData
+                    text: modelData.name + (modelData.provider === "codex" ? " · Codex" : "")
+                    sel: root.helpers.indexOf(modelData.id) >= 0
+                    onClicked: root.helpers = sel ? root.helpers.filter(h => h !== modelData.id) : root.helpers.concat([modelData.id])
                 }
             }
         }

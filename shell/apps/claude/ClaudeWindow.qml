@@ -105,14 +105,39 @@ FloatingWindow {
     function stopChat(c) { c.stopProc(); c.busy = false; c.ask = null; c.askQueue = []; c.pending = []; }
 
     // ---- the account the open chat uses ----
+    function kindOf(id) { const a = Claude.account(id); return a ? (a.provider || "claude") : "claude"; }
+    function kindLabel(k) { return k === "codex" ? "Codex" : "Claude"; }
+    // who is asking: the helper an ask came from, or the lead
+    function asker(a) { return a ? (Claude.accountName(a.helper || win.accountId) || "Claude") : ""; }
     function accountMenu(from, x, y) {
-        const items = Claude.accounts.map(a => ({
+        // a chat that has started carries on only with an account of the same kind (Claude Code sessions can be
+        // copied between Claude accounts; Codex threads can't move)
+        const started = chat.chatId !== "";
+        const items = Claude.accounts.filter(a => !started || a.id === win.accountId
+                                                    || (kindOf(win.accountId) === "claude" && (a.provider || "claude") === "claude"))
+            .map(a => ({
             id: "acc:" + a.id,
-            label: a.name + ((Claude.status[a.id] || {}).loggedIn ? "" : "  (not signed in)"),
+            label: a.name + "  (" + kindLabel(a.provider) + ")" + ((Claude.status[a.id] || {}).loggedIn ? "" : "  (not signed in)"),
             hint: a.id === win.accountId ? "✓" : "",
             disabled: a.id === win.accountId || chat.working }));
+        if (started && kindOf(win.accountId) !== "claude")
+            items.push({ id: "newchat", label: "Start a new chat to change the lead" });
         items.push({ kind: "sep" }, { id: "accounts", label: "Manage accounts…" });
         popMenu(items, from, x, y, {});
+    }
+    // ---- the open chat's helpers ----
+    function helperMenu(from, x, y) {
+        const have = chat.crew.map(h => h.account);
+        const items = Claude.accounts.filter(a => a.id !== win.accountId && have.indexOf(a.id) < 0).map(a => ({
+            id: "helper:" + a.id,
+            label: a.name + "  (" + kindLabel(a.provider) + ")" + ((Claude.status[a.id] || {}).loggedIn ? "" : "  (not signed in)") }));
+        if (items.length) items.push({ kind: "sep" });
+        items.push({ id: "accounts", label: items.length ? "Manage accounts…" : "Add another account…" });
+        popMenu(items, from, x, y, {});
+    }
+    function helperRowMenu(from, h, x, y) {
+        popMenu([{ id: "unhelper:" + h.account, label: "Remove " + h.name + " from this chat",
+                   disabled: chat.helperBusy === h.account }], from, x, y, {});
     }
     function useAccount(aid) {
         const c = chat;
@@ -281,6 +306,8 @@ FloatingWindow {
         const c = menuCtx || {};
         menuCtx = null;
         if (id.startsWith("acc:")) { useAccount(id.substring(4)); return; }
+        if (id.startsWith("helper:")) { chat.setCrew(chat.crew.map(h => h.account).concat([id.substring(7)])); return; }
+        if (id.startsWith("unhelper:")) { chat.setCrew(chat.crew.map(h => h.account).filter(a => a !== id.substring(9))); return; }
         if (id.startsWith("move:")) { moveChat(c.chat, id.substring(5)); return; }
         switch (id) {
         case "copysel": copy(c.sel); break;
@@ -442,6 +469,41 @@ FloatingWindow {
                         usage: Claude.usage[win.accountId] || null
                     }
 
+                    // helpers: other accounts the lead (the account above) hands parts of the work to
+                    RowLayout {
+                        Layout.fillWidth: true; Layout.topMargin: 6
+                        SectionLabel { text: "Helpers"; Layout.fillWidth: true }
+                        SmallLink { id: addHelper; text: "+ Add"; onClicked: win.helperMenu(addHelper, 0, addHelper.height) }
+                    }
+                    Text {
+                        visible: chat.crew.length === 0
+                        Layout.fillWidth: true; wrapMode: Text.Wrap
+                        text: "None. Add another account and the lead can hand it the parts it's best at."
+                        color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
+                    }
+                    Repeater {
+                        model: chat.crew
+                        delegate: ColumnLayout {
+                            id: helperBox
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: 2
+                            SideRow {
+                                id: helperRow
+                                Layout.fillWidth: true
+                                text: helperBox.modelData.name + (chat.helperBusy === helperBox.modelData.account ? "   ·   working" : "")
+                                sub: win.kindLabel(helperBox.modelData.provider) + " · " + helperBox.modelData.goodAt
+                                onClicked: win.helperRowMenu(helperRow, helperBox.modelData, 0, helperRow.height)
+                                onMenu: (x, y) => win.helperRowMenu(helperRow, helperBox.modelData, x, y)
+                            }
+                            UsageMeters {
+                                Layout.fillWidth: true
+                                visible: !!Claude.usage[helperBox.modelData.account]
+                                usage: Claude.usage[helperBox.modelData.account] || null
+                            }
+                        }
+                    }
+
                     // projects
                     RowLayout {
                         Layout.fillWidth: true; Layout.topMargin: 6
@@ -568,7 +630,7 @@ FloatingWindow {
                             anchors.fill: parent
                             anchors.leftMargin: 18; anchors.rightMargin: 8
                             topMargin: 16; bottomMargin: 16
-                            spacing: 10
+                            spacing: 0                      // each item brings its own gap, so folded ones leave none
                             boundsBehavior: Flickable.StopAtBounds
                             model: chat.items
                             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -579,9 +641,13 @@ FloatingWindow {
                             delegate: ChatItem {
                                 id: chatItem
                                 required property var model
+                                required property int index
                                 width: convo.width - 14
+                                height: model.hidden ? 0 : implicitHeight + 10
                                 k: model.k; text: model.text; name: model.name; summary: model.summary
                                 status: model.status; out: model.out; kind: model.kind; sysinfo: model.sysinfo; images: model.images
+                                by: model.by; hidden: model.hidden; collapsed: model.collapsed
+                                onToggled: chat.toggleHelper(index)
                                 onMenu: (x, y, link) => win.itemMenu(chatItem, x, y, link)
                             }
                             footer: Column {
@@ -643,7 +709,7 @@ FloatingWindow {
                             readonly property bool isQuestion: !!chat.ask && !!chat.ask.questions && chat.ask.questions.length > 0
                             Text {
                                 visible: askCol.isQuestion
-                                text: "CLAUDE HAS A QUESTION" + (chat.askQueue.length ? "   (+" + chat.askQueue.length + " MORE)" : "")
+                                text: (win.asker(chat.ask) + " has a question").toUpperCase() + (chat.askQueue.length ? "   (+" + chat.askQueue.length + " MORE)" : "")
                                 color: Theme.warn; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.8
                             }
                             QuestionPanel {
@@ -655,7 +721,7 @@ FloatingWindow {
                             }
                             Text {
                                 visible: !askCol.isQuestion
-                                text: chat.ask ? ("Claude wants to use " + chat.ask.tool).toUpperCase() + (chat.askQueue.length ? "   (+" + chat.askQueue.length + " MORE)" : "") : ""
+                                text: chat.ask ? (win.asker(chat.ask) + " wants to use " + chat.ask.tool).toUpperCase() + (chat.askQueue.length ? "   (+" + chat.askQueue.length + " MORE)" : "") : ""
                                 color: Theme.warn; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.8
                             }
                             Text {

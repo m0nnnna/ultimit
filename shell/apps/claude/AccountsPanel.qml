@@ -1,6 +1,7 @@
-// AccountsPanel.qml - CLAUDE's accounts: add, sign in / out, rename, remove, and pick the one the open
-// project uses. Signing in runs `claude auth login` in the account's own folder; the browser opens and
-// normally hands the login back by itself, otherwise it shows a code to paste here.
+// AccountsPanel.qml - the accounts (Claude and Codex): add, sign in / out, rename, remove, say what each is
+// good at, and pick the one the open project uses. Claude: `claude auth login` in the account's own folder;
+// the browser opens and normally hands the login back by itself, otherwise it shows a code to paste here.
+// Codex: `codex login --device-auth`; the page asks for the code shown here.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -21,13 +22,17 @@ Rectangle {
     property string loginId: ""
     property string loginUrl: ""
     property bool askCode: false
+    property string showCode: ""        // Codex: the code to type on the sign-in page
     property string loginMsg: ""
     property string loginErr: ""
     function signIn(id, console_) {
         cancelLogin();
-        loginId = id; loginUrl = ""; askCode = false; loginMsg = "Opening the sign-in page in your browser…"; loginErr = "";
+        const codex = (Claude.account(id) || {}).provider === "codex";
+        loginId = id; loginUrl = ""; askCode = false; showCode = "";
+        loginMsg = codex ? "Getting a sign-in code from OpenAI…" : "Opening the sign-in page in your browser…"; loginErr = "";
         login = Claude.stream(["login", id].concat(console_ ? ["console"] : []), o => {
-            if (o.ev === "url") root.loginUrl = o.url;
+            if (o.ev === "url") { root.loginUrl = o.url; if (codex) { Qt.openUrlExternally(o.url); root.loginMsg = "Sign in on the page that opened, then enter the code below there."; } }
+            else if (o.ev === "code" && o.code) root.showCode = o.code;
             else if (o.ev === "code") root.askCode = true;
             else if (o.ev === "line") root.loginMsg = o.text;
             else if (o.ev === "done") {
@@ -42,9 +47,25 @@ Rectangle {
     }
     function cancelLogin() { if (login) { login.onEvent = null; login.running = false; login = null; } loginId = ""; loginErr = ""; }
     Component.onDestruction: cancelLogin()
+    function add(kind) {
+        if (newName.text.trim() === "") return;
+        Claude.run(["account-add", newName.text, kind], o => { newName.text = ""; if (o.ok) Claude.reload(() => root.signIn(o.account.id, false)); });
+    }
 
     property string renaming: ""
     property string removing: ""
+    property string goodAtEdit: ""
+
+    // Codex isn't installed: install OpenAI's build for this user
+    property var installing: null
+    property string installMsg: ""
+    function installCodex() {
+        installMsg = "Installing Codex…";
+        installing = Claude.stream(["install", "codex"], o => {
+            if (o.ev === "line") root.installMsg = o.text;
+            else if (o.ev === "done") { root.installing = null; root.installMsg = o.ok ? "" : o.err; Claude.checkCli(); }
+        });
+    }
 
     ColumnLayout {
         id: col
@@ -58,7 +79,7 @@ Rectangle {
         }
         Text {
             Layout.fillWidth: true; wrapMode: Text.Wrap
-            text: "Each account is its own Claude Code folder with its own sign-in, settings and history. "
+            text: "Each account is its own Claude Code or Codex folder with its own sign-in, settings and history. "
                 + (root.host.proj ? "\"" + root.host.proj.name + "\" uses the one marked USED HERE; its older chats keep the account they started with." : "")
             color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
         }
@@ -102,10 +123,28 @@ Rectangle {
                                         width: parent.width; elide: Text.ElideMiddle
                                         text: (acc.st.checking ? "checking…" : acc.st.loggedIn
                                                ? "signed in" + (acc.st.email ? " as " + acc.st.email : "") + (acc.st.method ? " (" + acc.st.method + ")" : "")
-                                               : "not signed in") + "   ·   " + root.host.tilde(acc.modelData.dir || "~/.claude")
+                                               : "not signed in") + "   ·   " + (acc.modelData.provider === "codex" ? "Codex" : "Claude")
+                                               + "   ·   " + root.host.tilde(acc.modelData.dir || (acc.modelData.provider === "codex" ? "~/.codex" : "~/.claude"))
                                         color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
                                     }
                                 }
+                            }
+                            // what it's good at: the lead is told this, and hands it work by it
+                            Text {
+                                visible: root.goodAtEdit !== acc.modelData.id
+                                Layout.fillWidth: true; wrapMode: Text.Wrap
+                                text: "Good at: " + (acc.modelData.goodAt || "")
+                                color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
+                            }
+                            RowLayout {
+                                visible: root.goodAtEdit === acc.modelData.id
+                                Layout.fillWidth: true
+                                Entry { id: goodAtEntry; Layout.fillWidth: true; text: acc.modelData.goodAt || ""; placeholder: "e.g. pixel art, UI styling"; onAccepted: goodBtn.clicked() }
+                                ChamferButton {
+                                    id: goodBtn; implicitHeight: 30; text: "Save"; primary: true
+                                    onClicked: Claude.run(["account-goodat", acc.modelData.id, goodAtEntry.text], () => { root.goodAtEdit = ""; Claude.reload(); })
+                                }
+                                ChamferButton { implicitHeight: 30; text: "Cancel"; onClicked: root.goodAtEdit = "" }
                             }
                             // rename
                             RowLayout {
@@ -150,6 +189,11 @@ Rectangle {
                                     font.family: Theme.ui; font.pixelSize: Theme.type.body
                                 }
                                 Text {
+                                    visible: root.showCode !== ""
+                                    text: root.showCode
+                                    color: Theme.accent; font.family: Theme.mono; font.pixelSize: Theme.ds(22); font.letterSpacing: 3
+                                }
+                                Text {
                                     visible: root.askCode
                                     Layout.fillWidth: true; wrapMode: Text.Wrap
                                     text: "If the page shows a code after you sign in, paste it here:"
@@ -184,11 +228,12 @@ Rectangle {
                                     }
                                 }
                                 ChamferButton { implicitHeight: 28; text: "Sign in"; visible: !acc.st.loggedIn; onClicked: root.signIn(acc.modelData.id, false) }
-                                ChamferButton { implicitHeight: 28; text: "Sign in with Console"; visible: !acc.st.loggedIn; onClicked: root.signIn(acc.modelData.id, true) }
+                                ChamferButton { implicitHeight: 28; text: "Sign in with Console"; visible: !acc.st.loggedIn && acc.modelData.provider !== "codex"; onClicked: root.signIn(acc.modelData.id, true) }
                                 ChamferButton {
                                     implicitHeight: 28; text: "Sign out"; visible: !!acc.st.loggedIn
                                     onClicked: Claude.run(["logout", acc.modelData.id], () => Claude.checkAccount(acc.modelData.id))
                                 }
+                                ChamferButton { implicitHeight: 28; text: "Good at…"; onClicked: root.goodAtEdit = acc.modelData.id }
                                 ChamferButton { implicitHeight: 28; text: "Rename"; onClicked: root.renaming = acc.modelData.id }
                                 ChamferButton { implicitHeight: 28; text: "Remove"; onClicked: root.removing = acc.modelData.id }
                             }
@@ -202,14 +247,35 @@ Rectangle {
         SectionLabel { text: "Add an account"; Layout.topMargin: 6 }
         RowLayout {
             Layout.fillWidth: true
-            Entry { id: newName; Layout.fillWidth: true; placeholder: "Name, e.g. Work or Personal"; onAccepted: addBtn.clicked() }
+            Entry { id: newName; Layout.fillWidth: true; placeholder: "Name, e.g. Work, Personal or Art"; onAccepted: addBtn.clicked() }
             ChamferButton {
-                id: addBtn; implicitHeight: 32; text: "Add"; primary: newName.text.trim() !== ""
-                onClicked: {
-                    if (newName.text.trim() === "") return;
-                    Claude.run(["account-add", newName.text], o => { newName.text = ""; if (o.ok) Claude.reload(() => root.signIn(o.account.id, false)); });
-                }
+                id: addBtn; implicitHeight: 32; text: "Add Claude"; primary: newName.text.trim() !== ""
+                onClicked: root.add("claude")
             }
+            ChamferButton {
+                implicitHeight: 32; text: "Add Codex"; enabled: Claude.codexPath !== ""
+                onClicked: root.add("codex")
+            }
+        }
+        RowLayout {
+            visible: Claude.codexPath === "" && Claude.cliChecked
+            Layout.fillWidth: true
+            Text {
+                Layout.fillWidth: true; wrapMode: Text.Wrap
+                text: root.installMsg !== "" ? root.installMsg : "Codex accounts need OpenAI's Codex CLI. Install it for this user (~/.local/bin/codex)?"
+                color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
+            }
+            ChamferButton { implicitHeight: 30; text: "Install Codex"; enabled: !root.installing; onClicked: root.installCodex() }
+        }
+        RowLayout {
+            visible: !Claude.defaultCodexUsed && Claude.codexPath !== ""
+            Layout.fillWidth: true
+            Text {
+                Layout.fillWidth: true; wrapMode: Text.Wrap
+                text: "Already signed in to Codex? Use that sign-in (~/.codex) as an account."
+                color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
+            }
+            ChamferButton { implicitHeight: 30; text: "Use it"; onClicked: Claude.run(["account-default", "codex"], () => Claude.reload()) }
         }
         RowLayout {
             visible: !Claude.defaultUsed

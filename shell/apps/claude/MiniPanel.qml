@@ -115,7 +115,7 @@ PanelWindow {
                 anchors.fill: parent
                 anchors.leftMargin: 14; anchors.rightMargin: 6
                 topMargin: 12; bottomMargin: 12
-                spacing: 8
+                spacing: 0
                 boundsBehavior: Flickable.StopAtBounds
                 model: win.chat ? win.chat.items : null
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -125,9 +125,13 @@ PanelWindow {
                 onCountChanged: if (stick) Qt.callLater(positionViewAtEnd)
                 delegate: ChatItem {
                     required property var model
+                    required property int index
                     width: convo.width - 10
+                    height: model.hidden ? 0 : implicitHeight + 8
                     k: model.k; text: model.text; name: model.name; summary: model.summary
                     status: model.status; out: model.out; kind: model.kind; sysinfo: model.sysinfo; images: model.images
+                    by: model.by; hidden: model.hidden; collapsed: model.collapsed
+                    onToggled: win.chat.toggleHelper(index)
                 }
                 footer: Column {
                     width: convo.width - 10

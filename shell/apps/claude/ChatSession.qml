@@ -31,6 +31,9 @@ Item {
     property var pending: []            // messages typed before Claude Code was ready
     property bool sysinfoUsed: false    // the system summary went with a message in this chat
     property string account: ""         // a new chat: the account it starts with ("" = the project's)
+    property var crew: []               // the helpers: [{ account, name, provider, goodAt }]
+    property var crewWanted: null       // helpers picked before the chat's process was up: sent once it is
+    property string helperBusy: ""      // the helper working right now (its account id)
     // a turn running, a question waiting, or a message on its way: closing this would lose something
     readonly property bool working: busy || ask !== null || pending.length > 0
 
@@ -41,9 +44,38 @@ Item {
     ListModel { id: itemModel }
 
     function addItem(o) {
-        itemModel.append({ k: o.k || "note", text: o.text || "", name: o.name || "", summary: o.summary || "",
+        itemModel.append({ k: o.k || "note", text: o.text || o.task || "", name: o.name || "", summary: o.summary || "",
                        status: o.status || "", out: o.out || "", tid: o.id || "", kind: o.kind || "",
-                       sysinfo: !!o.sysinfo, images: (o.images || []).join("\n") });
+                       sysinfo: !!o.sysinfo, images: (o.images || []).join("\n"),
+                       by: o.by || "", hidden: false, collapsed: false });
+    }
+    // ---- helpers' work: a "helper" item heads what that helper did; done, the block folds up
+    function helperDone(by, error, text) {
+        let h = -1;
+        for (let i = itemModel.count - 1; i >= 0; i--)
+            if (itemModel.get(i).k === "helper" && itemModel.get(i).by === by) { h = i; break; }
+        if (h < 0) return;
+        itemModel.setProperty(h, "status", error ? "error" : "ok");
+        itemModel.setProperty(h, "out", text || "");
+        setFolded(h, true);
+    }
+    function setFolded(h, fold) {
+        itemModel.setProperty(h, "collapsed", fold);
+        const by = itemModel.get(h).by;
+        for (let i = h + 1; i < itemModel.count && itemModel.get(i).by === by && itemModel.get(i).k !== "helper"; i++)
+            itemModel.setProperty(i, "hidden", fold);
+    }
+    function toggleHelper(h) { if (h >= 0 && h < itemModel.count && itemModel.get(h).k === "helper") setFolded(h, !itemModel.get(h).collapsed); }
+    function crewFromMeta(m) {
+        return (m.helpers || []).map(h => Claude.account(h.account)).filter(a => !!a)
+            .map(a => ({ account: a.id, name: a.name, provider: a.provider || "claude", goodAt: a.goodAt || "" }));
+    }
+    function setCrew(ids) {
+        crew = ids.map(id => Claude.account(id)).filter(a => !!a)
+            .map(a => ({ account: a.id, name: a.name, provider: a.provider || "claude", goodAt: a.goodAt || "" }));
+        if (proc && proc.ready) proc.write(JSON.stringify({ op: "crew", helpers: ids }) + "\n");
+        else if (chatId !== "") Claude.run(["chat-helpers", projectId, chatId, ids.join(",")], o => { if (o.ok) root.meta = o.meta; });
+        else crewWanted = ids;
     }
     function toolResult(id, error, out) {
         for (let i = itemModel.count - 1; i >= 0; i--) {
@@ -60,7 +92,9 @@ Item {
         stopProc();
         projectId = pid; chatId = cid || ""; meta = ({}); itemModel.clear();
         liveText = ""; statusText = ""; info = ""; limit = ""; modelName = ""; ask = null; askQueue = [];
-        usage = null; context = null; compactions = 0;
+        usage = null; context = null; compactions = 0; crewWanted = null; helperBusy = "";
+        const pr = Claude.project(pid);
+        crew = cid ? [] : crewFromMeta({ helpers: ((pr || {}).helpers || []).map(a => ({ account: a })) });
         busy = false; thinking = false; sysinfoUsed = false; pending = [];
         if (chatId === "") return;
         loading = true;
@@ -73,7 +107,9 @@ Item {
             root.usage = o.meta.usage || null;
             root.context = o.meta.context || null;
             root.compactions = o.meta.compactions || 0;
+            root.crew = root.crewFromMeta(o.meta);
             for (const it of o.items) {
+                if (it.k === "helper_done") { root.helperDone(it.by, it.error, it.text); continue; }
                 root.addItem(it);
                 if (it.sysinfo) root.sysinfoUsed = true;
             }
@@ -120,14 +156,48 @@ Item {
         proc = p;
     }
 
+    // what a helper does while the chat waits for it (its events carry helper: <account>)
+    function handleHelper(o) {
+        switch (o.ev) {
+        case "text": addItem({ k: "claude", text: o.text, by: o.helper }); break;
+        case "tool": addItem({ k: "tool", name: o.name, summary: o.summary, id: o.id, status: "run", by: o.helper }); break;
+        case "tool_result": toolResult(o.id, o.error, o.out); break;
+        case "note": addItem({ k: "note", kind: o.kind || "error", text: o.text, by: o.helper }); break;
+        case "usage": Claude.setUsage(o.account, o); break;
+        case "ask": if (ask) askQueue = askQueue.concat([o]); else ask = o; break;
+        case "asked":
+            if (o.cancelled) {
+                if (ask && ask.rid === o.rid) nextAsk();
+                else askQueue = askQueue.filter(a => a.rid !== o.rid);
+            }
+            break;
+        }
+    }
+
     function handle(o) {
+        if (o.helper && o.ev !== "helper_start" && o.ev !== "helper_done") { handleHelper(o); return; }
         switch (o.ev) {
         case "started":
             proc.ready = true;
             if (chatId === "") chatId = o.chat;
             meta = o.meta;
+            crew = o.crew || [];
+            if (crewWanted !== null) { proc.write(JSON.stringify({ op: "crew", helpers: crewWanted }) + "\n"); crewWanted = null; }
             for (const c of pending) proc.write(c + "\n");
             pending = [];
+            break;
+        case "crew":
+            crew = o.crew || [];
+            break;
+        case "helper_start":
+            liveText = ""; thinking = false;
+            helperBusy = o.helper;
+            statusText = o.name + " is working";
+            addItem({ k: "helper", by: o.helper, name: o.name, text: o.task, status: "run" });
+            break;
+        case "helper_done":
+            helperBusy = ""; statusText = "";
+            helperDone(o.helper, o.error, o.text);
             break;
         case "init":
             modelName = o.model || "";
@@ -195,7 +265,7 @@ Item {
             break;
         case "exit":
             if (o.code !== 0 && (o.err || o.code === -1)) addItem({ k: "note", kind: "error", text: o.err || "Claude Code stopped." });
-            busy = false; thinking = false; liveText = ""; ask = null; askQueue = [];
+            busy = false; thinking = false; liveText = ""; ask = null; askQueue = []; helperBusy = "";
             proc = null;
             root.changed();
             root.done();
