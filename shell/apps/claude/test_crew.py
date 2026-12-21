@@ -3,7 +3,11 @@
 python3 -I apps/claude/test_crew.py"""
 import json
 import os
+import socket
+import subprocess
 import sys
+import threading
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -64,6 +68,157 @@ class Crew(CodexHelper):
         with open(mp, "w") as f:
             json.dump(m, f)
         self.assertEqual(self.started(self.session(pid, chat))["crew"], [])
+
+
+
+class HandOff(Crew):
+    def lead_texts(self, ev):
+        return [e["text"] for e in ev if e["ev"] == "text" and "helper" not in e]
+
+    def test_claude_lead_asks_codex_helper(self):
+        lead, art = self.add_logged_in("Work"), self.add_codex("Art")
+        pid = self.project(lead, [art])
+        ev = self.session(pid, "new", {"op": "send", "text": "delegate %s draw a button" % art["id"]})
+        hs = [e for e in ev if e.get("helper") == art["id"]]
+        self.assertEqual(hs[0], {"ev": "helper_start", "helper": art["id"], "name": "Art", "task": "draw a button"})
+        self.assertIn("codex %s leak=False" % art["dir"], [e["text"] for e in hs if e["ev"] == "text"])
+        self.assertEqual(hs[-1]["ev"], "helper_done")
+        self.assertFalse(hs[-1]["error"])
+        self.assertIn("helper said: codex %s leak=False" % art["dir"], self.lead_texts(ev))
+        chat = self.j("chat", pid, self.started(ev)["chat"])
+        self.assertTrue(chat["meta"]["helpers"][0]["session"])
+        self.assertEqual([i["k"] for i in chat["items"] if i.get("by") == art["id"]], ["helper", "claude", "helper_done"])
+        # the next hand-off resumes the helper's own thread
+        ev = self.session(pid, chat["meta"]["id"], {"op": "send", "text": "delegate %s again" % art["id"]})
+        self.assertEqual(self.j("chat", pid, chat["meta"]["id"])["meta"]["helpers"][0]["session"],
+                         chat["meta"]["helpers"][0]["session"])
+
+    def test_helper_permission_goes_to_window(self):
+        lead, art = self.add_logged_in("Work"), self.add_codex("Art")
+        pid = self.project(lead, [art])
+        ev = self.session(pid, "new", {"op": "send", "text": "delegate %s write notes" % art["id"]},
+                          answer=lambda e: (False, False))
+        ask = [e for e in ev if e["ev"] == "ask"][0]
+        self.assertEqual((ask["helper"], ask["tool"]), (art["id"], "Edit"))
+        self.assertIn("helper said: decision: decline", self.lead_texts(ev))
+
+    def test_codex_lead_asks_claude_helper(self):
+        lead, two = self.add_codex("Art"), self.add_logged_in("Work")
+        pid = self.project(lead, [two])
+        ev = self.session(pid, "new", {"op": "send", "text": "delegate %s check the build" % two["id"]})
+        self.assertTrue(any(t.startswith("helper said: config=" + two["dir"]) for t in self.lead_texts(ev)), ev)
+
+    def test_two_calls_run_one_after_another(self):
+        lead, art = self.add_logged_in("Work"), self.add_codex("Art")
+        pid = self.project(lead, [art])
+        ev = self.session(pid, "new", {"op": "send", "text": "delegate-twice %s draw" % art["id"]})
+        order = [e["ev"] for e in ev if e["ev"] in ("helper_start", "helper_done")]
+        self.assertEqual(order, ["helper_start", "helper_done", "helper_start", "helper_done"])
+
+    def test_helper_not_signed_in(self):
+        lead = self.add_logged_in("Work")
+        art = self.j("account-add", "Art", "codex")["account"]
+        pid = self.project(lead, [art])
+        t0 = time.time()
+        ev = self.session(pid, "new", {"op": "send", "text": "delegate %s draw" % art["id"]})
+        self.assertLess(time.time() - t0, 30)
+        self.assertTrue([e for e in ev if e["ev"] == "helper_done"][0]["error"])
+        self.assertTrue(any("helper said:" in t and "codex login" in t for t in self.lead_texts(ev)), ev)
+
+    def test_unknown_helper(self):
+        lead = self.add_logged_in("Work")
+        pid = self.project(lead)
+        ev = self.session(pid, "new", {"op": "send", "text": "delegate nope draw"})
+        self.assertIn("helper said: No helper 'nope' in this chat.", self.lead_texts(ev))
+
+    def test_list_helpers(self):
+        lead, art = self.add_logged_in("Work"), self.add_codex("Art")
+        pid = self.project(lead, [art])
+        ev = self.session(pid, "new", {"op": "send", "text": "helpers?"})
+        self.assertIn("helpers: %s: Art (Codex) — good at: visual design, art, UI look and styling, images" % art["id"],
+                      self.lead_texts(ev))
+
+    def drive(self, pid, text, until, then):
+        """Run a chat by hand: send text, and when an event matches until(e), do then(proc). Returns the events."""
+        p = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "claude.py"), "session", pid, "new"],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=self.env)
+        ev = []
+        watchdog = threading.Timer(45, p.kill)
+        watchdog.start()
+        for line in p.stdout:
+            e = json.loads(line)
+            ev.append(e)
+            if e["ev"] == "started":
+                p.stdin.write(json.dumps({"op": "send", "text": text}) + "\n")
+                p.stdin.flush()
+            elif until(e):
+                then(p, e)
+        p.wait(timeout=30)
+        watchdog.cancel()
+        return ev
+
+    def procs_with(self, needle):
+        found = []
+        for d in os.listdir("/proc"):
+            if d.isdigit():
+                try:
+                    with open("/proc/%s/cmdline" % d, "rb") as f:
+                        cmd = f.read()
+                    with open("/proc/%s/environ" % d, "rb") as f:
+                        env = f.read()
+                except OSError:
+                    continue
+                if needle.encode() in cmd or needle.encode() in env:
+                    found.append(d)
+        return found
+
+    def test_close_mid_helper_leaves_no_process(self):
+        lead, art = self.add_logged_in("Work"), self.add_codex("Art")
+        pid = self.project(lead, [art])
+
+        def close(p, e):
+            p.stdin.write(json.dumps({"op": "close"}) + "\n")
+            p.stdin.flush()
+        t0 = time.time()
+        ev = self.drive(pid, "delegate %s slow" % art["id"], lambda e: e["ev"] == "helper_start", close)
+        self.assertLess(time.time() - t0, 20)
+        time.sleep(1)
+        self.assertEqual(self.procs_with(art["dir"]), [])
+        self.assertEqual(self.procs_with(self.started(ev)["chat"]), [])
+
+    def test_interrupt_stops_the_helper_only(self):
+        lead, art = self.add_logged_in("Work"), self.add_codex("Art")
+        pid = self.project(lead, [art])
+
+        def stop(p, e):
+            if e["ev"] == "helper_start":
+                p.stdin.write(json.dumps({"op": "interrupt"}) + "\n")
+            else:
+                p.stdin.write(json.dumps({"op": "close"}) + "\n")
+            p.stdin.flush()
+        ev = self.drive(pid, "delegate %s slow" % art["id"], lambda e: e["ev"] == "helper_start" or (e["ev"] == "result" and "helper" not in e), stop)
+        self.assertIn("helper said: Interrupted by the user.", self.lead_texts(ev))
+
+    def test_crew_socket_is_private_and_needs_token(self):
+        lead, art = self.add_logged_in("Work"), self.add_codex("Art")
+        pid = self.project(lead, [art])
+        seen = {}
+
+        def probe(p, e):
+            run = os.path.join(self.tmp.name, "data", "run")
+            socks = [os.path.join(run, n) for n in os.listdir(run)]
+            seen["mode"] = os.stat(socks[0]).st_mode & 0o777
+            c = socket.socket(socket.AF_UNIX)
+            c.connect(socks[0])
+            c.sendall(b'{"token": "wrong", "op": "list"}\n')
+            seen["reply"] = json.loads(c.makefile().readline())
+            c.close()
+            p.stdin.write(json.dumps({"op": "close"}) + "\n")
+            p.stdin.flush()
+        self.env["XDG_RUNTIME_DIR"] = ""
+        self.drive(pid, "delegate %s slow" % art["id"], lambda e: e["ev"] == "helper_start", probe)
+        self.assertEqual(seen["mode"], 0o600)
+        self.assertEqual(seen["reply"], {"ok": False, "err": "denied"})
 
 
 if __name__ == "__main__":

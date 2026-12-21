@@ -11,6 +11,9 @@ import os
 import sys
 import uuid
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fakemcp  # noqa: E402
+
 cfg = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
 creds = os.path.join(cfg, ".credentials.json")
 
@@ -105,6 +108,15 @@ for line in sys.stdin:
     with open(transcript, "a") as f:
         f.write(json.dumps({"prompt": text}) + "\n")
     out({"type": "system", "subtype": "task_summary", "detail": "Thinking it over", "session_id": session})
+    mcp = (json.loads(a[a.index("--mcp-config") + 1]).get("mcpServers") or {}).get("ai") if "--mcp-config" in a else None
+    said = fakemcp.lead_reply(mcp, text)
+    if said is not None:          # the lead hands work to a helper through the crew's MCP tools
+        for t in said:
+            out({"type": "assistant", "parent_tool_use_id": None, "session_id": session, "message": {"role": "assistant",
+                 "content": [{"type": "text", "text": t}]}})
+        out({"type": "result", "subtype": "success", "is_error": False, "session_id": session, "num_turns": 1,
+             "total_cost_usd": 0.001, "duration_ms": 10, "result": said[-1], "permission_denials": []})
+        continue
     if "question" in text.lower():
         q = {"questions": [{"question": "Which colour?", "header": "Colour", "multiSelect": False,
                             "options": [{"label": "Red", "description": "warm"}, {"label": "Blue", "description": "cool"}]},

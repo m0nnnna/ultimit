@@ -59,7 +59,7 @@ class ClaudeHelper(unittest.TestCase):
         for line in p.stdout:
             e = json.loads(line)
             ev.append(e)
-            if e["ev"] in ("started", "result", "crew"):
+            if e["ev"] in ("started", "result", "crew") and "helper" not in e:   # a helper's own turn isn't the chat's
                 if todo:
                     send(todo.pop(0))
                 else:

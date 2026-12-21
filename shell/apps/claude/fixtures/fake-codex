@@ -22,6 +22,9 @@ import sys
 import time
 import uuid
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fakemcp  # noqa: E402
+
 home = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
 auth = os.path.join(home, "auth.json")
 a = sys.argv[1:]
@@ -51,8 +54,11 @@ if a[:2] == ["login", "--device-auth"]:
     sys.exit(0)
 if a[:1] == ["app-server"]:
     def send(o):
-        sys.stdout.write(json.dumps(o) + "\n")
-        sys.stdout.flush()
+        try:
+            sys.stdout.write(json.dumps(o) + "\n")
+            sys.stdout.flush()
+        except BrokenPipeError:      # the app went away
+            os._exit(0)
 
     def note(method, params):
         send({"method": method, "params": params})
@@ -67,6 +73,14 @@ if a[:1] == ["app-server"]:
         note("item/agentMessage/delta", {"threadId": tid, "turnId": turn, "itemId": iid, "delta": text})
         note("item/completed", {"threadId": tid, "turnId": turn, "item": {"type": "agentMessage", "id": iid, "text": text}})
 
+    mcp = {}
+    for i, x in enumerate(a):             # -c mcp_servers.ai.<key>=<json>
+        if x == "-c" and i + 1 < len(a) and a[i + 1].startswith("mcp_servers.ai."):
+            k, v = a[i + 1][len("mcp_servers.ai."):].split("=", 1)
+            if k.startswith("env."):
+                mcp.setdefault("env", {})[k[4:]] = json.loads(v)
+            else:
+                mcp[k] = json.loads(v)
     leak = any(k.startswith("OPENAI_") or (k.startswith("CODEX_") and k != "CODEX_HOME") for k in os.environ)
     sessions = os.path.join(home, "sessions")
     while True:
@@ -98,7 +112,11 @@ if a[:1] == ["app-server"]:
             send({"id": mid, "result": {"turn": {"id": turn, "status": "inProgress"}}})
             note("turn/started", {"threadId": tid, "turn": {"id": turn, "status": "inProgress"}})
             status = "completed"
-            if "write" in text:
+            said = fakemcp.lead_reply(mcp or None, text)
+            if said is not None:
+                for t in said:
+                    message(tid, turn, t)
+            elif "write" in text:
                 fc = {"type": "fileChange", "id": "fc_1", "status": "inProgress",
                       "changes": [{"path": "notes.txt", "kind": {"type": "add"}, "diff": "+hi"}]}
                 note("item/started", {"threadId": tid, "turnId": turn, "item": fc})

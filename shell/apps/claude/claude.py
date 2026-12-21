@@ -94,6 +94,8 @@ ULTIMIT_CLAUDE_BIN (the claude binary), ULTIMIT_CLAUDE_FAKE_SYSINFO (text, for t
 import base64
 import json
 import os
+import queue
+import socket
 import re
 import secrets
 import selectors
@@ -126,6 +128,8 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_EFFORT = "medium"   # the chat's own effort; subagents set theirs in SUBAGENTS
 DEFAULT_MODEL = "sonnet"    # the chat's own model when the project picks none; expert escalates to Opus
 SYSTEM_ID = "system"
+CREW_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "crew.py")
+HELPER_CLIP = 8000         # the most of a helper's answer the lead gets back
 
 
 def out(o):
@@ -1235,7 +1239,8 @@ class Session:
     Out (one JSON per line): {ev: started|init|delta|thinking|status|text|tool|tool_result|ask|asked|result|
     retry|limit|usage|note|exit}. The window answers asks with {op: permit}."""
 
-    def __init__(self, pid, cid, aid=""):
+    def __init__(self, pid, cid, aid="", helper=""):
+        self.helper = helper      # helper mode: this process is one of the chat's helpers, run by the chat
         self.proj = project(pid)
         if not self.proj:
             raise ValueError("No such project")
@@ -1249,6 +1254,10 @@ class Session:
                 raise ValueError("No such chat")
             self.meta.update(m)
         self.acc = account(self.meta["account"])
+        if helper:        # its own account and its own CLI session; the chat keeps that session's id
+            self.acc = account(helper)
+            mine = [h for h in self.meta.get("helpers") or [] if h.get("account") == helper]
+            self.meta["session"] = mine[0].get("session", "") if mine else ""
         if self.new:      # a new chat starts with the project's helpers
             self.meta["helpers"] = [{"account": h, "session": ""} for h in self.proj.get("helpers") or []]
         self.meta["helpers"] = self.clean_helpers(self.meta.get("helpers") or [])
@@ -1258,6 +1267,12 @@ class Session:
         self.child = None
         self.busy = False
         self.cost_seen = 0.0      # total_cost_usd is a running total for this Claude Code process
+        self.crew_lock = threading.Lock()   # one helper at a time
+        self.helper_procs = {}    # account id -> (Popen, event queue)
+        self.helper_asks = {}     # an ask's rid -> the helper it came from
+        self.helper_busy = ""     # the helper working right now
+        self.helper_stopped = False
+        self.crew_sock = ""
 
     # -- the crew: helpers the lead can hand work to
     def clean_helpers(self, hs):
@@ -1286,20 +1301,174 @@ class Session:
             self.save_meta()
         self.emit({"ev": "crew", "crew": self.crew()})
 
+    # -- the crew server: crew.py (the lead's MCP server) asks us over a private socket
+    def open_crew(self):
+        if self.helper:
+            return
+        run = os.environ.get("XDG_RUNTIME_DIR") or path("run")
+        os.makedirs(run, mode=0o700, exist_ok=True)
+        self.crew_sock = os.path.join(run, "ultimit-ai-%s-%s.sock" % (self.cid, secrets.token_hex(4)))
+        self.crew_token = secrets.token_hex(16)
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        old = os.umask(0o177)              # the socket is born 0600: nobody else may hand our lead's helpers work
+        try:
+            srv.bind(self.crew_sock)
+        finally:
+            os.umask(old)
+        srv.listen(8)
+        self.crew_srv = srv
+
+        def accept():
+            while True:
+                try:
+                    c, _ = srv.accept()
+                except OSError:
+                    return
+                threading.Thread(target=self.serve_crew, args=(c,), daemon=True).start()
+        threading.Thread(target=accept, daemon=True).start()
+
+    def crew_spec(self):
+        """How the lead's CLI starts crew.py: {name, command, args, env}."""
+        if not self.crew_sock:
+            return None
+        return {"name": "ai", "command": sys.executable, "args": ["-I", CREW_PY, self.crew_sock],
+                "env": {"AI_CREW_TOKEN": self.crew_token}}
+
+    def serve_crew(self, c):
+        with c, c.makefile("rw", encoding="utf-8") as f:
+            try:
+                req = json.loads(f.readline() or "{}")
+            except ValueError:
+                req = {}
+            if not secrets.compare_digest(str(req.get("token", "")), self.crew_token):
+                rep = {"ok": False, "err": "denied"}
+            elif req.get("op") == "list":
+                lines = ["%s: %s (%s) — good at: %s" % (h["account"], h["name"], "Codex" if h["provider"] == "codex" else "Claude",
+                                                       h["goodAt"]) for h in self.crew()]
+                rep = {"ok": True, "text": "\n".join(lines) or "No helpers in this chat."}
+            elif req.get("op") == "ask":
+                ok, text = self.ask_helper(str(req.get("helper", "")), str(req.get("task", "")))
+                rep = {"ok": True, "text": text} if ok else {"ok": False, "err": text}
+            else:
+                rep = {"ok": False, "err": "unknown request"}
+            try:
+                f.write(json.dumps(rep) + "\n")
+                f.flush()
+            except OSError:
+                pass
+
+    # -- running a helper
+    def helper_proc(self, aid):
+        hp = self.helper_procs.get(aid)
+        if hp and hp[0].poll() is None:
+            return hp
+        p = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "helper", self.proj["id"], self.cid, aid],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True)
+        q = queue.Queue()
+
+        def read():
+            for line in p.stdout:
+                try:
+                    q.put(json.loads(line))
+                except ValueError:
+                    pass
+            q.put({"ev": "exit", "code": p.wait(), "err": ""})
+        threading.Thread(target=read, daemon=True).start()
+        self.helper_procs[aid] = (p, q)
+        return p, q
+
+    def to_helper(self, aid, o):
+        hp = self.helper_procs.get(aid)
+        if hp:
+            try:
+                hp[0].stdin.write(json.dumps(o) + "\n")
+                hp[0].stdin.flush()
+            except (OSError, ValueError):
+                pass
+
+    def ask_helper(self, aid, task):
+        """Run one task on helper aid (one at a time) and return (ok, its final answer or what went wrong)."""
+        with self.crew_lock:
+            if not any(h["account"] == aid for h in self.meta.get("helpers") or []) or not account(aid):
+                return False, "No helper '%s' in this chat." % aid
+            name = account(aid).get("name", aid)
+            if not self.meta.get("title"):          # the chat must exist on disk for the helper to read it
+                self.meta["title"] = "Chat"
+            self.save_meta()
+            self.record({"k": "helper", "by": aid, "name": name, "task": task})
+            p, q = self.helper_proc(aid)
+            self.to_helper(aid, {"op": "send", "text": task})
+            self.helper_busy, self.helper_stopped = aid, False     # before the window hears of it: Stop goes there
+            self.emit({"ev": "helper_start", "helper": aid, "name": name, "task": task})
+            last, ok, err = "", False, ""
+            while True:
+                e = q.get()
+                ev = e.get("ev")
+                if ev in ("started", "init"):
+                    continue
+                if ev == "result":
+                    if e.get("session"):
+                        for h in self.meta.get("helpers") or []:
+                            if h["account"] == aid:
+                                h["session"] = e["session"]
+                        self.save_meta()
+                    ok, err = not e.get("error"), e.get("text") or ""
+                    break
+                if ev == "exit":
+                    self.helper_procs.pop(aid, None)
+                    err = "%s stopped%s" % (name, (": " + e["err"]) if e.get("err") else "")
+                    break
+                if ev == "text":
+                    last = e.get("text", "")
+                if ev == "ask":
+                    self.helper_asks[e.get("rid", "")] = aid
+                self.emit(dict(e, helper=aid))
+            self.helper_busy = ""
+            if self.helper_stopped:
+                ok, text = False, "Interrupted by the user."
+            elif ok:
+                text = last if len(last) <= HELPER_CLIP else last[:HELPER_CLIP] + "\n[…clipped]"
+            else:
+                text = err or last or "%s could not do it" % name
+            self.record({"k": "helper_done", "by": aid, "text": text, "error": not ok})
+            self.emit({"ev": "helper_done", "helper": aid, "text": text, "error": not ok})
+            return ok, text
+
+    def close_helpers(self):
+        for aid, (p, _) in list(self.helper_procs.items()):
+            self.to_helper(aid, {"op": "close"})
+        for aid, (p, _) in list(self.helper_procs.items()):
+            try:
+                p.wait(timeout=12)   # a helper closing mid-turn stops its turn first (up to 10 s)
+            except subprocess.TimeoutExpired:
+                p.terminate()
+        if self.crew_sock:
+            try:
+                self.crew_srv.close()
+                os.unlink(self.crew_sock)
+            except OSError:
+                pass
+
     # -- persistence
     def save_meta(self):
+        if self.helper:
+            return            # the chat (the lead's process) owns the chat's meta
         self.meta["updated"] = time.time()
         save_json(chat_meta_path(self.proj["id"], self.cid), self.meta)
 
     def record(self, item):
         if self.new and not self.meta.get("title"):
             return            # nothing is written for a chat until its first message
+        if self.helper:
+            item = dict(item, by=self.helper)
         p = chat_items_path(self.proj["id"], self.cid)
         os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
         with open(p, "a", encoding="utf-8") as f:
             f.write(json.dumps(item, ensure_ascii=False) + "\n")
 
     def emit(self, o):
+        if self.helper and o.get("ev") == "result":
+            o = dict(o, session=self.meta.get("session", ""))
         with self.lock:
             out(o)
 
@@ -1325,12 +1494,18 @@ class Session:
             self.emit({"ev": "exit", "code": -1, "err": "This chat's account is gone; pick an account for the project"})
             return False
         ensure_auto_compact(self.acc)
+        self.open_crew()
         perm = self.proj.get("perm") or "default"
         args = [b, "-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
                 "--include-partial-messages", "--permission-prompt-tool", "stdio", "--permission-mode", perm,
                 "--append-system-prompt", system_prompt(self.proj),
                 "--effort", self.proj.get("effort") or DEFAULT_EFFORT, "--agents", json.dumps(SUBAGENTS)]
         args += ["--model", self.proj.get("model") or DEFAULT_MODEL]
+        spec = self.crew_spec()
+        if spec:
+            args += ["--mcp-config", json.dumps({"mcpServers": {"ai": {"type": "stdio", "command": spec["command"],
+                                                                        "args": spec["args"], "env": spec["env"]}}}),
+                     "--allowedTools", "mcp__ai"]
         if self.meta.get("session"):
             args += ["--resume", self.meta["session"]]
         cwd = self.proj["dir"] if os.path.isdir(self.proj["dir"]) else HOME
@@ -1367,14 +1542,15 @@ class Session:
                 sent.append(own_image(p))
         if not text.strip() and not blocks:
             return
-        if not self.meta.get("title"):
+        if not self.meta.get("title") and not self.helper:
             t = " ".join(text.split())
             self.meta["title"] = t[:60] + ("…" if len(t) > 60 else "") or ("Image" if blocks else "Chat")
             self.save_meta()
         item = {"k": "user", "text": text, "sysinfo": bool(with_sysinfo), "t": time.time()}
         if sent:
             item["images"] = sent
-        self.record(item)
+        if not self.helper:   # a helper's task is in the chat's "helper" item already
+            self.record(item)
         self.busy = True
         self.deliver(body, blocks, sent)
 
@@ -1572,16 +1748,22 @@ class Session:
             op = c.get("op")
             if op == "send" and ((c.get("text") or "").strip() or c.get("images")):
                 self.send(c.get("text") or "", bool(c.get("sysinfo")), [p for p in c.get("images") or [] if isinstance(p, str)])
+            elif op == "permit" and c.get("rid", "") in self.helper_asks:     # a helper asked: its answer goes there
+                self.to_helper(self.helper_asks.pop(c["rid"]), c)
             elif op == "permit":
                 self.permit(c.get("rid", ""), bool(c.get("allow")), bool(c.get("always")), c.get("answers"))
             elif op == "crew":
                 self.set_crew(c.get("helpers") or [])
+            elif op == "interrupt" and self.helper_busy:     # Stop while a helper works stops the helper
+                self.helper_stopped = True
+                self.to_helper(self.helper_busy, {"op": "interrupt"})
             elif op == "interrupt":
                 self.interrupt()
             elif op == "close":
                 break
         if self.busy:          # closing mid-turn stops the turn, like the Stop button
             self.interrupt()
+        self.close_helpers()
         try:
             self.child.stdin.close()
         except OSError:
@@ -1600,8 +1782,8 @@ class CodexSession(Session):
     same events to the window as Session. meta["session"] is the Codex thread id. Codex picks its own model
     and effort (the account's Codex config); the project's permission mode maps through codex.PERM."""
 
-    def __init__(self, pid, cid, aid=""):
-        super().__init__(pid, cid, aid)
+    def __init__(self, pid, cid, aid="", helper=""):
+        super().__init__(pid, cid, aid, helper)
         self.rpc_id = 0
         self.pending = {}        # our request id -> callback(result, error)
         self.thread = None
@@ -1609,6 +1791,7 @@ class CodexSession(Session):
         self.items = {}          # the turn's items by id (approvals name the item, not the change)
         self.turn = None
         self.start_err = ""
+        self.stop_asked = False  # Stop came before the turn had an id
 
     def call(self, method, params, cb=None):
         self.rpc_id += 1
@@ -1627,6 +1810,7 @@ class CodexSession(Session):
         self.cwd = self.proj["dir"] if os.path.isdir(self.proj["dir"]) else HOME
         if self.acc.get("dir"):
             os.makedirs(self.acc["dir"], mode=0o700, exist_ok=True)
+        self.open_crew()
         try:
             self.child = subprocess.Popen(codex.app_server_args(b, self.mcp_server()), stdin=subprocess.PIPE,
                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=self.cwd,
@@ -1643,7 +1827,7 @@ class CodexSession(Session):
         return True
 
     def mcp_server(self):
-        return None
+        return self.crew_spec()
 
     def thread_params(self):
         approval, sandbox = codex.PERM.get(self.perm, codex.PERM["default"])
@@ -1710,11 +1894,16 @@ class CodexSession(Session):
                 self.turn_error(err.get("message") or "Codex refused the message")
             else:
                 self.turn = ((res or {}).get("turn") or {}).get("id")
+                if self.stop_asked:
+                    self.interrupt()
         self.call("turn/start", {"threadId": self.thread, "input": inp}, started)
 
     def interrupt(self):
         if self.thread and self.turn:
+            self.stop_asked = False
             self.call("turn/interrupt", {"threadId": self.thread, "turnId": self.turn})
+        elif self.busy:
+            self.stop_asked = True
 
     def permit(self, rid, allow, always, answers=None):
         req = self.asks.pop(rid, None)
@@ -1762,7 +1951,7 @@ class CodexSession(Session):
             for rid in [r for r, a in self.asks.items() if a.get("turn") in (None, turn.get("id"))]:
                 self.asks.pop(rid)
                 self.emit({"ev": "asked", "rid": rid, "allow": False, "cancelled": True})
-            self.busy, self.turn = False, None
+            self.busy, self.turn, self.stop_asked = False, None, False
             status = turn.get("status")
             err = status != "completed"
             text = ((turn.get("error") or {}).get("message") or ("Interrupted" if status == "interrupted" else status or "")) if err else ""
@@ -1797,17 +1986,17 @@ class CodexSession(Session):
                 self.emit(e)
 
 
-def make_session(pid, cid, aid=""):
-    """The chat's session: a CodexSession when its account is a Codex one."""
+def make_session(pid, cid, aid="", helper=""):
+    """The chat's session: a CodexSession when its account is a Codex one. helper: run as that helper."""
     proj = project(pid)
-    acc = None
-    if proj:
+    acc = account(helper) if helper else None
+    if proj and not helper:
         if cid == "new":
             acc = account(aid) or account(proj.get("account", ""))
         else:
             m = load_json(chat_meta_path(pid, safe_id(cid)), None) or {}
             acc = account(m.get("account", ""))
-    return (CodexSession if provider(acc) == "codex" else Session)(pid, cid, aid)
+    return (CodexSession if provider(acc) == "codex" else Session)(pid, cid, aid, helper)
 
 
 # ---------------------------------------------------------------------------------------- main
@@ -1870,6 +2059,15 @@ def main(argv):
         elif c == "session":
             try:
                 s = make_session(a[0], a[1], a[2] if len(a) > 2 else "")
+            except ValueError as ex:
+                out({"ev": "exit", "code": -1, "err": str(ex)})
+                return 1
+            s.run()
+        elif c == "helper":           # run by a chat's own process, never by the window
+            try:
+                if not account(a[2]):
+                    raise ValueError("No such account")
+                s = make_session(a[0], a[1], "", a[2])
             except ValueError as ex:
                 out({"ev": "exit", "code": -1, "err": str(ex)})
                 return 1
