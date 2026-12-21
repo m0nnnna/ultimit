@@ -162,3 +162,29 @@ Helpers **may edit, one at a time** (user's choice), over read-only helpers.
 - Socket framing, clip length, chip visuals within the existing Theme.
 - Test fixtures: a `fake-codex` next to `fixtures/fake-claude`; tests for migration, hand-off queueing,
   helper permission routing, and Codex login relaying.
+
+## Addendum (2026-12-21): Antigravity as an art helper
+
+The user wants Google's Antigravity for its image generation, and for help with game and VTuber art.
+
+- Provider `antigravity`, driven through the Antigravity CLI `agy` in headless mode:
+  `agy -p --input-format stream-json --output-format stream-json`, resumed with `--conversation <id>`.
+- **Helper only, never the lead**: its docs don't cover loading MCP servers, which the lead needs.
+- **Sign-in happens in a terminal** (`agy`, once). The app shows status, and a button that opens a terminal
+  running `agy`. Likely only one Antigravity account, since there's no documented way to point it at a
+  separate config dir. If one turns up during the build, use it.
+- **The art folder.** Headless `agy` can't pass approvals to the app: anything that needs approval is
+  quietly refused. So each project has an art folder (`art`, default `<project>/art/`, changeable in the
+  project panel). The app adds allow rules to Antigravity's settings (`~/.gemini/antigravity-cli/settings.json`,
+  or a per-run settings option if one exists) so that only image generation and writing inside that
+  folder are allowed. It adds them only for projects with an Antigravity helper, keeps every rule of the
+  user's own, and says in the chat when it adds them. Commands and writes anywhere else stay refused.
+  The lead moves art from there into the project, with the usual approvals.
+- Default Good at: `image generation, concept art, character sheets, textures, sprites, VTuber art layers`.
+- Refused tools (the stderr notices) show in the helper block as "Antigravity wasn't allowed to: …", so
+  the lead and the user can see what it couldn't do.
+- **Limits:** it makes 2D art (sprites, textures, concept art, a character split into layers for Live2D).
+  It can't make a rigged Live2D model, a VRM avatar or a rigged 3D model; the lead can script Blender
+  with approvals; Live2D rigging and VRoid stay manual. Where its image tool saves files in headless
+  mode isn't documented: the build checks this first, and if images land outside the art folder, the
+  app copies them in.

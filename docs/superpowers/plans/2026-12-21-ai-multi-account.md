@@ -15,7 +15,7 @@ window tagged with the helper, and routes the window's permits back. Codex runs 
 **Tech Stack:** Python 3 stdlib only (scripts run with `python3 -I`), QML/Quickshell, Claude Code CLI,
 OpenAI Codex CLI (`codex app-server`), MCP over stdio (JSON-RPC 2.0, one message per line).
 
-**Spec:** `docs/superpowers/specs/2026-12-21-ai-multi-account-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-21-ai-multi-account-design.md` (including its Antigravity addendum)
 
 ## Global Constraints
 
@@ -342,3 +342,47 @@ callers (`grep -rn "ultimit-claude\|claude-shell\|ipc call claude\|apps/claude" 
 - [ ] **Step 2: Run** — FAIL. **Step 3: Implement** the moves and edits. **Step 4: Run** every test file under `shell/apps` — PASS; `grep -rn "CLAUDE\b" shell --include=*.qml` shows only the compatibility matches.
 - [ ] **Step 5: Check in the running app:** with a copy of the real `~/.local/share/ultimit/claude` (use `ULTIMIT_CLAUDE_HOME` pointing at a copy in the scratchpad, never the real one), start `ultimit-ai`; existing accounts are still signed in, projects and chats open; `ultimit-claude` and `qs … ipc call claude open` still open the window.
 - [ ] **Step 6: Commit** `AI: rename CLAUDE to AI, migrating its data`.
+
+### Task 9: Antigravity as an art helper
+
+**Files:** Create `shell/apps/ai/antigravity.py` (pure functions), `shell/apps/ai/fixtures/fake-agy`,
+`shell/apps/ai/test_antigravity.py`; modify `ai.py`, `AccountsPanel.qml`, `ProjectPanel.qml`, `ChatItem.qml`.
+
+**Interfaces:**
+- Provider `"antigravity"`: `account-add <name> antigravity`; `find_agy()` (`$ULTIMIT_AGY_BIN`, PATH,
+  `~/.local/bin/agy`); `auth-status` runs a 1-turn `agy -p "ok" --output-format json --print-timeout 30s`
+  and reports `loggedIn: false` on "authentication required"; `login <id>` returns
+  `{ev:"done", ok:false, terminal:true}` (the window opens a terminal running `agy`).
+- Any attempt to make an antigravity account a lead (project `account`, `session … <account>`) →
+  `{ok:false, err:"Antigravity can only be a helper"}`.
+- Project JSON gains `art` (folder, default `"art"`, relative to the project dir).
+- `AgySession(Session)` (helper mode only): `agy -p --input-format stream-json --output-format stream-json
+  [--conversation <id>]`, cwd = project dir; input lines `{"event":"user","message":{"content":"<task>"}}`;
+  maps its events to our `text/tool/tool_result/result/usage`; the `conversation_id` goes in the helper's `session`.
+  stderr lines naming a refused tool → `{ev:"note", kind:"denied", text:"Antigravity wasn't allowed to: <tool>"}`.
+- antigravity.py: `art_rules(art_dir: str) -> list[str]` — the allow rules for image generation and
+  `write_file(<art_dir>)`; `merge_rules(settings: dict, rules: list) -> (dict, added: list)` — adds missing
+  rules, never removes or reorders the user's; `map_event(msg) -> list[dict]`; `denied_tool(stderr_line) -> str|None`.
+- Before an antigravity helper's first task in a chat, the session merges `art_rules` into Antigravity's
+  settings, creates the art folder, and if anything was added emits/records
+  `{ev:"note", kind:"perm", text:"Allowed Antigravity to make images and write in <art_dir> (Antigravity settings)"}`.
+- Images the turn reports outside the art folder are copied into it (the reported path stays in the item).
+
+- [ ] **Step 1: Find out the real behaviour.** Install `agy` (official install), sign in once in a terminal,
+  run one headless turn asking for an image, and note: the stream-json event names, the image tool's name
+  and where it saved the file, the exact allow-rule syntax that permits it, the stderr notice for a refused
+  tool, and whether any flag or env var points `agy` at a separate config dir or settings file
+  (if one exists, use it per account and per run instead of the user's global settings, and update this task).
+  Write these into the fake-agy docstring.
+- [ ] **Step 2: Write fake-agy** to those shapes (prompt `draw x` → image tool event + a PNG written to the
+  reported path; prompt `run ls` → stderr refused notice; no `$HOME/.gemini/.../creds` → "authentication required").
+- [ ] **Step 3: Failing tests:** `test_merge_rules_keeps_users_rules`, `test_art_rules_scoped_to_folder` (pure);
+  `test_agy_helper_makes_art` (Claude lead, Antigravity helper: `delegate <id> draw a cat` → helper block,
+  a PNG inside `<project>/art/`, a perm note once, not again on a second task); `test_agy_refused_tool_shown`;
+  `test_agy_cannot_lead`; `test_agy_not_signed_in` (helper_done error, lead gets the error, < 30 s).
+- [ ] **Step 4: Run** — FAIL. **Step 5: Implement.** **Step 6: Run** every test file — PASS.
+- [ ] **Step 7: Window:** "Add account → Antigravity"; status with an "Open terminal to sign in" button
+  (runs the user's terminal with `agy`); Antigravity never listed as a lead; project panel "Art folder" field;
+  `denied` notes styled like perm notes inside the helper block. Check in the running app with a real image request.
+- [ ] **Step 8: Commit** `AI: Antigravity as an art helper`.
+
