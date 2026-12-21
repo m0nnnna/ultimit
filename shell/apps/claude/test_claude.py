@@ -61,7 +61,7 @@ class ClaudeHelper(unittest.TestCase):
                     send(todo.pop(0))
                 else:
                     send({"op": "close"})
-            elif e["ev"] == "ask":
+            elif e["ev"] == "ask" and answer(e) is not None:     # None: leave it unanswered
                 send(dict({"op": "permit", "rid": e["rid"]}, **answer(e)) if e.get("questions") else
                      dict(zip(("op", "rid", "allow", "always"), ("permit", e["rid"]) + tuple(answer(e)))))
         p.wait(timeout=30)

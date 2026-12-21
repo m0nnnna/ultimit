@@ -5,9 +5,22 @@ $CODEX_HOME/auth.json (default ~/.codex), like the real CLI.
   --version                 codex-cli 9.9.9
   login --device-auth       prints the device URL and code, reads one stdin line: "approved" signs in
   login status              exit 0 "Logged in using ChatGPT" / exit 1 "Not logged in"
-  logout                    removes auth.json"""
+  logout                    removes auth.json
+  app-server                JSON-RPC over stdio, one message per line, no "jsonrpc" field, the v2 names:
+      requests in   initialize, thread/start, thread/resume, turn/start, turn/interrupt
+      notifications out  turn/started, item/started, item/agentMessage/delta, item/completed,
+                    thread/tokenUsage/updated, account/rateLimits/updated, turn/completed
+      server requests out  item/fileChange/requestApproval -> {decision: accept|acceptForSession|decline}
+    A turn whose text holds "write-cancel" asks for a file change and ends the turn without waiting; "write"
+    asks and reports the decision; "slow" takes 30 s (turn/interrupt ends it); anything else answers
+    "codex <CODEX_HOME> leak=<bool>" (leak: an OPENAI_* or CODEX_* other than CODEX_HOME reached it).
+    Threads live in $CODEX_HOME/sessions/<id>.json, so a resume needs the same CODEX_HOME."""
+import json
 import os
+import select
 import sys
+import time
+import uuid
 
 home = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
 auth = os.path.join(home, "auth.json")
@@ -35,6 +48,98 @@ if a[:2] == ["login", "--device-auth"]:
     with open(auth, "w") as f:
         f.write("{}")
     print("Successfully logged in")
+    sys.exit(0)
+if a[:1] == ["app-server"]:
+    def send(o):
+        sys.stdout.write(json.dumps(o) + "\n")
+        sys.stdout.flush()
+
+    def note(method, params):
+        send({"method": method, "params": params})
+
+    def read():
+        line = sys.stdin.readline()
+        return json.loads(line) if line else None
+
+    def message(tid, turn, text):
+        iid = "msg_" + uuid.uuid4().hex[:6]
+        note("item/started", {"threadId": tid, "turnId": turn, "item": {"type": "agentMessage", "id": iid, "text": ""}})
+        note("item/agentMessage/delta", {"threadId": tid, "turnId": turn, "itemId": iid, "delta": text})
+        note("item/completed", {"threadId": tid, "turnId": turn, "item": {"type": "agentMessage", "id": iid, "text": text}})
+
+    leak = any(k.startswith("OPENAI_") or (k.startswith("CODEX_") and k != "CODEX_HOME") for k in os.environ)
+    sessions = os.path.join(home, "sessions")
+    while True:
+        m = read()
+        if m is None:
+            break
+        meth, mid, par = m.get("method"), m.get("id"), m.get("params") or {}
+        if meth == "initialize":
+            send({"id": mid, "result": {"userAgent": "fake-codex/9.9.9"}})
+        elif meth in ("thread/start", "thread/resume"):
+            if not os.path.exists(auth):
+                send({"id": mid, "error": {"code": -32000, "message": "Not logged in: run codex login"}})
+                continue
+            if meth == "thread/resume":
+                tid = par.get("threadId", "")
+                if not os.path.exists(os.path.join(sessions, tid + ".json")):
+                    send({"id": mid, "error": {"code": -32600, "message": "thread not found: " + tid}})
+                    continue
+            else:
+                tid = str(uuid.uuid4())
+                os.makedirs(sessions, exist_ok=True)
+                with open(os.path.join(sessions, tid + ".json"), "w") as f:
+                    json.dump(par, f)
+            send({"id": mid, "result": {"thread": {"id": tid}}})
+        elif meth == "turn/start":
+            tid = par.get("threadId")
+            turn = "turn_" + uuid.uuid4().hex[:6]
+            text = " ".join(i.get("text", "") for i in par.get("input") or [] if i.get("type") == "text")
+            send({"id": mid, "result": {"turn": {"id": turn, "status": "inProgress"}}})
+            note("turn/started", {"threadId": tid, "turn": {"id": turn, "status": "inProgress"}})
+            status = "completed"
+            if "write" in text:
+                fc = {"type": "fileChange", "id": "fc_1", "status": "inProgress",
+                      "changes": [{"path": "notes.txt", "kind": {"type": "add"}, "diff": "+hi"}]}
+                note("item/started", {"threadId": tid, "turnId": turn, "item": fc})
+                rid = "srv_" + uuid.uuid4().hex[:4]
+                send({"id": rid, "method": "item/fileChange/requestApproval",
+                      "params": {"threadId": tid, "turnId": turn, "itemId": "fc_1", "reason": "Create notes.txt"}})
+                if "write-cancel" not in text:
+                    while True:
+                        r = read()
+                        if r is None or r.get("id") == rid:
+                            break
+                    d = ((r or {}).get("result") or {}).get("decision", "none")
+                    note("item/completed", {"threadId": tid, "turnId": turn,
+                                            "item": dict(fc, status="completed" if d.startswith("accept") else "declined")})
+                    message(tid, turn, "decision: " + d)
+            elif "slow" in text:
+                end = time.time() + 30
+                while time.time() < end:
+                    if select.select([sys.stdin], [], [], 0.2)[0]:
+                        r = read()
+                        if r is None or r.get("method") == "turn/interrupt":
+                            status = "interrupted"
+                            if r is not None:
+                                send({"id": r.get("id"), "result": {}})
+                            break
+                if status == "completed":
+                    message(tid, turn, "slow done")
+            else:
+                message(tid, turn, "codex %s leak=%s" % (home, leak))
+            note("thread/tokenUsage/updated", {"threadId": tid, "turnId": turn, "tokenUsage": {
+                "last": {"inputTokens": 1000, "cachedInputTokens": 200, "outputTokens": 50, "totalTokens": 1050},
+                "total": {"inputTokens": 1000, "cachedInputTokens": 200, "outputTokens": 50, "totalTokens": 1050},
+                "modelContextWindow": 272000}})
+            note("account/rateLimits/updated", {"rateLimits": {
+                "primary": {"usedPercent": 40, "windowDurationMins": 300, "resetsAt": 1900000000},
+                "secondary": {"usedPercent": 10, "windowDurationMins": 10080, "resetsAt": 1900500000}}})
+            note("turn/completed", {"threadId": tid, "turn": {"id": turn, "status": status}})
+        elif meth == "turn/interrupt":
+            send({"id": mid, "result": {}})
+        elif mid is not None and meth:
+            send({"id": mid, "error": {"code": -32601, "message": "unknown method " + meth}})
     sys.exit(0)
 if a[:1] == ["logout"]:
     if os.path.exists(auth):

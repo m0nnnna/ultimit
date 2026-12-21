@@ -817,6 +817,8 @@ def cmd_chat_account(pid, cid, aid):
     new, old = account(aid), account(m.get("account", ""))
     if not new:
         return {"ok": False, "err": "No such account"}
+    if old and provider(old) != provider(new):
+        return {"ok": False, "err": "A chat can only move between accounts of the same kind"}
     sid = m.get("session") or ""
     if sid and old and old["id"] != new["id"]:
         if not re.fullmatch(r"[A-Za-z0-9-]{1,80}", sid):
@@ -1167,7 +1169,7 @@ It is costly; use it rarely.
 - Keep your own replies short and don't restate what the person can already see."""
 
 
-def system_prompt(proj):
+def system_prompt(proj, subagents=True):
     parts = [ULTIMIT_PROMPT]
     if proj["id"] == SYSTEM_ID:
         parts.append("This chat is for troubleshooting and looking after this PC. Start from what the person says "
@@ -1175,7 +1177,8 @@ def system_prompt(proj):
                      "and say what you changed and how to undo it.")
     else:
         parts.append('This chat belongs to the project "%s" in %s.' % (proj["name"], proj["dir"]))
-    parts.append(SUBAGENT_PROMPT)
+    if subagents:
+        parts.append(SUBAGENT_PROMPT)
     if (proj.get("notes") or "").strip():
         parts.append("Project notes from the person (keep to them):\n" + proj["notes"].strip())
     return "\n\n".join(parts)
@@ -1340,11 +1343,18 @@ class Session:
             item["images"] = sent
         self.record(item)
         self.busy = True
+        self.deliver(body, blocks, sent)
+
+    def deliver(self, body, blocks, paths):
+        """Hand one message to the CLI (paths: the images' files, blocks: the same as image blocks)."""
         content = body
         if blocks:
             content = blocks + ([{"type": "text", "text": body}] if body.strip() else [])
         self.write({"type": "user", "session_id": "", "parent_tool_use_id": None,
                     "message": {"role": "user", "content": content}})
+
+    def interrupt(self):
+        self.control({"subtype": "interrupt"})
 
     def permit(self, rid, allow, always, answers=None):
         req = self.asks.pop(rid, None)
@@ -1532,11 +1542,11 @@ class Session:
             elif op == "permit":
                 self.permit(c.get("rid", ""), bool(c.get("allow")), bool(c.get("always")), c.get("answers"))
             elif op == "interrupt":
-                self.control({"subtype": "interrupt"})
+                self.interrupt()
             elif op == "close":
                 break
         if self.busy:          # closing mid-turn stops the turn, like the Stop button
-            self.control({"subtype": "interrupt"})
+            self.interrupt()
         try:
             self.child.stdin.close()
         except OSError:
@@ -1548,6 +1558,221 @@ class Session:
         if self.child.poll() is None:
             self.child.terminate()
         reader.join(timeout=5)
+
+
+class CodexSession(Session):
+    """One running chat on a Codex account: `codex app-server` (JSON-RPC over stdio) on the other side, the
+    same events to the window as Session. meta["session"] is the Codex thread id. Codex picks its own model
+    and effort (the account's Codex config); the project's permission mode maps through codex.PERM."""
+
+    def __init__(self, pid, cid, aid=""):
+        super().__init__(pid, cid, aid)
+        self.rpc_id = 0
+        self.pending = {}        # our request id -> callback(result, error)
+        self.thread = None
+        self.queue = []          # turns sent before the thread was ready
+        self.items = {}          # the turn's items by id (approvals name the item, not the change)
+        self.turn = None
+        self.start_err = ""
+
+    def call(self, method, params, cb=None):
+        self.rpc_id += 1
+        self.pending[self.rpc_id] = cb
+        self.write({"id": self.rpc_id, "method": method, "params": params})
+
+    def start(self):
+        b = find_codex()
+        if not b:
+            self.emit({"ev": "exit", "code": -1, "err": "Codex is not installed"})
+            return False
+        if not self.acc:
+            self.emit({"ev": "exit", "code": -1, "err": "This chat's account is gone; pick an account for the project"})
+            return False
+        self.perm = self.proj.get("perm") or "default"
+        self.cwd = self.proj["dir"] if os.path.isdir(self.proj["dir"]) else HOME
+        if self.acc.get("dir"):
+            os.makedirs(self.acc["dir"], mode=0o700, exist_ok=True)
+        try:
+            self.child = subprocess.Popen(codex.app_server_args(b, self.mcp_server()), stdin=subprocess.PIPE,
+                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=self.cwd,
+                                          env=account_env(self.acc), start_new_session=True)
+        except OSError as ex:
+            self.emit({"ev": "exit", "code": -1, "err": str(ex)})
+            return False
+        self.stderr = []
+        signal.signal(signal.SIGTERM, lambda *_: (self.child.terminate(), sys.exit(1)))
+        threading.Thread(target=self.read_err, daemon=True).start()
+        self.call("initialize", {"clientInfo": {"name": "ultimit_ai", "title": "Ultimit AI", "version": "1"}}, self.on_init)
+        self.emit({"ev": "started", "chat": self.cid, "meta": self.meta, "cwd": self.cwd,
+                   "account": self.acc.get("name", ""), "perm": self.perm})
+        return True
+
+    def mcp_server(self):
+        return None
+
+    def thread_params(self):
+        approval, sandbox = codex.PERM.get(self.perm, codex.PERM["default"])
+        return {"cwd": self.cwd, "approvalPolicy": approval, "sandbox": sandbox,
+                "developerInstructions": system_prompt(self.proj, subagents=False)}
+
+    def on_init(self, res, err):
+        if err:
+            return self.fail(err.get("message") or "Codex did not start")
+        self.write({"method": "initialized"})
+        if self.meta.get("session"):
+            self.call("thread/resume", dict(self.thread_params(), threadId=self.meta["session"]), self.on_resume)
+        else:
+            self.call("thread/start", self.thread_params(), self.on_thread)
+
+    def on_resume(self, res, err):
+        if err and "logged in" not in (err.get("message") or "").lower():
+            self.emit({"ev": "note", "text": "Codex no longer has this chat's earlier turns; it carries on without them."})
+            self.call("thread/start", self.thread_params(), self.on_thread)
+            return
+        self.on_thread(res, err)
+
+    def on_thread(self, res, err):
+        if err:
+            return self.fail(err.get("message") or "Codex could not open the chat")
+        self.thread = ((res or {}).get("thread") or {}).get("id") or ""
+        if self.thread != self.meta.get("session"):
+            self.meta["session"] = self.thread
+            if self.meta.get("title"):
+                self.save_meta()
+        self.emit({"ev": "init", "session": self.thread, "model": "", "mode": self.perm, "version": ""})
+        q, self.queue = self.queue, []
+        for inp in q:
+            self.start_turn(inp)
+
+    def fail(self, msg):
+        """Codex can't take turns (not signed in, ...): every turn, now and later, ends with this error."""
+        self.start_err = msg
+        q, self.queue = self.queue, []
+        for _ in q:
+            self.turn_error(msg)
+
+    def turn_error(self, msg):
+        self.busy = False
+        self.record({"k": "note", "text": msg, "kind": "error"})
+        self.emit({"ev": "result", "usage": self.meta.get("usage"), "context": self.meta.get("context"), "error": True,
+                   "cost": None, "turns": None, "ms": None, "text": msg, "denied": 0})
+
+    def deliver(self, body, blocks, paths):
+        inp = ([{"type": "text", "text": body}] if body.strip() else []) + [{"type": "localImage", "path": p} for p in paths]
+        if self.start_err:
+            self.turn_error(self.start_err)
+        elif not self.thread:
+            self.queue.append(inp)
+        else:
+            self.start_turn(inp)
+
+    def start_turn(self, inp):
+        self.items = {}
+        self.t0 = time.time()
+
+        def started(res, err):
+            if err:
+                self.turn_error(err.get("message") or "Codex refused the message")
+            else:
+                self.turn = ((res or {}).get("turn") or {}).get("id")
+        self.call("turn/start", {"threadId": self.thread, "input": inp}, started)
+
+    def interrupt(self):
+        if self.thread and self.turn:
+            self.call("turn/interrupt", {"threadId": self.thread, "turnId": self.turn})
+
+    def permit(self, rid, allow, always, answers=None):
+        req = self.asks.pop(rid, None)
+        if req is None:
+            return
+        self.write({"id": req["id"], "result": {"decision": codex.reply_of(allow, always)}})
+        self.record({"k": "note", "text": ("Allowed" + (" (always)" if always and allow else "") if allow else "Declined")
+                     + ": " + req["tool"] + " " + req["summary"], "kind": "perm"})
+        self.emit({"ev": "asked", "rid": rid, "allow": allow})
+
+    def count_tokens(self, tu):
+        last = (tu or {}).get("last") or {}
+        n = lambda v: v if isinstance(v, int) else 0
+        t = dict({"cost": 0.0, "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "turns": 0},
+                 **(self.meta.get("usage") or {}))
+        t["input"] += n(last.get("inputTokens")) - n(last.get("cachedInputTokens"))
+        t["cacheRead"] += n(last.get("cachedInputTokens"))
+        t["output"] += n(last.get("outputTokens"))
+        self.meta["usage"] = t
+        window = n(tu.get("modelContextWindow"))
+        self.meta["context"] = {"used": n(last.get("totalTokens")), "window": window, "compactAt": window}
+
+    def handle(self, m):
+        meth = m.get("method")
+        if meth is None and "id" in m:                       # the answer to one of our requests
+            cb = self.pending.pop(m["id"], None)
+            if cb:
+                cb(m.get("result"), m.get("error"))
+            return
+        p = m.get("params") or {}
+        if "id" in m:                                        # Codex asks us something
+            if meth.endswith("/requestApproval"):
+                rid = "cx_%s_%s" % (m["id"], secrets.token_hex(3))
+                ask = codex.ask_of(rid, m, self.items)
+                self.asks[rid] = {"id": m["id"], "turn": p.get("turnId"), "tool": ask["tool"], "summary": ask["summary"]}
+                self.emit(ask)
+            else:
+                self.write({"id": m["id"], "error": {"code": -32601, "message": "Not supported by AI"}})
+            return
+        if meth == "item/started":
+            it = p.get("item") or {}
+            self.items[it.get("id", "")] = it
+        if meth == "turn/completed":
+            turn = p.get("turn") or {}
+            for rid in [r for r, a in self.asks.items() if a.get("turn") in (None, turn.get("id"))]:
+                self.asks.pop(rid)
+                self.emit({"ev": "asked", "rid": rid, "allow": False, "cancelled": True})
+            self.busy, self.turn = False, None
+            status = turn.get("status")
+            err = status != "completed"
+            text = ((turn.get("error") or {}).get("message") or ("Interrupted" if status == "interrupted" else status or "")) if err else ""
+            self.meta.setdefault("usage", {})
+            self.meta["usage"]["turns"] = (self.meta["usage"].get("turns") or 0) + 1
+            if self.meta.get("title"):
+                self.save_meta()
+            if err:
+                self.record({"k": "note", "text": text, "kind": "error"})
+            self.emit({"ev": "result", "usage": self.meta.get("usage"), "context": self.meta.get("context"), "error": err,
+                       "cost": None, "turns": None, "ms": int((time.time() - getattr(self, "t0", time.time())) * 1000),
+                       "text": text, "denied": 0})
+        elif meth == "account/rateLimits/updated":
+            u = codex.usage_of(p.get("rateLimits"))
+            if u["windows"] and self.acc:
+                save_json(usage_path(self.acc["id"]), u)
+                self.emit(dict(u, ev="usage", account=self.acc["id"]))
+        elif meth == "thread/tokenUsage/updated":
+            self.count_tokens(p.get("tokenUsage") or {})
+        elif meth == "error":
+            e = p.get("error") or {}
+            if p.get("willRetry"):
+                self.emit({"ev": "retry", "attempt": None, "max": None, "error": e.get("message", "")})
+            else:
+                self.emit({"ev": "note", "text": e.get("message") or "Codex reported an error"})
+        else:
+            for e in codex.map_notification(m):
+                if e["ev"] == "text":
+                    self.record({"k": "claude", "text": e["text"]})
+                elif e["ev"] in ("tool", "tool_result"):
+                    self.record(dict((k, v) for k, v in e.items() if k != "ev") | {"k": e["ev"]})
+                self.emit(e)
+
+
+def make_session(pid, cid, aid=""):
+    """The chat's session: a CodexSession when its account is a Codex one."""
+    proj = project(pid)
+    acc = None
+    if proj:
+        if cid == "new":
+            acc = account(aid) or account(proj.get("account", ""))
+        else:
+            m = load_json(chat_meta_path(pid, safe_id(cid)), None) or {}
+            acc = account(m.get("account", ""))
+    return (CodexSession if provider(acc) == "codex" else Session)(pid, cid, aid)
 
 
 # ---------------------------------------------------------------------------------------- main
@@ -1609,7 +1834,7 @@ def main(argv):
             out({"ok": True, "text": sysinfo()})
         elif c == "session":
             try:
-                s = Session(a[0], a[1], a[2] if len(a) > 2 else "")
+                s = make_session(a[0], a[1], a[2] if len(a) > 2 else "")
             except ValueError as ex:
                 out({"ev": "exit", "code": -1, "err": str(ex)})
                 return 1

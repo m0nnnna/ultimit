@@ -88,6 +88,107 @@ class CodexCli(CodexHelper):
         self.assertIn("no network", ev[-1]["err"])
 
 
+class CodexChats(CodexHelper):
+    def project(self, acc):
+        return self.j("project-save", stdin=json.dumps({"name": "G", "dir": self.proj_dir, "account": acc["id"]}))["project"]["id"]
+
+    def test_codex_chat_isolated_and_resumes(self):
+        acc = self.add_codex("Art")
+        pid = self.project(acc)
+        ev = self.session(pid, "new", {"op": "send", "text": "hi"})
+        texts = [e["text"] for e in ev if e["ev"] == "text"]
+        self.assertEqual(texts, ["codex %s leak=False" % acc["dir"]])
+        self.assertTrue(any(e["ev"] == "delta" for e in ev))
+        res = [e for e in ev if e["ev"] == "result"][0]
+        self.assertFalse(res["error"])
+        self.assertEqual(res["context"]["window"], 272000)
+        self.assertEqual(self.j("usage")["accounts"][acc["id"]]["windows"]["five_hour"]["used"], 0.4)
+        chat = [e for e in ev if e["ev"] == "started"][0]["chat"]
+        meta = self.j("chat", pid, chat)
+        self.assertTrue(meta["meta"]["session"])
+        self.assertEqual([i["k"] for i in meta["items"]], ["user", "claude"])
+        ev2 = self.session(pid, chat, {"op": "send", "text": "again"})
+        self.assertFalse([e for e in ev2 if e["ev"] == "result"][0]["error"])
+        self.assertEqual(self.j("chat", pid, chat)["meta"]["session"], meta["meta"]["session"])   # same thread
+
+    def test_codex_approval_allow_and_deny(self):
+        acc = self.add_codex("Art")
+        pid = self.project(acc)
+        ev = self.session(pid, "new", {"op": "send", "text": "write it"}, answer=lambda e: (True, False))
+        ask = [e for e in ev if e["ev"] == "ask"][0]
+        self.assertEqual((ask["tool"], ask["summary"]), ("Edit", "notes.txt"))
+        self.assertIn("decision: accept", [e["text"] for e in ev if e["ev"] == "text"])
+        ev = self.session(pid, "new", {"op": "send", "text": "write it"}, answer=lambda e: (True, True))
+        self.assertIn("decision: acceptForSession", [e["text"] for e in ev if e["ev"] == "text"])
+        ev = self.session(pid, "new", {"op": "send", "text": "write it"}, answer=lambda e: (False, False))
+        self.assertIn("decision: decline", [e["text"] for e in ev if e["ev"] == "text"])
+        self.assertTrue([e for e in ev if e["ev"] == "tool_result"][0]["error"])
+
+    def test_codex_cancelled_approval(self):
+        acc = self.add_codex("Art")
+        pid = self.project(acc)
+        ev = self.session(pid, "new", {"op": "send", "text": "write-cancel"}, answer=lambda e: None)
+        rid = [e for e in ev if e["ev"] == "ask"][0]["rid"]
+        self.assertIn({"ev": "asked", "rid": rid, "allow": False, "cancelled": True}, ev)
+
+    def test_codex_not_signed_in(self):
+        acc = self.j("account-add", "Art", "codex")["account"]
+        pid = self.project(acc)
+        ev = self.session(pid, "new", {"op": "send", "text": "hi"})
+        res = [e for e in ev if e["ev"] == "result"][0]
+        self.assertTrue(res["error"])
+        self.assertIn("codex login", res["text"])
+
+    def test_chat_cannot_move_between_providers(self):
+        acc, cl = self.add_codex("Art"), self.add_logged_in("Work")
+        pid = self.project(acc)
+        chat = [e for e in self.session(pid, "new", {"op": "send", "text": "hi"}) if e["ev"] == "started"][0]["chat"]
+        r = self.j("chat-account", pid, chat, cl["id"])
+        self.assertEqual(r, {"ok": False, "err": "A chat can only move between accounts of the same kind"})
+
+
+class CodexPure(unittest.TestCase):
+    def test_usage_of(self):
+        u = codex.usage_of({"primary": {"usedPercent": 40, "windowDurationMins": 300, "resetsAt": 5},
+                            "secondary": {"usedPercent": 7, "windowDurationMins": 10080, "resetsAt": 9},
+                            "other": {"usedPercent": 1, "windowDurationMins": 60}})
+        self.assertEqual(u["windows"], {"five_hour": {"used": 0.4, "resets": 5}, "seven_day": {"used": 0.07, "resets": 9}})
+        self.assertEqual(codex.usage_of({"primary": {"usedPercent": 1, "windowDurationMins": 60}})["windows"],
+                         {"w60m": {"used": 0.01, "resets": None}})
+
+    def test_reply_of(self):
+        self.assertEqual([codex.reply_of(True, False), codex.reply_of(True, True), codex.reply_of(False, True)],
+                         ["accept", "acceptForSession", "decline"])
+
+    def test_perm(self):
+        self.assertEqual(codex.PERM["default"], ("untrusted", "workspace-write"))
+        self.assertEqual(codex.PERM["plan"], ("on-request", "read-only"))
+        self.assertEqual(codex.PERM["bypassPermissions"], ("never", "danger-full-access"))
+        self.assertEqual(set(codex.PERM), {"default", "acceptEdits", "plan", "auto", "bypassPermissions"})
+
+    def test_ask_of(self):
+        a = codex.ask_of("r1", {"method": "item/commandExecution/requestApproval",
+                                "params": {"itemId": "c", "command": "rm -rf build", "reason": "clean"}}, {})
+        self.assertEqual((a["ev"], a["rid"], a["tool"], a["summary"], a["reason"], a["always"]),
+                         ("ask", "r1", "Bash", "rm -rf build", "clean", True))
+        items = {"f": {"type": "fileChange", "changes": [{"path": "a.css"}, {"path": "b.qml"}]}}
+        a = codex.ask_of("r2", {"method": "item/fileChange/requestApproval", "params": {"itemId": "f"}}, items)
+        self.assertEqual((a["tool"], a["summary"]), ("Edit", "a.css, b.qml"))
+
+    def test_map_notification(self):
+        m = codex.map_notification
+        self.assertEqual(m({"method": "item/agentMessage/delta", "params": {"delta": "hi"}}), [{"ev": "delta", "text": "hi"}])
+        self.assertEqual(m({"method": "item/completed", "params": {"item": {"type": "agentMessage", "id": "x", "text": "hi"}}}),
+                         [{"ev": "text", "text": "hi"}])
+        self.assertEqual(m({"method": "item/started", "params": {"item": {"type": "commandExecution", "id": "c", "command": "ls"}}}),
+                         [{"ev": "tool", "id": "c", "name": "Bash", "summary": "ls"}])
+        self.assertEqual(m({"method": "item/completed", "params": {"item": {"type": "commandExecution", "id": "c",
+                                                                             "exitCode": 1, "aggregatedOutput": "no"}}}),
+                         [{"ev": "tool_result", "id": "c", "error": True, "out": "no"}])
+        self.assertEqual(m({"method": "item/started", "params": {"item": {"type": "reasoning", "id": "r"}}}), [{"ev": "thinking"}])
+        self.assertEqual(m({"method": "something/new", "params": {}}), [])
+
+
 class LoginLines(unittest.TestCase):
     def test_parse_login_line(self):
         self.assertEqual(codex.parse_login_line("Open https://x.y/z now"), {"ev": "url", "url": "https://x.y/z"})
