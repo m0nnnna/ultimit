@@ -59,7 +59,7 @@ folder keeps it, since Claude Code files sessions by working directory.
                                          JSON lines (see Session; account: a new chat's, instead of the
                                          project's); stdin: JSON commands
                                          {op:send,text,sysinfo,images[paths]} {op:permit,rid,allow,always}
-                                         {op:interrupt} {op:close}
+                                         {op:crew,helpers[account ids]} {op:interrupt} {op:close}
 
 Images: pasted or dropped images are kept in <data>/images (PNG or JPEG, at most 1568 px on the long
 side when Pillow is there: Claude scales anything bigger down to that anyway) and go to Claude Code as
@@ -223,11 +223,13 @@ def projects():
     rest = []
     for p in stored:
         if p.get("id") == SYSTEM_ID:   # the user's choices for the built-in one (account, model, notes)
-            for k in ("account", "model", "perm", "effort", "notes"):
+            for k in ("account", "model", "perm", "effort", "notes", "helpers"):
                 if k in p:
                     sysp[k] = p[k]
         else:
             rest.append(p)
+    for p in [sysp] + rest:
+        p.setdefault("helpers", [])
     return [sysp] + rest
 
 
@@ -691,7 +693,7 @@ def cmd_project_save(o):
         return {"ok": False, "err": "Unknown effort level"}
     if pid == SYSTEM_ID:
         p = ps[0]
-        for k in ("account", "model", "perm", "effort", "notes"):
+        for k in ("account", "model", "perm", "effort", "notes", "helpers"):
             if k in o:
                 p[k] = o[k]
     else:
@@ -702,7 +704,8 @@ def cmd_project_save(o):
             return {"ok": False, "err": "Unknown permission mode"}
         p = {"id": pid, "name": (o.get("name") or os.path.basename(d) or "Project").strip(), "dir": d,
              "account": o.get("account", ""), "model": o.get("model", ""), "perm": o.get("perm", "default"),
-             "effort": o.get("effort", ""), "notes": o.get("notes", "")}
+             "effort": o.get("effort", ""), "notes": o.get("notes", ""),
+             "helpers": [h for h in o.get("helpers") or [] if isinstance(h, str)]}
         if pid and any(x["id"] == pid for x in ps):
             ps = [p if x["id"] == pid else x for x in ps]
         else:
@@ -1246,12 +1249,42 @@ class Session:
                 raise ValueError("No such chat")
             self.meta.update(m)
         self.acc = account(self.meta["account"])
+        if self.new:      # a new chat starts with the project's helpers
+            self.meta["helpers"] = [{"account": h, "session": ""} for h in self.proj.get("helpers") or []]
+        self.meta["helpers"] = self.clean_helpers(self.meta.get("helpers") or [])
         self.lock = threading.Lock()
         self.asks = {}            # request id -> request (for "always")
         self.req = 0
         self.child = None
         self.busy = False
         self.cost_seen = 0.0      # total_cost_usd is a running total for this Claude Code process
+
+    # -- the crew: helpers the lead can hand work to
+    def clean_helpers(self, hs):
+        """Known accounts only, never the lead, each once."""
+        seen, keep = {self.meta.get("account", "")}, []
+        for h in hs:
+            aid = h.get("account") if isinstance(h, dict) else None
+            if aid and aid not in seen and account(aid):
+                seen.add(aid)
+                keep.append({"account": aid, "session": h.get("session") or ""})
+        return keep
+
+    def crew(self):
+        """The helpers as the window and the lead see them."""
+        out_ = []
+        for h in self.meta.get("helpers") or []:
+            a = account(h["account"])
+            if a:
+                out_.append({"account": a["id"], "name": a.get("name", ""), "provider": provider(a), "goodAt": good_at(a)})
+        return out_
+
+    def set_crew(self, ids):
+        old = {h["account"]: h for h in self.meta.get("helpers") or []}
+        self.meta["helpers"] = self.clean_helpers([old.get(i) or {"account": i} for i in ids if isinstance(i, str)])
+        if self.meta.get("title"):
+            self.save_meta()
+        self.emit({"ev": "crew", "crew": self.crew()})
 
     # -- persistence
     def save_meta(self):
@@ -1314,7 +1347,7 @@ class Session:
         threading.Thread(target=self.read_err, daemon=True).start()
         self.control({"subtype": "initialize", "hooks": None})
         self.emit({"ev": "started", "chat": self.cid, "meta": self.meta, "cwd": cwd,
-                   "account": self.acc.get("name", ""), "perm": perm})
+                   "account": self.acc.get("name", ""), "perm": perm, "crew": self.crew()})
         return True
 
     def read_err(self):
@@ -1541,6 +1574,8 @@ class Session:
                 self.send(c.get("text") or "", bool(c.get("sysinfo")), [p for p in c.get("images") or [] if isinstance(p, str)])
             elif op == "permit":
                 self.permit(c.get("rid", ""), bool(c.get("allow")), bool(c.get("always")), c.get("answers"))
+            elif op == "crew":
+                self.set_crew(c.get("helpers") or [])
             elif op == "interrupt":
                 self.interrupt()
             elif op == "close":
@@ -1604,7 +1639,7 @@ class CodexSession(Session):
         threading.Thread(target=self.read_err, daemon=True).start()
         self.call("initialize", {"clientInfo": {"name": "ultimit_ai", "title": "Ultimit AI", "version": "1"}}, self.on_init)
         self.emit({"ev": "started", "chat": self.cid, "meta": self.meta, "cwd": self.cwd,
-                   "account": self.acc.get("name", ""), "perm": self.perm})
+                   "account": self.acc.get("name", ""), "perm": self.perm, "crew": self.crew()})
         return True
 
     def mcp_server(self):

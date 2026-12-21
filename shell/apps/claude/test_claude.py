@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,6 +50,8 @@ class ClaudeHelper(unittest.TestCase):
         p = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "claude.py"), "session", pid, chat] + ([account] if account else []),
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=self.env)
         ev, todo = [], list(sends)
+        watchdog = threading.Timer(45, p.kill)       # a missing event fails the test instead of hanging it
+        watchdog.start()
 
         def send(o):
             p.stdin.write(json.dumps(o) + "\n")
@@ -56,7 +59,7 @@ class ClaudeHelper(unittest.TestCase):
         for line in p.stdout:
             e = json.loads(line)
             ev.append(e)
-            if e["ev"] in ("started", "result"):
+            if e["ev"] in ("started", "result", "crew"):
                 if todo:
                     send(todo.pop(0))
                 else:
@@ -65,6 +68,7 @@ class ClaudeHelper(unittest.TestCase):
                 send(dict({"op": "permit", "rid": e["rid"]}, **answer(e)) if e.get("questions") else
                      dict(zip(("op", "rid", "allow", "always"), ("permit", e["rid"]) + tuple(answer(e)))))
         p.wait(timeout=30)
+        watchdog.cancel()
         p.stdin.close()
         p.stdout.close()
         return ev
