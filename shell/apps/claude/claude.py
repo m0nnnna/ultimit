@@ -8,6 +8,9 @@ normal Claude Code setup (~/.claude). Logins live where Claude Code puts them (<
 mode 0600); this helper only runs `claude auth login|logout|status` in the account's directory.
 Every ANTHROPIC_* / CLAUDE_* variable in the environment (ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN, ...)
 is dropped for every run, so an account always means its own login and its own settings.
+A Codex account (provider "codex") is the same idea with the Codex CLI: its own CODEX_HOME (dir "" is
+~/.codex, "My Codex"), signed in with `codex login --device-auth`; OPENAI_* / CODEX_* are dropped too.
+Every account has "Good at" (goodAt, or its provider's default): what the lead is told it is best at.
 
 Projects: a name, a folder Claude works in, the account, a model, a permission mode and notes
 (handed to Claude on every chat in it). "system" is built in: troubleshooting this PC, from $HOME,
@@ -22,8 +25,10 @@ folder keeps it, since Claude Code files sessions by working directory.
   claude.py state                        JSON {ok, cli, accounts[], projects[], dataDir}
   claude.py cli                          JSON {ok, path, version}
   claude.py install                      JSON lines {ev: line|done}: Anthropic's installer, for this user
-  claude.py account-add <name>           JSON {ok, account}      (a new, empty configuration dir)
-  claude.py account-default              JSON {ok, account}      (adds "My Claude Code" = ~/.claude)
+  claude.py account-add <name> [codex]   JSON {ok, account}      (a new, empty configuration dir)
+  claude.py account-default [codex]      JSON {ok, account}      (adds "My Claude Code" = ~/.claude, or
+                                         "My Codex" = ~/.codex)
+  claude.py account-goodat <id> <text>   JSON {ok}               what the account is good at (told to the lead)
   claude.py account-rename <id> <name>   JSON {ok}
   claude.py account-remove <id> [purge]  JSON {ok}               (purge: also delete its directory)
   claude.py auth-status <id>             JSON {ok, loggedIn, method, email, org, raw}
@@ -99,6 +104,9 @@ import threading
 import time
 import urllib.parse
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I leaves our own folder off sys.path
+import codex  # noqa: E402
+
 HOME = os.path.expanduser("~")
 DATA = os.environ.get("ULTIMIT_CLAUDE_HOME") or os.path.join(
     os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share"), "ultimit", "claude")
@@ -107,7 +115,11 @@ STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".lo
 # Nothing Claude Code reads from the environment comes from the desktop: credentials (ANTHROPIC_API_KEY,
 # CLAUDE_CODE_OAUTH_TOKEN, ...), endpoints and options all belong to the account, in its own settings.json "env".
 COMPACT_WINDOW = "120000"   # chats compact at this many tokens (a plain number: Claude Code reads "200k" as 100k)
-DROP_PREFIXES = ("ANTHROPIC_", "CLAUDE_", "CLAUDECODE", "DISABLE_AUTO_COMPACT", "DISABLE_COMPACT")
+DROP_PREFIXES = ("ANTHROPIC_", "CLAUDE_", "CLAUDECODE", "DISABLE_AUTO_COMPACT", "DISABLE_COMPACT", "OPENAI_", "CODEX_")
+PROVIDERS = ("claude", "codex")
+GOOD_AT = {"claude": "architecture, systems code, debugging, long multi-file changes",
+           "codex": "visual design, art, UI look and styling, images"}
+DEFAULT_NAME = {"claude": "My Claude Code", "codex": "My Codex"}
 PERM_MODES = ("default", "acceptEdits", "plan", "auto", "bypassPermissions")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_EFFORT = "medium"   # the chat's own effort; subagents set theirs in SUBAGENTS
@@ -152,7 +164,19 @@ def safe_id(s):
 
 
 def accounts():
-    return load_json(path("accounts.json"), {}).get("accounts", [])
+    a = load_json(path("accounts.json"), {}).get("accounts", [])
+    for x in a:
+        x.setdefault("provider", "claude")      # accounts from before Codex are Claude accounts
+    return a
+
+
+def provider(a):
+    return (a or {}).get("provider") or "claude"
+
+
+def good_at(a):
+    """What the account is good at, as the lead is told: the user's words, or its provider's default."""
+    return (a or {}).get("goodAt") or GOOD_AT.get(provider(a), "")
 
 
 def save_accounts(a):
@@ -231,10 +255,21 @@ def find_claude():
     return ""
 
 
+def find_codex():
+    b = os.environ.get("ULTIMIT_CODEX_BIN")
+    if b:
+        return b if os.access(b, os.X_OK) else ""
+    w = shutil.which("codex")
+    if w:
+        return w
+    c = os.path.join(HOME, ".local", "bin", "codex")
+    return c if os.access(c, os.X_OK) else ""
+
+
 def account_env(a):
     env = {k: v for k, v in os.environ.items() if not k.startswith(DROP_PREFIXES)}
     if a and a.get("dir"):
-        env["CLAUDE_CONFIG_DIR"] = a["dir"]
+        env["CODEX_HOME" if provider(a) == "codex" else "CLAUDE_CONFIG_DIR"] = a["dir"]
     local_bin = os.path.join(HOME, ".local", "bin")
     if local_bin not in env.get("PATH", "").split(":"):
         env["PATH"] = env.get("PATH", "/usr/bin:/bin") + ":" + local_bin
@@ -242,8 +277,8 @@ def account_env(a):
 
 
 def account_dir(a):
-    """The account's Claude Code configuration directory."""
-    return (a or {}).get("dir") or os.path.join(HOME, ".claude")
+    """The account's configuration directory (Claude Code's, or Codex's CODEX_HOME)."""
+    return (a or {}).get("dir") or os.path.join(HOME, ".codex" if provider(a) == "codex" else ".claude")
 
 
 def ensure_auto_compact(a):
@@ -304,8 +339,10 @@ def maybe_update(b):
 
 
 def cmd_state():
-    return {"ok": True, "accounts": accounts(), "projects": projects(), "dataDir": DATA,
-            "defaultUsed": any(a.get("dir", "") == "" for a in accounts())}
+    acc = [dict(a, goodAt=good_at(a)) for a in accounts()]
+    return {"ok": True, "accounts": acc, "projects": projects(), "dataDir": DATA,
+            "defaultUsed": any(a.get("dir", "") == "" and provider(a) == "claude" for a in acc),
+            "defaultCodexUsed": any(a.get("dir", "") == "" and provider(a) == "codex" for a in acc)}
 
 
 INSTALL_CMD = "curl -fsSL https://claude.ai/install.sh | bash"   # the official native installer, per user
@@ -338,7 +375,9 @@ def slug(name):
     return s or "account"
 
 
-def cmd_account_add(name):
+def cmd_account_add(name, prov="claude"):
+    if prov not in PROVIDERS:
+        return {"ok": False, "err": "Unknown kind of account: " + prov}
     name = name.strip() or "Account"
     a = accounts()
     base = slug(name)
@@ -348,20 +387,23 @@ def cmd_account_add(name):
     d = path("accounts", aid)
     os.makedirs(d, mode=0o700, exist_ok=True)
     os.chmod(d, 0o700)
-    acc = {"id": aid, "name": name, "dir": d}
+    acc = {"id": aid, "name": name, "dir": d, "provider": prov}
     save_accounts(a + [acc])
     return {"ok": True, "account": acc}
 
 
-def cmd_account_default():
+def cmd_account_default(prov="claude"):
+    """The user's own setup as an account: ~/.claude (My Claude Code) or ~/.codex (My Codex)."""
+    if prov not in PROVIDERS:
+        return {"ok": False, "err": "Unknown kind of account: " + prov}
     a = accounts()
     for x in a:
-        if x.get("dir", "") == "":
+        if x.get("dir", "") == "" and provider(x) == prov:
             return {"ok": True, "account": x}
-    aid = "default"
+    aid = "default" if prov == "claude" else "default-" + prov
     while any(x["id"] == aid for x in a):
         aid += "-1"
-    acc = {"id": aid, "name": "My Claude Code", "dir": ""}
+    acc = {"id": aid, "name": DEFAULT_NAME[prov], "dir": "", "provider": prov}
     save_accounts(a + [acc])
     return {"ok": True, "account": acc}
 
@@ -371,6 +413,17 @@ def cmd_account_rename(aid, name):
     for x in a:
         if x["id"] == aid:
             x["name"] = name.strip() or x["name"]
+    save_accounts(a)
+    return {"ok": True}
+
+
+def cmd_account_goodat(aid, text):
+    a = accounts()
+    if not any(x["id"] == aid for x in a):
+        return {"ok": False, "err": "No such account"}
+    for x in a:
+        if x["id"] == aid:
+            x["goodAt"] = " ".join(text.split())[:300]
     save_accounts(a)
     return {"ok": True}
 
@@ -391,9 +444,11 @@ def cmd_account_remove(aid, purge=False):
 
 def cmd_auth_status(aid):
     a = account(aid)
-    b = find_claude()
     if not a:
         return {"ok": False, "err": "No such account"}
+    if provider(a) == "codex":
+        return codex_auth_status(a)
+    b = find_claude()
     if not b:
         return {"ok": False, "err": "Claude Code is not installed"}
     try:
@@ -424,10 +479,69 @@ def cmd_auth_status(aid):
 URL_RE = re.compile(r"https://\S+")
 
 
+def codex_auth_status(a):
+    b = find_codex()
+    if not b:
+        return {"ok": False, "err": "Codex is not installed"}
+    try:
+        p = subprocess.run([b, "login", "status"], capture_output=True, text=True, timeout=30, env=account_env(a),
+                           stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired) as ex:
+        return {"ok": False, "err": str(ex)}
+    text = (p.stdout + p.stderr).strip()
+    method = "chatgpt" if "chatgpt" in text.lower() else ("apikey" if "api key" in text.lower() else "")
+    return {"ok": True, "loggedIn": p.returncode == 0, "method": method, "email": "", "org": "", "raw": {"text": text}}
+
+
+def codex_login(a):
+    """`codex login --device-auth`: relays the URL and the code to type there; ends when the browser side is done.
+    (Codex's browser login hands back to a local port, which can't reach this process reliably.) A line on
+    stdin is passed through, for the tests."""
+    b = find_codex()
+    if not b:
+        out({"ev": "done", "ok": False, "err": "Codex is not installed"})
+        return
+    if a.get("dir"):
+        os.makedirs(a["dir"], mode=0o700, exist_ok=True)
+    try:
+        p = subprocess.Popen([b, "login", "--device-auth"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, env=account_env(a), start_new_session=True)
+    except OSError as ex:
+        out({"ev": "done", "ok": False, "err": str(ex)})
+        return
+    signal.signal(signal.SIGTERM, lambda *_: (p.terminate(), sys.exit(1)))   # the window cancelled
+
+    def pass_stdin():
+        for line in sys.stdin:
+            try:
+                p.stdin.write(line.strip().encode() + b"\n")
+                p.stdin.flush()
+            except OSError:
+                return
+    threading.Thread(target=pass_stdin, daemon=True).start()
+    log, seen = [], set()
+    for raw in p.stdout:
+        line = raw.decode("utf-8", "replace").rstrip()
+        ev = codex.parse_login_line(line)
+        if ev and ev["ev"] not in seen:
+            seen.add(ev["ev"])
+            out(ev)
+        elif line.strip():
+            log.append(line)
+            out({"ev": "line", "text": line})
+    p.wait()
+    st = codex_auth_status(a)
+    ok = p.returncode == 0 and st.get("loggedIn", False)
+    out({"ev": "done", "ok": ok, "status": st,
+         "err": "" if ok else ("\n".join(l for l in log[-6:] if l.strip()) or "Sign-in did not finish")})
+
+
 def cmd_login(aid, console=False):
     """Run `claude auth login` for one account, relaying what it prints. The browser normally hands the
     login back by itself; when it shows a code instead, the window sends that code as a line on stdin."""
     a = account(aid)
+    if a and provider(a) == "codex":
+        return codex_login(a)
     b = find_claude()
     if not a or not b:
         out({"ev": "done", "ok": False, "err": "No such account" if not a else "Claude Code is not installed"})
@@ -498,6 +612,13 @@ def cmd_login(aid, console=False):
 
 def cmd_logout(aid):
     a = account(aid)
+    if a and provider(a) == "codex":
+        b = find_codex()
+        if not b:
+            return {"ok": False, "err": "Codex is not installed"}
+        p = subprocess.run([b, "logout"], capture_output=True, text=True, timeout=30, env=account_env(a),
+                           stdin=subprocess.DEVNULL)
+        return {"ok": p.returncode == 0, "err": (p.stderr or p.stdout).strip()[-400:]}
     b = find_claude()
     if not a or not b:
         return {"ok": False, "err": "No such account" if not a else "Claude Code is not installed"}
@@ -1387,9 +1508,11 @@ def main(argv):
         elif c == "install":
             cmd_install()
         elif c == "account-add":
-            out(cmd_account_add(a[0] if a else ""))
+            out(cmd_account_add(a[0] if a else "", a[1] if len(a) > 1 else "claude"))
         elif c == "account-default":
-            out(cmd_account_default())
+            out(cmd_account_default(a[0] if a else "claude"))
+        elif c == "account-goodat":
+            out(cmd_account_goodat(a[0], a[1] if len(a) > 1 else ""))
         elif c == "account-rename":
             out(cmd_account_rename(a[0], a[1]))
         elif c == "account-remove":
