@@ -112,24 +112,68 @@ FloatingWindow {
     // -------- drag ghost (internal drag and drop inside DATA)
     function ghostStart(paths, label) {
         ghost.paths = paths; ghost.label = label; ghost.Drag.active = true;
+        xferBegin(paths.filter(p => p.startsWith("/")));
         outDrag.Drag.imageSource = "";
         ghostCard.grabToImage(r => { if (ghost.Drag.active) outDrag.Drag.imageSource = r.url; });   // the system drag's icon
     }
     // Dragged out of the window: the system drag (wl_data_device) carries the files on, as
     // text/uri-list, to whatever app they're dropped on (a browser, a chat, an editor). Copy
     // only: DATA never deletes what another app took.
+    // Sandboxed apps (Flatpak Discord, browsers) can't open a file:// path outside the folders
+    // they were given, so the drop arrived "empty". The drag also offers a key from the file
+    // transfer portal (xfer.py, started when the drag begins); the app trades it for a read-only
+    // copy of just these files inside its sandbox. The helper lives until the next drag or 10 min:
+    // the receiver redeems the key after the drop, and the transfer dies with the helper.
+    property var xferProc: null
+    property string xferKey: ""
+    property bool xferReady: false      // key read, or the helper gave up
+    property bool outPending: false     // left the window, waiting (briefly) for the key
+    function xferStop() {
+        if (xferProc) { xferProc.running = false; xferProc.destroy(); xferProc = null; }
+        xferKey = ""; xferReady = false;
+    }
+    function xferBegin(local) {
+        xferStop();
+        if (!local.length) { xferReady = true; return; }
+        xferProc = xferComp.createObject(win, { command: ["python3", Quickshell.shellPath("apps/data/xfer.py")].concat(local) });
+        xferProc.running = true;
+    }
+    function xferGot(key) {
+        xferKey = key; xferReady = true;
+        if (outPending) outStart();
+    }
+    Component {
+        id: xferComp
+        Process {
+            id: xp
+            stdinEnabled: true        // closing stdin is the helper's cue to end the transfer
+            property bool got: false
+            stdout: SplitParser { onRead: data => { if (!xp.got) { xp.got = true; if (win.xferProc === xp) win.xferGot(data.trim()); } } }
+            onExited: if (!got && win.xferProc === xp) { got = true; win.xferGot(""); }
+        }
+    }
+    Timer { id: outWait; interval: 700; onTriggered: if (win.outPending) win.outStart() }
     function ghostOut() {
         const local = ghost.paths.filter(p => p.startsWith("/"));
         ghost.Drag.cancel();
         if (!local.length || outDrag.Drag.active) return;
-        outDrag.Drag.mimeData = {
+        outPending = true;
+        if (xferReady) outStart(); else outWait.restart();
+    }
+    function outStart() {
+        outPending = false; outWait.stop();
+        const local = ghost.paths.filter(p => p.startsWith("/"));
+        if (!local.length || outDrag.Drag.active) return;
+        const md = {
             "text/uri-list": local.map(p => "file://" + p.split("/").map(encodeURIComponent).join("/")).join("\r\n") + "\r\n",
             "text/plain": local.join("\n")
         };
+        if (xferKey) md["application/vnd.portal.filetransfer"] = xferKey;
+        outDrag.Drag.mimeData = md;
         outDrag.Drag.active = true;
     }
     function ghostMove(x, y) { ghost.x = x; ghost.y = y; }
-    function ghostDrop(ctrl) { ghost.copy = !!ctrl; ghost.Drag.drop(); }
+    function ghostDrop(ctrl) { ghost.copy = !!ctrl; ghost.Drag.drop(); xferStop(); }   // dropped inside DATA: no transfer needed
     function forceActiveFocus() { ui.forceActiveFocus(); }
 
     Connections {
