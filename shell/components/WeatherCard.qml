@@ -15,7 +15,7 @@ Item {
         anchors.fill: parent
         visible: Weather.raining || Weather.snowing
         snow: Weather.snowing
-        running: card.active && visible && Config.motion && !Config.desktopPaused
+        running: card.active && visible && Config.motion && !Config.fxLight && !Config.desktopPaused
         opacity: Weather.kind === "drizzle" ? 0.6 : 1
     }
 

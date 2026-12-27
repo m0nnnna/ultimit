@@ -292,6 +292,17 @@ static void run_command(struct ul_server *server, char *line, struct out *o) {
 		put(o, "{\"ok\":true}");
 		return;
 	}
+	if (strcmp(cmd, "blur") == 0) {
+		/* blur on|off: all glass blur, following the shell's effects level (off on Light). */
+		char what[8] = {0};
+		if (sscanf(line, "%*s %7s", what) != 1 || (strcmp(what, "on") && strcmp(what, "off"))) {
+			put(o, "{\"error\":\"usage: blur on|off\"}");
+			return;
+		}
+		output_set_blur_off(server, strcmp(what, "off") == 0);
+		put(o, "{\"ok\":true}");
+		return;
+	}
 	if (strcmp(cmd, "skin") == 0) {
 		/* skin PANEL FG DIM LINE LINE_STRONG ACCENT BAD [HL] [FAMILY]: window chrome colors + title font,
 		 * sent by the shell at startup and on a skin change. */

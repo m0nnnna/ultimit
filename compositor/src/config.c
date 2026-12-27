@@ -21,6 +21,8 @@
  *                                 (rail, ticker, flyouts, menus, launcher, toasts, OSD:
  *                                 top and overlay layer surfaces named ultimit-*); never
  *                                 over a screen with a fullscreen window
+ *                                 (the shell's Light effects level turns all glass off,
+ *                                 whatever is set here: ultimitctl blur off)
  *   panel_blur_exclude = ultimit-boot, ultimit-dim, ultimit-polkit, ultimit-agents,
  *                        ultimit-shortcuts
  *                                 layer namespaces left unblurred: full-screen dimming

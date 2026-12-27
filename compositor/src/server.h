@@ -157,6 +157,7 @@ struct ul_server {
 	struct wlr_scene_output_layout *scene_layout;
 	struct wlr_scene_tree *layers[UL_LAYER_COUNT];
 	struct wlr_scene_rect *backdrop;
+	bool blur_off;                     /* the shell turned all glass blur off (ipc "blur", the Light effects level) */
 	struct wlr_scene_tree *blur_layer; /* holds each output's optimized blur node (ul_output.blur) */
 
 	struct wlr_output_layout *output_layout;
@@ -552,6 +553,8 @@ void layer_init(struct ul_server *server);
 void layer_arrange(struct ul_output *output);
 void layer_update_output_blur(struct ul_output *output);
 void layer_update_all_blur(struct ul_server *server);
+/* Turn every backdrop blur (panels, windows, titlebars) off or back on. */
+void output_set_blur_off(struct ul_server *server, bool off);
 bool layer_panel_shadow(struct ul_server *server, const char *ns, const char *output,
 		const char *id, struct wlr_box rect, int elev, float alpha, int ms);
 struct wlr_scene_tree *layer_popup_parent(struct wlr_layer_surface_v1 *layer_surface,
@@ -643,6 +646,7 @@ void decoration_place_frame(struct ul_view *view, int fh);
 enum ul_titlebar_hit decoration_hit(struct ul_view *view, double lx, double ly);
 void skin_init(struct ul_skin *skin);
 bool skin_parse(struct ul_skin *skin, const char *args);
+void decoration_update_blur(struct ul_view *view);
 void decoration_restyle_all(struct ul_server *server);
 void decoration_set_hover(struct ul_server *server, struct ul_view *view, int button);
 void decoration_focus_sweep(struct ul_view *view);

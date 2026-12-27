@@ -112,6 +112,18 @@ bool skin_parse(struct ul_skin *skin, const char *args) {
 }
 
 /* Redraw every window's chrome, e.g. after a skin change. */
+/* The glass of one window's frame and titlebar follows the shell's effects level (server.blur_off). */
+void decoration_update_blur(struct ul_view *view) {
+	struct ul_decoration *deco = &view->deco;
+	bool on = !view->server->blur_off;
+	for (int i = 0; i < 4; i++) {
+		wlr_scene_rect_set_backdrop_blur(deco->glass[i], on);
+		wlr_scene_rect_set_backdrop_blur_optimized(deco->glass[i], on);
+	}
+	wlr_scene_buffer_set_backdrop_blur(deco->titlebar, on);
+	wlr_scene_buffer_set_backdrop_blur_optimized(deco->titlebar, on);
+}
+
 void decoration_restyle_all(struct ul_server *server) {
 	struct ul_view *view;
 	wl_list_for_each(view, &server->views, link) {
@@ -620,12 +632,9 @@ void decoration_create(struct ul_view *view) {
 	deco->hover = -1;
 	for (int i = 0; i < 4; i++) {
 		deco->glass[i] = wlr_scene_rect_create(deco->tree, 0, 0, k->panel);
-		wlr_scene_rect_set_backdrop_blur(deco->glass[i], true);
-		wlr_scene_rect_set_backdrop_blur_optimized(deco->glass[i], true);
 	}
 	deco->titlebar = wlr_scene_buffer_create(deco->tree, NULL);
-	wlr_scene_buffer_set_backdrop_blur(deco->titlebar, true);
-	wlr_scene_buffer_set_backdrop_blur_optimized(deco->titlebar, true);
+	decoration_update_blur(view);
 	deco->border = wlr_scene_rect_create(deco->tree, 0, 0, k->line);
 	for (int i = 0; i < 8; i++) {
 		deco->brackets[i] = wlr_scene_rect_create(deco->tree, 0, 0, k->accent);

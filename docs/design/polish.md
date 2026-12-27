@@ -82,6 +82,24 @@ letter hex as last resort, dimmed).
 All through `Config.dur()`. Every hover/press/selected colour change animates (`Behavior on
 color` with `motion.fast`); nothing snaps.
 
+### Effects levels
+
+Settings > Appearance > Effects level: Automatic, Full, Balanced, Light (`effects` in shell.json,
+`ULTIMIT_EFFECTS` for one run). Automatic goes by threads, memory and whether there is a GPU
+(`Config.pcLevel`). The level caps the individual choices and never overwrites them.
+
+| | Full | Balanced | Light |
+|---|---|---|---|
+| Wallpaper | 20 steps/s | 10 steps/s | still |
+| Edge glow | as chosen | no travelling light | no travelling light |
+| Rail icons | as chosen | on hover at most | still |
+| Decode text, ticker slide, weather | on | on | off |
+| React to sound | as chosen | off | off |
+| Glass blur | on | on | off, panels at 97% or more |
+
+New effects that cost frames read a `Config.fx*` value, never the raw setting. Hover colours and
+short panel and window animations stay on every level: they only cost while they run.
+
 ## 7. Elevation
 
 `elev1`: blur 16, y 2, black .30. `elev2`: blur 32, y 8, black .45 (matches the compositor's

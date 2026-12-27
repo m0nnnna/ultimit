@@ -58,6 +58,7 @@ Scope {
     // ---- effects block: edge glow, decode text, wallpaper reaction, top bar ticker, UI sounds ----
     // (self-contained; the fields are the adapter's "effects" properties below)
     function applyFx(a) {
+        Config.effects = Config.effectsLevels.indexOf(a.effects) >= 0 ? a.effects : "auto";
         Config.edgeGlow = ["off", "still", "travel"].indexOf(a.edgeGlow) >= 0 ? a.edgeGlow : "travel";
         Config.decodeText = a.decodeText !== false;
         const r = a.wallpaperReact || {};
@@ -77,6 +78,7 @@ Scope {
     function pushFx(a) {
         let changed = false;
         const r = { pointer: Config.reactPointer, audio: Config.reactAudio, workspace: Config.reactWorkspace };
+        if (a.effects !== Config.effects) { a.effects = Config.effects; changed = true; }
         if (a.edgeGlow !== Config.edgeGlow) { a.edgeGlow = Config.edgeGlow; changed = true; }
         if (a.decodeText !== Config.decodeText) { a.decodeText = Config.decodeText; changed = true; }
         if (JSON.stringify(a.wallpaperReact) !== JSON.stringify(r)) { a.wallpaperReact = r; changed = true; }
@@ -149,6 +151,7 @@ Scope {
         // Ultimit Vista's glass titlebars. A compositor older than the command just answers "unknown command".
         Quickshell.execDetached(["ultimitctl", "chrome-gloss", Theme.vista ? "on" : "off"]);
         Quickshell.execDetached(["ultimitctl", "motion", Config.motion ? "on" : "off"]);
+        Quickshell.execDetached(["ultimitctl", "blur", Config.fxBlur ? "on" : "off"]);
     }
 
     Component.onCompleted: {
@@ -263,6 +266,8 @@ Scope {
 
     Connections {   // effects block
         target: Config
+        function onEffectsChanged() { root.push(); }
+        function onFxBlurChanged() { Qt.callLater(root.pushChrome); }   // the titlebar's opacity goes with it
         function onEdgeGlowChanged() { root.push(); }
         function onDecodeTextChanged() { root.push(); }
         function onReactPointerChanged() { root.push(); }
@@ -337,6 +342,7 @@ Scope {
             property var feeds: ["https://meowops.net/feed.xml"]   // news ticker feeds; [] = built-in headlines
             property var frames: []   // photo frames on the desktop (see Frames.qml)
             // effects block (Config: edgeGlow ... uiSoundVolume)
+            property string effects: "auto"      // auto | full | balanced | light
             property string edgeGlow: "travel"   // off | still | travel
             property bool decodeText: true
             property var wallpaperReact: ({ pointer: true, audio: true, workspace: true })

@@ -459,7 +459,7 @@ void view_update_blur(struct ul_view *view) {
 	if (!view->content) {
 		return;
 	}
-	bool blur = !view->fullscreen && view->ssd && !view->pinned;
+	bool blur = !view->server->blur_off && !view->fullscreen && view->ssd && !view->pinned;
 	wlr_scene_node_for_each_buffer(&view->content->node, set_backdrop_blur, &blur);
 }
 

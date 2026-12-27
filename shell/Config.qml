@@ -27,11 +27,50 @@ Singleton {
     // The shard wallpaper moves (when motion is on too). Off: drawn once, still, while windows and
     // panels keep their animations. Settings > Appearance > Wallpaper.
     property bool wallpaperMotion: true
+    // ---- effects level (Settings > Appearance > Effects) ----
+    // "auto" | "full" | "balanced" | "light". Auto goes by the PC (pcLevel, below). The level only caps
+    // the individual choices in the fx* values, it never overwrites them, so going back to Full
+    // brings everything back as it was. Anything that costs frames reads fx*, not the raw setting.
+    //   balanced: wallpaper at half the steps, no travelling light, rail icons turn on hover only,
+    //             the wallpaper does not listen to the sound output
+    //   light:    also a still wallpaper, no decode text, no rail spin, no glass blur (panels go
+    //             all but opaque instead). Short window and panel animations stay.
+    // ULTIMIT_EFFECTS=light (or balanced, full) wins for that run and is not saved.
+    readonly property var effectsLevels: ["auto", "full", "balanced", "light"]
+    readonly property string envEffects: {
+        const e = Quickshell.env("ULTIMIT_EFFECTS") ?? "";
+        return e !== "auto" && effectsLevels.indexOf(e) >= 0 ? e : "";
+    }
+    property string effects: "auto"
+    property string pcLevel: "full"
+    readonly property string effectsLevel: envEffects !== "" ? envEffects : effects !== "auto" ? effects : pcLevel
+    readonly property bool fxLight: effectsLevel === "light"
+    readonly property bool fxFull: effectsLevel === "full"
+    readonly property bool fxBlur: !fxLight
+    readonly property bool fxWallpaper: motion && wallpaperMotion && !fxLight
+    readonly property bool fxDecode: decodeText && !fxLight
+    readonly property bool fxReactAudio: reactAudio && fxFull
+    readonly property string fxGlow: edgeGlow === "travel" && !fxFull ? "still" : edgeGlow
+    readonly property string fxRailSpin: fxLight ? "off" : railSpin === "always" && !fxFull ? "hover" : railSpin
+    // What this PC can carry: no GPU render node (software drawing), two threads or less, or 4 GB of
+    // memory: light. Four threads or less, or 8 GB: balanced. (MemTotal is a little under the label.)
+    Process {
+        running: root.envEffects === ""
+        command: ["sh", "-c", "nproc; awk '/^MemTotal/{print $2}' /proc/meminfo; ls /dev/dri 2>/dev/null | grep -c renderD"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const [cpus, kb, gpus] = text.trim().split(/\s+/).map(Number);
+                if (!(cpus > 0) || !(kb > 0)) return;   // could not tell: leave it at full
+                root.pcLevel = gpus === 0 || cpus <= 2 || kb < 4.3e6 ? "light" : cpus <= 4 || kb < 8.5e6 ? "balanced" : "full";
+            }
+        }
+    }
+
     // Wallpaper redraw rate cap while motion is on.
-    property int wallpaperFps: 20
+    readonly property int wallpaperFps: fxFull ? 20 : 10
     // The wallpaper's turning arc and the snow: steps a second, so three monitors do not repaint at
     // their full 144-180 Hz.
-    property int wallpaperSpinFps: 30
+    readonly property int wallpaperSpinFps: fxFull ? 30 : 10
     // Number of main shards in the wing (mockup slider: 16..60).
     property int shardDensity: 34
     // Desktop picture: "" = the generative shards, else an image file; wallpaperFit is how it

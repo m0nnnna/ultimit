@@ -42,7 +42,7 @@ Item {
     function goTo(i) {
         root.idx = i;
         rotate.restart();
-        if (Config.motion && root.visible) swap.restart(); else root.settle();
+        if (Config.motion && !Config.fxLight && root.visible) swap.restart(); else root.settle();
     }
     function settle() { root.shown = root.entries.length > 0 ? root.entries[Math.min(root.idx, root.entries.length - 1)] : null; }
 

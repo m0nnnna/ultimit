@@ -25,8 +25,8 @@ Item {
     // axis, faster under the pointer (Config.railSpin: always | hover | off).
     property real phase: 0
     property real spinAngle: phase
-    readonly property bool spinning: !framed && Config.motion && Config.railSpin !== "off"
-        && (Config.railSpin === "always" || mouse.containsMouse || spinAngle % 360 !== 0)
+    readonly property bool spinning: !framed && Config.motion && Config.fxRailSpin !== "off"
+        && (Config.fxRailSpin === "always" || mouse.containsMouse || spinAngle % 360 !== 0)
     property bool covered: false   // a fullscreen window hides the rail: hold the spin
     property real spinSpeed: mouse.containsMouse ? 200 : 36   // degrees per second
     Behavior on spinSpeed { NumberAnimation { duration: Config.dur(Theme.motion.skin); easing.type: Theme.easeBase } }
@@ -42,7 +42,7 @@ Item {
         function onRailTickChanged() {
             let a = root.spinAngle + root.spinSpeed * 33 / 1000;
             // In hover-only mode, settle facing front once the pointer leaves.
-            if (Config.railSpin === "hover" && !mouse.containsMouse && a >= 360)
+            if (Config.fxRailSpin === "hover" && !mouse.containsMouse && a >= 360)
                 a = 0;
             root.spinAngle = a % 360;
         }
@@ -131,7 +131,7 @@ Item {
             transform: Rotation {
                 axis { x: 0; y: 1; z: 0 }
                 origin.x: coreIcon.width / 2; origin.y: coreIcon.height / 2
-                angle: Config.motion && Config.railSpin !== "off" ? root.spinAngle : 0
+                angle: Config.motion && Config.fxRailSpin !== "off" ? root.spinAngle : 0
             }
         }
         Item {   // pinned desktop app: themed icon in the IconBadge

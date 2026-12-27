@@ -88,7 +88,7 @@ FocusScope {
             anchors.fill: parent
             railInset: 0
             active: view.visible && view.wallOp > .005
-            animate: Config.motion && Config.lockAnimated
+            animate: Config.motion && Config.lockAnimated && !Config.fxLight
             fps: Math.min(Config.wallpaperFps, 8)
             spinFps: 8
         }

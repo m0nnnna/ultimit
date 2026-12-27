@@ -21,7 +21,7 @@ Item {
     property bool travel: true
     property real strength: 1
 
-    readonly property bool lit: Config.edgeGlow !== "off" && visible && width > 16 && height > 16
+    readonly property bool lit: Config.fxGlow !== "off" && visible && width > 16 && height > 16
     readonly property bool moving: root.travel && root.lit && Fx.travelOn
     onMovingChanged: Fx.glowUsers += root.moving ? 1 : -1
     Component.onCompleted: if (root.moving) Fx.glowUsers++

@@ -162,9 +162,14 @@ Singleton {
         };
     }
 
+    // Without the blur (the Light effects level) translucent panels would show raw text through, so
+    // they go all but opaque.
+    function _solid(a) { return Config.fxBlur ? a : [a[0], a[1], a[2], Math.max(a[3], 0.97)]; }
+
     // Settings from shell.json for the apps that run as their own process (MEMO, CLAUDE...).
     function load(o) {
         if (!Quickshell.env("ULTIMIT_SKIN") && o.skin in skins) skin = o.skin;
+        Config.effects = Config.effectsLevels.indexOf(o.effects) >= 0 ? o.effects : "auto";
         accentOverride = validAccent(o.accent) ? o.accent.toLowerCase() : "";
         if (!Quickshell.env("ULTIMIT_FONTSET") && o.fontSet in fontSets) fontSet = o.fontSet;
     }
@@ -197,11 +202,11 @@ Singleton {
     // ---- colors ----
     property color bg1: cur.bg1
     property color bg2: cur.bg2
-    property color panel: _rgba(cur.panel)
+    property color panel: _rgba(_solid(cur.panel))
     property color panel2: _rgba(cur.panel2)
     // For full reading surfaces (the shortcut sheet): the panel colour, all but opaque.
     readonly property color panelSolid: Qt.rgba(panel.r, panel.g, panel.b, 0.96)
-    property color rail: _rgba(cur.rail)
+    property color rail: _rgba(_solid(cur.rail))
     property color fg: cur.fg
     property color dim: cur.dim
     property color line: _rgba(cur.line)
@@ -280,7 +285,7 @@ Singleton {
     // Window-chrome colors for the compositor ("ultimitctl skin ..."), as
     // #rrggbbaa: panel fg dim line lineStrong accent bad hl.
     // The 8th is the top highlight (hl).
-    readonly property var chromeArgs: [cur.panel, cur.fg, cur.dim, cur.line, cur.lineStrong, eff.accent, eff.bad, hlHex].map(_hex)
+    readonly property var chromeArgs: [_solid(cur.panel), cur.fg, cur.dim, cur.line, cur.lineStrong, eff.accent, eff.bad, hlHex].map(_hex)
     function _hex(v) {
         if (typeof v === "string") return v;
         return "#" + [v[0], v[1], v[2], Math.round(v[3] * 255)].map(n => n.toString(16).padStart(2, "0")).join("");

@@ -27,8 +27,8 @@ PanelWindow {
     readonly property bool still: win.covered || win.windowsHere || Config.desktopPaused
     readonly property bool picture: Config.wallpaper !== "" && pic.status !== Image.Error
     WallpaperArt { id: cv; anchors.fill: parent; visible: !win.picture && !Theme.vista; active: win.visible && !win.picture && !Theme.vista && !win.still
-                   animate: Config.motion && Config.wallpaperMotion
-                   reactPointer: Config.reactPointer; reactAudio: Config.reactAudio }
+                   animate: Config.fxWallpaper
+                   reactPointer: Config.reactPointer && !Config.fxLight; reactAudio: Config.fxReactAudio }
     // Ultimit Vista: the aurora takes the shards' place (a picture wallpaper still wins).
     Loader {
         id: auroraLd
@@ -36,7 +36,7 @@ PanelWindow {
         active: Theme.vista && !win.picture
         sourceComponent: VistaAurora {
             active: win.visible && !win.still
-            animate: Config.motion && Config.wallpaperMotion
+            animate: Config.fxWallpaper
             reactPointer: Config.reactPointer
         }
     }
@@ -45,7 +45,7 @@ PanelWindow {
     SnowLayer {
         id: snow
         anchors.fill: parent
-        running: win.visible && !win.still && Config.motion && Config.wallpaperMotion
+        running: win.visible && !win.still && Config.fxWallpaper
         synced: cv.running
     }
     Connections {
@@ -67,7 +67,7 @@ PanelWindow {
     }
     Connections {   // Ultimit has no workspaces: the active window changing stands in for a switch
         target: ToplevelManager
-        enabled: Config.reactWorkspace
+        enabled: Config.reactWorkspace && !Config.fxLight
         function onActiveToplevelChanged() { cv.kick(); }
     }
     Image {
