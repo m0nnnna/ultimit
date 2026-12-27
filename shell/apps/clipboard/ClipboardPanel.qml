@@ -68,14 +68,14 @@ PanelWindow {
             Text {
                 anchors { left: sq.right; leftMargin: 8; verticalCenter: parent.verticalCenter }
                 text: "CLIPBOARD"; color: Theme.dim
-                font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2.2
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
             }
             Text {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 visible: Clipboard.items.some(i => !i.pinned)
                 text: "CLEAR ALL"; color: clr.hovered ? Theme.fg : Theme.accent
                 Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-                font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.6
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6
                 HoverHandler { id: clr; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: Clipboard.clear() }
             }
@@ -149,7 +149,7 @@ PanelWindow {
                             Text {
                                 id: tl; anchors.centerIn: parent; text: parent.modelData.label
                                 color: parent.modelData.id === "pin" && row.modelData.pinned ? Theme.accent : Theme.dim
-                                font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1.2
+                                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                             }
                             HoverHandler { id: th; cursorShape: Qt.PointingHandCursor }
                             TapHandler {
@@ -167,7 +167,7 @@ PanelWindow {
             anchors { left: parent.left; leftMargin: 16; bottom: parent.bottom; bottomMargin: 10 }
             text: "ENTER PASTE  ·  P PIN  ·  DEL REMOVE  ·  ESC CLOSE"
             color: Theme.dim; opacity: 0.7
-            font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1.4
+            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.4
         }
     }
 }

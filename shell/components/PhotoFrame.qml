@@ -113,7 +113,7 @@ Item {
             anchors.centerIn: parent
             text: fr.soundOn ? "SOUND ON · CLICK TO MUTE" : "MUTED · CLICK FOR SOUND"
             color: fr.soundOn ? Theme.accent : "white"
-            font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1.2
+            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
         }
     }
     Text {
@@ -124,7 +124,7 @@ Item {
         wrapMode: Text.WrapAnywhere
         text: (fr.kind === "video" ? "VIDEO MISSING\n" : "PICTURE MISSING\n") + fr.path
         color: Theme.dim
-        font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.2
+        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
     }
 
     MouseArea {   // move, menu, open

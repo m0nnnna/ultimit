@@ -316,14 +316,14 @@ FloatingWindow {
                                     width: parent.width; elide: Text.ElideRight
                                     text: row.modelData.username !== "" ? row.modelData.username
                                           : row.modelData.uris.length > 0 ? row.modelData.uris[0] : row.modelData.type
-                                    color: Theme.dim; font.family: Theme.ui; font.pixelSize: 11
+                                    color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
                                 }
                             }
                             Text {
                                 anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                                 visible: row.modelData.passkeys > 0
                                 text: "PASSKEY"
-                                color: Theme.accent; font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1.4
+                                color: Theme.accent; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.4
                             }
                             MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: Vault.select(row.modelData.id) }

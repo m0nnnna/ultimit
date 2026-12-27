@@ -1,5 +1,5 @@
 // ChamferButton.qml - ".btn": 1px strong outline, 8px chamfer on top-left / bottom-right,
-// caps label, hover wash. `primary` fills with the accent.
+// sentence-case label, hover wash. `primary` fills with the accent.
 import QtQuick
 import QtQuick.Shapes
 
@@ -41,10 +41,9 @@ Item {
     Text {
         id: label
         anchors.centerIn: parent
-        text: root.text.toUpperCase()
+        text: root.text
         color: root.primary ? Theme.onAccent : Theme.fg
-        font.family: Theme.ui; font.weight: Font.DemiBold; font.pixelSize: 11
-        font.letterSpacing: 1.76
+        font.family: Theme.ui; font.weight: Font.DemiBold; font.pixelSize: Theme.type.body
     }
     MouseArea {
         id: mouse

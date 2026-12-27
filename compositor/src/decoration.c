@@ -1,12 +1,11 @@
 /*
  * decoration.c: Altimit-style window chrome. A frosted-glass titlebar and frame with the
  * accent square, the window title in the display face, the app id as a mono
- * subtitle, a rule that fades out toward the [ _ ] [ □ ] [ × ] buttons (which
- * light up under the cursor, close in red), a glass frame with a 1px outline, accent corner brackets top-left and
- * bottom-right, and a soft shadow. The focused window's frame also gets a soft accent glow
- * and the two other corner marks, fading in and out with focus ([effects] focus_glow,
- * focus_brackets). Client-side-decorated windows keep the frame, brackets, glow and
- * shadow but get no titlebar.
+ * subtitle, the [ _ ] [ □ ] [ × ] buttons (which light up under the cursor, close in red), a
+ * glass frame with a faint 1px edge and a soft shadow. Accent corner brackets mark the window
+ * with focus and fade in and out with it: all four, or top-left and bottom-right only with
+ * [effects] focus_brackets = false. [effects] focus_glow = true adds a soft accent glow.
+ * Client-side-decorated windows keep the frame, brackets, glow and shadow but get no titlebar.
  */
 
 #include <assert.h>
@@ -27,6 +26,11 @@
 #include "theme.h"
 
 static const float color_shadow[4] = UL_COLOR_SHADOW;
+
+/* Scene rects take premultiplied colors; everything here and in the skin is straight RGBA. */
+static void rect_color(struct wlr_scene_rect *rect, const float c[4]) {
+	wlr_scene_rect_set_color(rect, (float[4]){ c[0] * c[3], c[1] * c[3], c[2] * c[3], c[3] });
+}
 
 /* ---- skin ---------------------------------------------------------------- */
 
@@ -476,11 +480,10 @@ struct wlr_buffer *decoration_titlebar_buffer(struct ul_view *view) {
 	PangoLayout *sub = pango_cairo_create_layout(cr);
 	PangoFontDescription *sub_font = pango_font_description_from_string(UL_FONT_SUB);
 	pango_layout_set_font_description(sub, sub_font);
-	set_letter_spacing(sub, 1.8);
+	set_letter_spacing(sub, 1.2);
 	const char *app = view_app_id(view);
 	const char *dot = strrchr(app, '.'); /* org.gnome.Nautilus -> NAUTILUS */
 	char *label = g_utf8_strup(dot && dot[1] ? dot + 1 : app, -1);
-	int text_end = title_end;
 	if (label[0] && g_ascii_strcasecmp(label, view_title(view)) != 0 &&
 			strcmp(app, "org.quickshell") != 0) {
 		pango_layout_set_text(sub, label, -1);
@@ -488,26 +491,9 @@ struct wlr_buffer *decoration_titlebar_buffer(struct ul_view *view) {
 		if (title_end + 14 + sw + 40 <= buttons_left) {
 			set_source(cr, k->dim);
 			draw_text(cr, sub, title_end + 14, height);
-			text_end = title_end + 14 + sw;
 		}
 	}
 	g_free(label);
-
-	/* Rule from the end of the text, fading out before the buttons: accent
-	 * on the focused window. */
-	double rule_x0 = text_end + 12;
-	double rule_x1 = buttons_left - 8;
-	if (rule_x1 - rule_x0 > 10) {
-		const float *c = focused ? k->accent : k->line_strong;
-		double a = focused ? 0.65 : c[3];
-		cairo_pattern_t *grad = cairo_pattern_create_linear(rule_x0, 0, rule_x1, 0);
-		cairo_pattern_add_color_stop_rgba(grad, 0, c[0], c[1], c[2], a);
-		cairo_pattern_add_color_stop_rgba(grad, 1, c[0], c[1], c[2], 0);
-		cairo_set_source(cr, grad);
-		cairo_rectangle(cr, rule_x0, height / 2, rule_x1 - rule_x0, 1);
-		cairo_fill(cr);
-		cairo_pattern_destroy(grad);
-	}
 
 	pango_font_description_free(title_font);
 	pango_font_description_free(sub_font);
@@ -696,13 +682,16 @@ static void focus_apply(struct ul_view *view, int fx, int fy, int fw, int fh) {
 	float lv = deco->focus_level;
 	bool shown = !anim_running(view); /* the open animation draws the frame itself */
 
-	/* Always-on brackets (top-left, bottom-right): dim accent -> accent. */
-	float b[4];
+	/* Brackets (top-left, bottom-right): only the window with focus has them. While it opens
+	 * (level held at 0) they are already there, dim, and brighten once it has drawn itself. */
+	float open = deco->focus_target > 0 ? k->accent_dim[3] : 0;
+	float bl = lv > open ? lv : open;
+	float b[4] = { k->accent[0], k->accent[1], k->accent[2], k->accent[3] * bl };
 	for (int i = 0; i < 4; i++) {
-		b[i] = mix(k->accent_dim[i], k->accent[i], lv);
-	}
-	for (int i = 0; i < 4; i++) {
-		wlr_scene_rect_set_color(deco->brackets[i], b);
+		rect_color(deco->brackets[i], b);
+		if (shown) {
+			wlr_scene_node_set_enabled(&deco->brackets[i]->node, bl > 0.01f);
+		}
 	}
 
 	/* The other two corners, so the focused frame reads as [ ]. */
@@ -719,7 +708,7 @@ static void focus_apply(struct ul_view *view, int fx, int fy, int fw, int fh) {
 			struct wlr_scene_rect *r = deco->brackets[4 + i];
 			wlr_scene_rect_set_size(r, m[i].w, m[i].h);
 			wlr_scene_node_set_position(&r->node, m[i].x, m[i].y);
-			wlr_scene_rect_set_color(r, mc);
+			rect_color(r, mc);
 		}
 	}
 	for (int i = 4; i < 8; i++) {
@@ -857,7 +846,7 @@ static int sweep_tick(void *data) {
 	const float *a = view->server->skin.accent;
 	float fade = 1.0f - (float)(elapsed / (double)SWEEP_MS) * 0.6f;
 	const float c[4] = { a[0], a[1], a[2], a[3] * fade };
-	wlr_scene_rect_set_color(deco->sweep, c);
+	rect_color(deco->sweep, c);
 	wlr_scene_rect_set_size(deco->sweep, x1 > x0 ? x1 - x0 : 1, 1);
 	wlr_scene_node_set_position(&deco->sweep->node, x0, -UL_BORDER - 1);
 	wlr_scene_node_raise_to_top(&deco->sweep->node);
@@ -950,12 +939,13 @@ void decoration_update(struct ul_view *view) {
 
 	if (skin_light(k)) {
 		float e[4] = { k->line[0], k->line[1], k->line[2], focused ? 0.6f : 0.35f };
-		wlr_scene_rect_set_color(deco->border, e);
+		rect_color(deco->border, e);
 	} else {
-		wlr_scene_rect_set_color(deco->border, focused ? k->line_strong : k->line);
+		/* A faint edge on every window; the brackets say which one has focus. */
+		rect_color(deco->border, k->line);
 	}
 	for (int i = 0; i < 4; i++) {
-		wlr_scene_rect_set_color(deco->glass[i], focused ? k->panel : k->panel_dim);
+		rect_color(deco->glass[i], focused ? k->panel : k->panel_dim);
 	}
 	decoration_place_frame(view, fh);
 
@@ -979,7 +969,7 @@ void decoration_update(struct ul_view *view) {
 		wlr_scene_rect_set_size(deco->brackets[i], b[i].w, b[i].h);
 		wlr_scene_node_set_position(&deco->brackets[i]->node, b[i].x, b[i].y);
 	}
-	wlr_scene_rect_set_color(deco->line, k->accent);
+	rect_color(deco->line, k->accent);
 	focus_set(view, focused ? 1.0f : 0.0f);
 	focus_apply(view, fx, fy, fw, fh);
 

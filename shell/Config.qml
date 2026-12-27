@@ -29,9 +29,9 @@ Singleton {
     property bool wallpaperMotion: true
     // Wallpaper redraw rate cap while motion is on.
     property int wallpaperFps: 20
-    // The wallpaper's turning arc: smooth at 60 steps a second without making three monitors
-    // repaint at their full 144-180 Hz.
-    property int wallpaperSpinFps: 60
+    // The wallpaper's turning arc and the snow: steps a second, so three monitors do not repaint at
+    // their full 144-180 Hz.
+    property int wallpaperSpinFps: 30
     // Number of main shards in the wing (mockup slider: 16..60).
     property int shardDensity: 34
     // Desktop picture: "" = the generative shards, else an image file; wallpaperFit is how it

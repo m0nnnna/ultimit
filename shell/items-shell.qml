@@ -1,3 +1,4 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
 // items-shell.qml - ITEMS as its own Quickshell process (qs -p <shell>/items-shell.qml), separate from the
 // desktop shell like DISKS. Started on demand by bin/ultimit-items; exits shortly after its window closes.
 import QtQuick

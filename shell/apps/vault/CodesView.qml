@@ -190,7 +190,7 @@ Item {
                     Text {
                         width: parent.width; elide: Text.ElideRight
                         text: crow.c.account || (crow.c.issuer ? crow.c.name : "")
-                        color: Theme.dim; font.family: Theme.ui; font.pixelSize: 11
+                        color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
                     }
                 }
                 Text {
@@ -215,7 +215,7 @@ Item {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: -6
                         text: crow.c.left + " s"
-                        color: Theme.dim; font.family: Theme.mono; font.pixelSize: 9
+                        color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
                     }
                 }
                 MouseArea { id: cm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor

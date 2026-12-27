@@ -4,8 +4,9 @@
 // seeded PRNG, so the picture matches the mockup. Also hosts the Wordmark and the photo frames.
 //
 // Cost control: WallpaperArt draws the moving parts on the GPU and the still parts once.
-// Nothing runs when motion is off, or while a fullscreen window covers this screen (that includes the
-// pointer / audio / window-change reactions of the shards, see WallpaperArt.qml).
+// Nothing runs when motion is off, while any window is open on this screen (moving glass behind text
+// costs GPU time and distracts), or while a fullscreen window is up. That includes the pointer / audio /
+// window-change reactions of the shards, see WallpaperArt.qml. It carries on where it stopped.
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -23,8 +24,9 @@ PanelWindow {
     // A picture when one is set and it loads; otherwise (or if the file is gone) the shards.
     // A fullscreen window on any screen stops the animation until it goes (Config.desktopPaused).
     readonly property bool covered: Config.isCovered(win.screen ? win.screen.name : "")
+    readonly property bool still: win.covered || win.windowsHere || Config.desktopPaused
     readonly property bool picture: Config.wallpaper !== "" && pic.status !== Image.Error
-    WallpaperArt { id: cv; anchors.fill: parent; visible: !win.picture && !Theme.vista; active: win.visible && !win.picture && !Theme.vista && !win.covered && !Config.desktopPaused
+    WallpaperArt { id: cv; anchors.fill: parent; visible: !win.picture && !Theme.vista; active: win.visible && !win.picture && !Theme.vista && !win.still
                    animate: Config.motion && Config.wallpaperMotion
                    reactPointer: Config.reactPointer; reactAudio: Config.reactAudio }
     // Ultimit Vista: the aurora takes the shards' place (a picture wallpaper still wins).
@@ -33,13 +35,24 @@ PanelWindow {
         anchors.fill: parent
         active: Theme.vista && !win.picture
         sourceComponent: VistaAurora {
-            active: win.visible && !win.covered && !Config.desktopPaused
+            active: win.visible && !win.still
             animate: Config.motion && Config.wallpaperMotion
             reactPointer: Config.reactPointer
         }
     }
     // Snow over the shards or the picture (Frostbite / Blizzard; hidden on every other skin).
-    SnowLayer { anchors.fill: parent; running: win.visible && !win.covered && !Config.desktopPaused && Config.motion && Config.wallpaperMotion }
+    // It falls on the shards' clock while they move, so both land in the same repaint.
+    SnowLayer {
+        id: snow
+        anchors.fill: parent
+        running: win.visible && !win.still && Config.motion && Config.wallpaperMotion
+        synced: cv.running
+    }
+    Connections {
+        target: cv
+        enabled: snow.running
+        function onTicked(dt) { snow.clock += dt; }
+    }
     // Reactive shards (settings: Appearance > Effects). The position is only stored; the art reads it
     // on its own step. A picture wallpaper has nothing to react.
     HoverHandler {

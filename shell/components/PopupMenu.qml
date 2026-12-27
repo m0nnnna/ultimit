@@ -1,12 +1,11 @@
 // PopupMenu.qml - small context-menu panel in the WindowPopups / ContextMenu style: an L1
-// Surface (panel fill, top highlight, shadow), corner brackets, mono caps rows with an accent hover bar.
+// Surface (panel fill, hairline, shadow), rows with an accent hover bar.
 // The host owns the open/close and key handling:  items: [{ id, label }]  cur: highlighted row.
 import QtQuick
 import ".."
 
 Surface {
     id: menu
-    brackets: true; bracketSize: 8
     elevation: 2   // sits inside the launcher panel, so no halo
     property var items: []
     property int cur: -1

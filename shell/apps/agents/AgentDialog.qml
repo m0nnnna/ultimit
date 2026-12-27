@@ -149,7 +149,7 @@ PanelWindow {
                 text: win.pd.detail || ""
                 elide: Text.ElideMiddle
                 color: Theme.dim
-                font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1
             }
 
             // the code to compare / type on the other device
@@ -167,7 +167,7 @@ PanelWindow {
                 text: "ENTERED " + (win.pd.entered || 0)
                 horizontalAlignment: Text.AlignHCenter
                 color: Theme.dim
-                font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2.4
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
             }
 
             Repeater {
@@ -185,7 +185,7 @@ PanelWindow {
                     Text {
                         text: (fd.modelData.label || fd.modelData.key).toUpperCase()
                         color: Theme.dim
-                        font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2.4
+                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                     }
                     Rectangle {
                         Layout.fillWidth: true
@@ -252,7 +252,7 @@ PanelWindow {
                     x: 24
                     text: "SHOW PASSWORD"
                     color: Theme.dim
-                    font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -267,7 +267,7 @@ PanelWindow {
                 text: "The previous password was not accepted."
                 wrapMode: Text.Wrap
                 color: Theme.bad
-                font.family: Theme.mono; font.pixelSize: 11
+                font.family: Theme.mono; font.pixelSize: Theme.type.label
             }
 
             RowLayout {

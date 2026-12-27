@@ -54,7 +54,6 @@ PanelWindow {
 
     Surface {
         id: menu
-        brackets: true; bracketSize: 8
         elevation: 2; shadowNs: "ultimit-appmenu"; shadowWanted: win.visible
         x: Math.max(8, Math.min(BarUi.appMenuX - Theme.space(8), win.width - width - 8))
         y: Config.barHeight + 6

@@ -17,7 +17,7 @@ Item {
     implicitWidth: lbl.implicitWidth + (compact ? 16 : 24)
     implicitHeight: Theme.space(8)
     opacity: enabled ? 1 : 0.4
-    readonly property real c: 6
+    readonly property real c: 8
 
     function disarm() { armed = false; }
     Timer { interval: 3000; running: root.armed; onTriggered: root.armed = false }
@@ -49,10 +49,9 @@ Item {
     Text {
         id: lbl
         anchors.centerIn: parent
-        text: root.compact ? (root.armed ? "Sure?" : root.text) : (root.armed ? "Sure?" : root.text).toUpperCase()
+        text: root.armed ? "Sure?" : root.text
         color: root.armed ? Theme.warn : Theme.fg
-        font.family: Theme.ui; font.weight: Font.DemiBold; font.pixelSize: Theme.type.label
-        font.letterSpacing: root.compact ? 0 : 1.6
+        font.family: Theme.ui; font.weight: Font.DemiBold; font.pixelSize: root.compact ? Theme.type.label : Theme.type.body
     }
     activeFocusOnTab: false
     MouseArea {

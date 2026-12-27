@@ -105,7 +105,7 @@ PanelWindow {
                 maximumLineCount: 2
                 elide: Text.ElideRight
                 color: Theme.dim
-                font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1
             }
             Text {
                 Layout.fillWidth: true
@@ -113,7 +113,7 @@ PanelWindow {
                 text: "Runs a shell as administrator \u2014 only approve if you just asked for this"
                 wrapMode: Text.Wrap
                 color: Theme.bad
-                font.family: Theme.mono; font.pixelSize: 11
+                font.family: Theme.mono; font.pixelSize: Theme.type.label
             }
 
             // identity picker (only when more than one)
@@ -124,7 +124,7 @@ PanelWindow {
                 Text {
                     text: "AUTHENTICATE AS"
                     color: Theme.dim
-                    font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2.4
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                 }
                 Repeater {
                     model: win.flow ? win.flow.identities : []
@@ -161,7 +161,7 @@ PanelWindow {
             Text {
                 text: win.flow && win.flow.inputPrompt !== "" ? win.flow.inputPrompt.replace(/:\s*$/, "").toUpperCase() : "PASSWORD"
                 color: Theme.dim
-                font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2.4
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
             }
             Rectangle {
                 Layout.fillWidth: true
@@ -201,7 +201,7 @@ PanelWindow {
                 text: win.errorText
                 wrapMode: Text.Wrap
                 color: Theme.bad
-                font.family: Theme.mono; font.pixelSize: 11
+                font.family: Theme.mono; font.pixelSize: Theme.type.label
             }
             Text {
                 Layout.fillWidth: true
@@ -209,13 +209,13 @@ PanelWindow {
                 text: win.infoText
                 wrapMode: Text.Wrap
                 color: Theme.dim
-                font.family: Theme.mono; font.pixelSize: 11
+                font.family: Theme.mono; font.pixelSize: Theme.type.label
             }
             Text {
                 visible: win.busy
                 text: "WORKING..."
                 color: Theme.dim
-                font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
             }
 
             RowLayout {

@@ -1,3 +1,4 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
 // firewall-shell.qml - FIREWALL as its own Quickshell process (qs -p <shell>/firewall-shell.qml), separate from the
 // desktop shell like SHARES. Started on demand by bin/ultimit-firewall; exits shortly after its window closes.
 import QtQuick

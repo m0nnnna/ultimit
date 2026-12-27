@@ -56,7 +56,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         text: root.tag
         color: root.danger ? Theme.bad : Theme.dim
-        font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 2
+        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
     }
     MouseArea {
         id: mouse

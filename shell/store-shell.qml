@@ -1,3 +1,4 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
 // store-shell.qml - STORE as its own Quickshell process (qs -p <shell>/store-shell.qml), separate from the
 // desktop shell like MEMO. Started on demand by bin/ultimit-store; exits once its window is closed and no install is running.
 import QtQuick

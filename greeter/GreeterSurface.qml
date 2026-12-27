@@ -138,7 +138,7 @@ PanelWindow {
                                 loops: Animation.Infinite; running: Config.motion && win.uiOp > .01
                                 NumberAnimation { to: .25; duration: Config.dur(Theme.motion.ambient) } NumberAnimation { to: 1; duration: Config.dur(Theme.motion.ambient) } } }
                 Text { text: "AWAITING LOGIN" + (win.ctl.demo ? " \u00b7 DEMO" : ""); color: Theme.dim
-                       font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 3.3 }
+                       font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2 }
             }
             Wordmark {
                 anchors.right: parent.right; anchors.rightMargin: 30
@@ -313,7 +313,7 @@ PanelWindow {
                               : "CONNECTING" + dotsAnim.suffix
                         color: (win.ctl.denied || win.ctl.messageErr || win.ctl.phase === "error") ? Theme.bad
                                : (win.busy ? Theme.accent : Theme.dim)
-                        font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 2.6
+                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                     }
                 }
 

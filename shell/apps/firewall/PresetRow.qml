@@ -48,7 +48,7 @@ Rectangle {
             text: root.preset.portsText
             color: root.on ? Theme.fg : Theme.dim
             Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-            font.family: Theme.mono; font.pixelSize: 11
+            font.family: Theme.mono; font.pixelSize: Theme.type.label
         }
     }
 

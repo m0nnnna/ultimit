@@ -124,11 +124,11 @@ void view_focus(struct ul_view *view) {
 	wl_list_insert(&server->views, &view->link);
 
 	if (prev != view) {
+		server->focused_view = view; /* first: decoration_update(prev) draws by it */
 		if (prev) {
 			view_set_activated(prev, false);
 			decoration_update(prev);
 		}
-		server->focused_view = view;
 		view_set_activated(view, true);
 		decoration_update(view);
 		decoration_focus_sweep(view);

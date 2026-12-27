@@ -59,7 +59,7 @@ Rectangle {
             width: parent.width
             wrapMode: Text.WrapAnywhere
             text: root.commands[root.step] || ""
-            color: Theme.dim; font.family: Theme.mono; font.pixelSize: 11
+            color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
         }
     }
 }

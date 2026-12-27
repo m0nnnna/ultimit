@@ -141,7 +141,7 @@ Item {
                 anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
                 text: pl.sub
                 color: Theme.dim
-                font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1
             }
             MouseArea { id: plMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pl.activated() }
         }

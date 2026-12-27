@@ -59,7 +59,7 @@ Item {
         z: 2
         text: "VISTA  ·  OPERATING SYSTEM"
         color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.7)
-        font.family: Theme.mono; font.pixelSize: 10
+        font.family: Theme.mono; font.pixelSize: Theme.type.label
         font.letterSpacing: 5
     }
 

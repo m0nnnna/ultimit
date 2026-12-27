@@ -25,7 +25,7 @@
  *                        ultimit-shortcuts
  *                                 layer namespaces left unblurred: full-screen dimming
  *                                 scrims would otherwise blur the whole screen
- *   focus_glow = true             soft accent glow around the focused window's frame
+ *   focus_glow = false            soft accent glow around the focused window's frame
  *   focus_brackets = true         the focused window gets all four [ ] corner marks
  *   close_animation = true        a closing window collapses into its accent line
  *   minimize_animation = true     minimize/restore shrink into / grow out of the rail
@@ -83,7 +83,7 @@ static void set_defaults(struct ul_config *c) {
 		.snap_count = 3,
 		.panel_blur = true,
 		.panel_blur_exclude = "ultimit-boot, ultimit-dim, ultimit-polkit, ultimit-agents, ultimit-shortcuts",
-		.focus_glow = true,
+		.focus_glow = false,
 		.focus_brackets = true,
 		.close_anim = true,
 		.minimize_anim = true,

@@ -1,4 +1,4 @@
-// GButton.qml - .btn: uppercase, letter-spaced, chamfered corners (8px).
+// GButton.qml - .btn: sentence-case label, chamfered corners (8px).
 import QtQuick
 import QtQuick.Shapes
 import "../.."
@@ -32,12 +32,11 @@ Item {
     Text {
         id: label
         anchors.centerIn: parent
-        text: root.text.toUpperCase()
+        text: root.text
         color: root.primary ? Theme.onAccent : Theme.fg
         font.family: Theme.ui
         font.weight: Font.DemiBold
-        font.pixelSize: Theme.type.label
-        font.letterSpacing: 1.76
+        font.pixelSize: Theme.type.body
     }
     MouseArea {
         id: mouse

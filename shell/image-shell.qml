@@ -1,3 +1,4 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
 // image-shell.qml - IMAGE (the image viewer) as its own Quickshell process (qs -p <shell>/image-shell.qml),
 // separate from the desktop shell like MEMO, so a huge picture never weighs on the desktop. Started on
 // demand by bin/ultimit-image; exits shortly after its last window closes.

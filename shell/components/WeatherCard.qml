@@ -31,7 +31,7 @@ Item {
         Text {
             text: Weather.ok ? Weather.tempFull : (Weather.error !== "" ? "No data" : "Loading")
             color: Theme.fg
-            font.family: Theme.display; font.pixelSize: Theme.type.head; font.features: Theme.tnum
+            font.family: Theme.ui; font.weight: Font.DemiBold; font.pixelSize: Theme.type.head; font.features: Theme.tnum
         }
         Text {
             text: Weather.ok ? Weather.desc : (Weather.error !== "" ? Weather.error : "")
@@ -53,19 +53,19 @@ Item {
     Row {   // detail strip along the bottom
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.space(3) }
         readonly property var cells: [
-            { k: "Feels", v: Weather.feels },
-            { k: "High / low", v: Weather.hi + " / " + Weather.lo },
-            { k: "Humidity", v: Weather.ok ? Math.round(Weather.humidity) + "%" : "--" },
-            { k: "Wind", v: Weather.ok ? Weather.wind : "--" },
-            { k: "Rain", v: Weather.rainChance >= 0 ? Weather.rainChance + "%" : "--" }
+            { w: .16, k: "Feels", v: Weather.feels },
+            { w: .26, k: "High / low", v: Weather.hi + " / " + Weather.lo },
+            { w: .21, k: "Humidity", v: Weather.ok ? Math.round(Weather.humidity) + "%" : "--" },
+            { w: .21, k: "Wind", v: Weather.ok ? Weather.wind : "--" },
+            { w: .16, k: "Rain", v: Weather.rainChance >= 0 ? Weather.rainChance + "%" : "--" }
         ]
         Repeater {
             model: parent.cells
             delegate: Column {
                 required property var modelData
-                width: parent.width / 5
+                width: parent.width * modelData.w
                 Text { text: modelData.v; color: Theme.fg; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.features: Theme.tnum; elide: Text.ElideRight; width: parent.width }
-                Text { text: modelData.k; color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label - 1; elide: Text.ElideRight; width: parent.width }
+                Text { text: modelData.k; color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label; elide: Text.ElideRight; width: parent.width }
             }
         }
     }

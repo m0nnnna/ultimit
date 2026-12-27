@@ -114,13 +114,16 @@ PanelWindow {
 
     Surface {
         id: panel
-        glow: true; brackets: true
         elevation: 2; shadowNs: "ultimit-launcher"; shadowWanted: win.shown
         x: Config.railWidth + 12
         // Ultimit Vista: the Start panel, the app list plus a darker pane of places and power.
         width: Theme.vista ? 420 + 236 : 420
-        height: Math.min(win.height - 24, 600)
-        y: Theme.vista ? 44 : 12
+        // Under the top bar on the main screen; the height always ends on a whole row.
+        readonly property bool underBar: Config.isMainScreen(win.screen ? win.screen.name : "")
+        readonly property int headH: Theme.space(4) * 2 + Theme.space(9) + Theme.space(3)   // margins, search, gap
+        readonly property int visRows: Math.max(3, Math.min(12, Math.floor((win.height - y - 12 - headH) / Theme.space(11))))
+        y: underBar || Theme.vista ? Config.barHeight + 6 : 12
+        height: headH + visRows * Theme.space(11)
         // swallow clicks
         MouseArea { anchors.fill: parent }
 
@@ -144,12 +147,6 @@ PanelWindow {
             anchors.margins: Theme.space(4)
             anchors.rightMargin: Theme.vista ? 236 + Theme.space(4) : Theme.space(4)
             spacing: Theme.space(3)
-
-            DecodeText {
-                text: "APPLICATIONS"
-                color: Theme.dim
-                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 2.4
-            }
 
             // search field
             Rectangle {
@@ -254,7 +251,6 @@ PanelWindow {
                         IconBadge {   // letter badge (other apps' icons, Config.appIcons)
                             anchors.fill: parent
                             visible: row.iconSrc === "" || iconImg.status !== Image.Ready
-                            opacity: 0.7
                             size: Theme.icon.lg
                             letter: (row.modelData.name || "?").charAt(0).toUpperCase()
                         }
@@ -278,7 +274,7 @@ PanelWindow {
                                 return h === "" ? t : (t === "" ? h : t + " · " + h);
                             }
                             color: Theme.dim
-                            font.family: Theme.mono; font.pixelSize: Theme.type.label
+                            font.family: Theme.ui; font.pixelSize: Theme.type.label
                         }
                     }
                     Rectangle {   // pinned marker

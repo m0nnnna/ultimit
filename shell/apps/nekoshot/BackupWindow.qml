@@ -78,7 +78,7 @@ FloatingWindow {
                         width: tl.implicitWidth + 32; height: 32
                         Text { id: tl; anchors.centerIn: parent; text: tb.modelData.label.toUpperCase()
                                color: tb.on ? Theme.accent : (tm.containsMouse ? Theme.fg : Theme.dim)
-                               font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 1.8 }
+                               font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2 }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent; visible: tb.on }
                         MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Backup.tab = tb.modelData.id }
                     }
@@ -154,7 +154,7 @@ FloatingWindow {
                             Text { width: parent.width; elide: Text.ElideRight; text: row.modelData.name
                                    + (row.modelData.encrypted ? "  ·  encrypted" : "")
                                    + (Backup.verified[row.modelData.path] === true ? "  ·  ✓ verified" : Backup.verified[row.modelData.path] === false ? "  ·  ✕ DAMAGED" : "")
-                                   color: Backup.verified[row.modelData.path] === false ? Theme.bad : Theme.dim; font.family: Theme.mono; font.pixelSize: 10 }
+                                   color: Backup.verified[row.modelData.path] === false ? Theme.bad : Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label }
                         }
                         GButton { id: vb; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } width: 104
                                   text: Backup.busy === "verify:" + row.modelData.path ? "Checking…" : "Verify"

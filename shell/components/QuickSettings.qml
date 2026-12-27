@@ -269,7 +269,6 @@ PanelWindow {
 
     Surface {
         id: panel
-        glow: true; brackets: true
         elevation: 2; shadowNs: "ultimit-quicksettings"; shadowWanted: SysState.qsOpen
         readonly property real topY: Config.barHeight + 6
         readonly property real maxH: win.height - topY - 12
@@ -309,7 +308,7 @@ PanelWindow {
                 // ================= clock header =================
                 Item {
                     id: clockHead
-                    width: parent.width; height: bigTime.implicitHeight + dateLine.implicitHeight + Theme.space(2)
+                    width: parent.width; height: dateLine.y + dateLine.implicitHeight
                     readonly property var days: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
                     readonly property var months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
                     function p2(n) { return String(n).padStart(2, "0"); }
@@ -318,14 +317,18 @@ PanelWindow {
                     readonly property date now: qsClock.date
                     Text {
                         id: bigTime
-                        anchors { left: parent.left; right: parent.right; top: parent.top }
-                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: Theme.type.head
+                        anchors { left: parent.left; top: parent.top }
                         // 12-hour, like the bar clock (ClockItem.qml)
                         text: ((clockHead.now.getHours() % 12) || 12) + ":" + clockHead.p2(clockHead.now.getMinutes())
-                            + (Config.desktopPaused ? "" : ":" + clockHead.p2(clockHead.now.getSeconds()))
-                            + (clockHead.now.getHours() < 12 ? " AM" : " PM")
                         color: Theme.fg
-                        font.family: Theme.display; font.pixelSize: Theme.type.hero; font.features: Theme.tnum
+                        font.family: Theme.display; font.pixelSize: Theme.ds(44); font.features: Theme.tnum
+                    }
+                    Text {   // seconds and AM/PM, small beside the time
+                        anchors { left: bigTime.right; leftMargin: Theme.space(2); baseline: bigTime.baseline }
+                        text: (Config.desktopPaused ? "" : ":" + clockHead.p2(clockHead.now.getSeconds()) + " ")
+                            + (clockHead.now.getHours() < 12 ? "AM" : "PM")
+                        color: Theme.dim
+                        font.family: Theme.mono; font.pixelSize: Theme.type.title; font.features: Theme.tnum
                     }
                     Text {
                         id: dateLine
@@ -774,6 +777,12 @@ PanelWindow {
                             }
                         }
                     }
+                }
+
+                Text {   // which Ultimit this is (was sideways on the rail)
+                    text: "Ultimit " + (Config.versionShort !== "" ? Config.versionShort + " · " : "") + Theme.skinLabel
+                    color: Theme.dim
+                    font.family: Theme.ui; font.pixelSize: Theme.type.label
                 }
             }
         }

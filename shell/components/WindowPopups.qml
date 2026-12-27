@@ -44,7 +44,7 @@ Scope {
                 elide: Text.ElideRight
                 lineHeight: 1.15
                 color: Theme.fg
-                font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 0.8
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.8
             }
         }
     }
@@ -148,7 +148,7 @@ Scope {
                         text: row.modelData.label.toUpperCase()
                         color: row.hot ? Theme.accent : Theme.fg
                         Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-                        font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 1.6
+                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6
                     }
                     MouseArea {
                         anchors.fill: parent

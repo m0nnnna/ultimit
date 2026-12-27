@@ -59,7 +59,6 @@ PanelWindow {
 
     Surface {
         id: panel
-        glow: true; brackets: true
         elevation: 2; shadowNs: "ultimit-flyout"; shadowWanted: win.shown
         width: win.panelW
         readonly property real maxH: win.height - Config.barHeight - 6 - 12

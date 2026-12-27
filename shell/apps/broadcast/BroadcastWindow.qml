@@ -76,7 +76,7 @@ FloatingWindow {
                             text: tb.modelData.label.toUpperCase()
                             color: tb.on ? Theme.accent : (tm.containsMouse ? Theme.fg : Theme.dim)
                             Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-                            font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 1.8
+                            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent; visible: tb.on }
                         MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Broadcast.tab = tb.modelData.id }
@@ -117,7 +117,7 @@ FloatingWindow {
             elide: Text.ElideRight
             text: "Effects run in hidden helpers (EasyEffects and OBS Studio). Do not open their windows: closing the EasyEffects window stops the audio engine."
             color: Theme.dim; opacity: 0.8
-            font.family: Theme.ui; font.pixelSize: 11
+            font.family: Theme.ui; font.pixelSize: Theme.type.label
         }
 
         GLabel {

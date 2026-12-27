@@ -1,3 +1,4 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
 // shares-shell.qml - SHARES as its own Quickshell process (qs -p <shell>/shares-shell.qml), separate from the
 // desktop shell like MEMO. Started on demand by bin/ultimit-shares; exits shortly after its window closes.
 import QtQuick

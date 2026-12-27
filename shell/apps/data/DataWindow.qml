@@ -470,12 +470,12 @@ FloatingWindow {
     component Lbl: Item {   // .lbl
         property string text: ""
         property string rtext: ""
-        implicitHeight: 16
+        implicitHeight: 18
         Rectangle { id: lsq; width: 6; height: 6; anchors.verticalCenter: parent.verticalCenter; color: Theme.accent }
         Text {
             anchors.left: lsq.right; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter
             text: parent.text; color: Theme.dim
-            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 2.2
+            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
         }
         Text {
             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
@@ -1464,13 +1464,13 @@ FloatingWindow {
                             Rectangle {   // extension badge
                                 visible: cell.ext !== "" && cellThumb.status !== Image.Ready
                                 anchors { right: parent.right; bottom: parent.bottom; rightMargin: -4 }
-                                width: extT.implicitWidth + 8; height: 14
+                                width: extT.implicitWidth + 8; height: 18
                                 color: cell.sel ? Theme.accent : Theme.bg1
                                 border.width: 1; border.color: cell.sel ? Theme.accent : Theme.lineStrong
                                 Text {
                                     id: extT; anchors.centerIn: parent
                                     text: cell.ext; color: cell.sel ? Theme.onAccent : Theme.dim
-                                    font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 0.8
+                                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.8
                                 }
                             }
                         }
@@ -1522,7 +1522,7 @@ FloatingWindow {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: (Data.error !== "" ? Data.error : (Data.filter !== "" ? "No matches" : (Data.isTrash ? "Trash is empty" : "This folder is empty"))).toUpperCase()
                         color: Data.error !== "" ? Theme.bad : Theme.fg
-                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 2.2
+                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter

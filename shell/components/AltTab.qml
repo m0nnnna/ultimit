@@ -145,7 +145,7 @@ PanelWindow {
             elide: Text.ElideRight
             text: AltTabState.current ? (AppSearch.windowTitle(AltTabState.current.title, AltTabState.current.app_id) || AltTabState.current.app_id) : ""
             color: Theme.accent
-            font.family: Theme.display; font.pixelSize: Theme.ds(11); font.capitalization: Font.SmallCaps
+            font.family: Theme.display; font.pixelSize: Theme.ds(12); font.capitalization: Font.SmallCaps
             font.letterSpacing: 1.2
         }
     }

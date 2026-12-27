@@ -2,7 +2,7 @@
 
 Goal: the finish of a well-made desktop (consistent light, clear layers, few lines, calm type,
 one motion language) without losing Ultimit's look: square corners, glass, accent lines, mono
-labels, corner brackets (they stay as they are).
+labels, corner brackets (on what has focus).
 
 Every value below lives in `shell/Theme.qml` (mirrored in `greeter/Theme.qml` and
 `compositor/src/theme.h` via `chromeArgs`). Components use the tokens; literals are a bug.
@@ -14,12 +14,18 @@ Every value below lives in `shell/Theme.qml` (mirrored in `greeter/Theme.qml` an
 - L1 fills carry a **soft vertical sheen**: fill colour at the top, 4 % darker at the bottom.
 - No other strokes on L1. The bottom and sides are defined by shadow.
 
+### Motion at rest
+
+An idle desktop costs next to nothing: only the wallpaper may move on its own, on one shared clock
+(`Config.wallpaperSpinFps`, 30), and it stops on a screen with a window open. Text never scrolls by
+itself; the top bar's headline stands still and fades to the next.
+
 ## 2. Three surface levels
 
 | Level | What | Fill | Edge | Shadow |
 |---|---|---|---|---|
 | L0 chrome | rail, top bar (ticker, status, tray) | `rail` | none | `elev1` onto the desktop |
-| L1 floating | windows, flyouts, launcher, menus, notifications, dialogs | `panel` (one alpha, shared with compositor + greeter) | top highlight; brackets on windows/dialogs only | `elev2` |
+| L1 floating | windows, flyouts, launcher, menus, notifications, dialogs | `panel` (one alpha, shared with compositor + greeter) | top highlight; a faint `line` edge on windows; brackets on the focused window and dialogs only | `elev2` |
 | L2 inset | inner cards, rows, inputs, tiles | `field` | none, or `line` on inputs only | none |
 
 New colour tokens (per skin, derived from fg/accent where possible): `field`, `hover`
@@ -28,6 +34,18 @@ New colour tokens (per skin, derived from fg/accent where possible): `field`, `h
 
 Dividers only between list rows that need them, never around a card. Spacing separates; lines
 are the exception.
+
+### Calm surfaces
+
+- A floating panel is a plain sheet: fill, top highlight, shadow and a 1 px `Theme.line` edge
+  (`Surface.qml` draws it). No accent border, no brackets, no glow.
+- Corner brackets mean "this has focus": the focused window and dialogs, nothing else.
+- Glow means "look now": the window switcher and urgent notifications, nothing else.
+- Panels are dense enough to read over any wallpaper (dark .82, light .84). Sheets full of text,
+  like the shortcut list, use `Theme.panelSolid`.
+- Buttons are sentence case, `type.body`, no tracking. One filled accent button per group.
+- Corners are square or cut, never rounded. Status dots are small squares.
+- Lists show whole rows; size the panel to the rows, never cut one in half.
 
 ## 3. Type scale
 
@@ -74,7 +92,8 @@ window shadow, `UL_SHADOW_SIGMA`).
 1. Tokens in Theme.qml / greeter Theme / theme.h (greeter uses the shell's panel alpha).
 2. Shared L1 recipe component (`Surface.qml`: fill + sheen + highlight + shadow + optional
    brackets) and move Flyout, Launcher, PopupMenu, ContextMenu, TrayMenu, NotifCard onto it.
-3. Compositor frame: top highlight + sheen in the titlebar, keep brackets, glow and outline.
+3. Compositor frame: top highlight + sheen in the titlebar, a faint edge on every window, brackets on the focused one
+   only, no title rule; the accent glow is opt-in (`[effects] focus_glow`).
 4. Rail, WindowList, TopBar (+ bar/ items), Tray, QuickSettings: type scale, icon sizes, real icons.
 5. Apps, by audit impact: DATA, CLAUDE, EMBER, Settings, MEMO, GAMES, SHARES, DISKS.
 6. Rough spots: version strings, duplicate launcher entries, letter icons.

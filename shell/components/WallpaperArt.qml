@@ -35,6 +35,7 @@ Item {
     // ---- animation clock (mockup's `t`, ms) ----
     // Advances only while running, so a paused wallpaper resumes where it stopped.
     property real t: 0
+    signal ticked(real dt)  // every clock step, ms (the snow falls on it)
     property real spin: 0   // turning arc, degrees (mockup: rot = t * .00025 rad)
     readonly property real sway: Math.sin(t * .00018) * .02
     // Width term of the sweep's Gaussian: never narrower than the gap between shards, or the light
@@ -88,6 +89,7 @@ Item {
             const dt = dt0 > 1000 ? interval : dt0;
             last = now;
             art.spin = (art.spin + dt * .00025 * 180 / Math.PI) % 360;
+            art.ticked(dt);
             pending += dt;
             if (pending >= step) { art.t += pending; art.react(pending); pending = 0; }
         }

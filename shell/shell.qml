@@ -1,3 +1,8 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
+// ^ NVIDIA's Wayland library keeps every buffer release event (~224 bytes a frame) when explicit sync is on: this
+//   shell grew ~150 MB an hour on three screens. Fixed upstream in NVIDIA/egl-wayland2 PR 56, not released as of
+//   2026-12. Only for the shell, its app windows (*-shell.qml) and the greeter; quickshell does not pass it on to
+//   the programs it starts, so games keep explicit sync.
 // shell.qml - entry point for the Ultimit desktop shell.
 // Run with:  qs -p /path/to/ultimit/shell
 // One set of panels is created per screen.

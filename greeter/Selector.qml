@@ -61,7 +61,7 @@ FocusScope {
             id: cap
             x: 14; anchors.verticalCenter: parent.verticalCenter
             text: root.caption; color: Theme.dim
-            font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2.4
+            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
         }
         Text {
             id: lbl
@@ -117,7 +117,7 @@ FocusScope {
                     anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
                     width: parent.width * .5 - 20; elide: Text.ElideRight; horizontalAlignment: Text.AlignRight
                     text: parent.modelData.sub || ""; color: Theme.dim
-                    font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.5
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.5
                 }
                 MouseArea {
                     anchors.fill: parent; hoverEnabled: true

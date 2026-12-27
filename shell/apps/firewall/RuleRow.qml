@@ -47,7 +47,7 @@ Rectangle {
             text: root.rule.line
             color: Theme.dim
             opacity: 0.8
-            font.family: Theme.mono; font.pixelSize: 10
+            font.family: Theme.mono; font.pixelSize: Theme.type.label
         }
     }
 

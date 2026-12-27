@@ -31,7 +31,7 @@ Rectangle {
             width: parent.width; elide: Text.ElideRight
             text: (card.app.verified ? "✓ " : "") + (card.app.developer || "")
             color: card.app.verified ? Theme.accent : Theme.dim
-            font.family: Theme.mono; font.pixelSize: 10
+            font.family: Theme.mono; font.pixelSize: Theme.type.label
         }
     }
     Text {

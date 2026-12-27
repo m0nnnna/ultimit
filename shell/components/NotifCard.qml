@@ -36,10 +36,10 @@ Surface {
     elevation: inHistory ? 0 : 2
     shadowNs: inHistory ? "" : "ultimit-toasts"
     shadowId: "n" + nid
-    glow: true
+    glow: card.urgency === 2   // only a critical notification glows
     glowColor: card.accentColor
-    glowTravel: !card.inHistory && card.urgency !== 0
-    glowStrength: card.urgency === 2 ? 1.2 : 0.8
+    glowTravel: !card.inHistory
+    glowStrength: 1.2
     Rectangle { x: -1; y: -1; width: 3; height: parent.height + 2; color: card.accentColor }
 
     opacity: 0
@@ -169,7 +169,6 @@ Surface {
                         height: 28
                         implicitHeight: 28
                         primary: index === 0 && card.urgency === 2
-                        caps: !/\s/.test(modelData.text.trim())   // one-word actions stay caps, phrases read in sentence case
                         text: modelData.text
                         onClicked: Notifs.invoke(card.nid, modelData.id)
                     }

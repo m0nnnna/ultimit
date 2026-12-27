@@ -26,7 +26,7 @@ PanelWindow {
     WlrLayershell.namespace: "ultimit-rail"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand   // Tab / Enter on rail buttons
 
-    // Room for the pin area: everything but the emblem block and a floor kept for WINDOWS + version.
+    // Room for the pin area: everything but the emblem block and a floor kept for the open windows.
     readonly property real pinsMaxH: Math.max(3 * 68, height - 14 - 40 - 14 - 150)
 
     // Click: windows decide (RailWindows: minimize / restore / cycle); no window launches the app.
@@ -47,7 +47,7 @@ PanelWindow {
         id: railBg
         anchors.fill: parent
         color: Theme.rail
-        GlowFrame { anchors.fill: parent; edges: "right"; travel: false; visible: !Theme.vista }
+        Rectangle { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 1; color: Theme.line; visible: !Theme.vista }
         VistaRailGloss { anchors.fill: parent; visible: Theme.vista }
 
         Column {
@@ -180,7 +180,7 @@ PanelWindow {
             }
         }
 
-        // Open windows; the list scrolls inside the space between the buttons and the version text.
+        // Open windows; the list scrolls inside the space under the buttons.
         WindowList {
             anchors.top: btnCol.bottom; anchors.topMargin: 8
             anchors.bottom: bottomEdge.top; anchors.bottomMargin: 12
@@ -189,35 +189,12 @@ PanelWindow {
             panel: win
         }
 
-        // What the window list sits on: the version text, or the rail's
-        // bottom edge when the screen is too short to spare it (720p).
+        // What the window list sits on: the bottom edge of the rail.
         Item {
             id: bottomEdge
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: verItem.visible ? verItem.height + 14 : 2
+            anchors.bottomMargin: 8
             width: 1; height: 0
-        }
-
-        // Vertical version string, reads bottom-to-top like the mockup; gives way
-        // to open windows when there isn't room for at least two entries.
-        Item {
-            id: verItem
-            visible: parent.height - btnCol.y - btnCol.height - height > 140
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 16
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: verText.implicitHeight
-            height: verText.implicitWidth
-            Text {
-                id: verText
-                anchors.centerIn: parent
-                rotation: -90
-                text: "Ultimit " + (Config.versionShort !== "" ? Config.versionShort + " · " : "") + Theme.skinLabel
-                color: Theme.dim
-                font.family: Theme.mono
-                font.pixelSize: Theme.type.label
-                font.letterSpacing: 0.9
-            }
         }
     }
 }

@@ -56,7 +56,7 @@ Item {
 
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
-    Accessible.name: label
+    Accessible.name: label + (missing ? ", not installed" : "")
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
             root.clicked();
@@ -157,13 +157,6 @@ Item {
             font.pixelSize: Theme.type.label
             font.letterSpacing: 1.0
         }
-        Text {   // tiny "not installed" state
-            visible: root.missing
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "MISSING"
-            color: Theme.dim
-            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.4
-        }
     }
     // Count tag: tiny chamfered accent tag at the icon's top-right (hidden at 0).
     Item {
@@ -215,7 +208,7 @@ Item {
         Behavior on scale { NumberAnimation { duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase } }
         x: root.width - width - 4
         y: 4
-        width: Math.max(14, pipText.implicitWidth + 6); height: 14
+        width: Math.max(16, pipText.implicitWidth + 6); height: 16
         color: Theme.light ? Qt.rgba(1, 1, 1, 0.94) : Qt.rgba(0.02, 0.025, 0.03, 0.94)
         border.width: 1; border.color: root.minimized ? Theme.dim : Theme.accent
         Behavior on border.color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }

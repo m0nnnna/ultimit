@@ -25,7 +25,7 @@ Flickable {
         Text {
             text: "‹  BACK"; color: bk.hovered ? Theme.fg : Theme.accent
             Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-            font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.6
+            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6
             HoverHandler { id: bk; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: Store.back() }
         }
@@ -56,7 +56,7 @@ Flickable {
                     spacing: 8
                     Text {
                         text: root.a ? root.a.developer : ""; color: Theme.dim
-                        font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 0.8
+                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.8
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     GChip { visible: !!(root.a && root.a.verified); text: "✓ Verified"; tone: Theme.ok }
@@ -128,7 +128,7 @@ Flickable {
                     visible: shot.status !== Image.Ready
                     anchors.centerIn: parent
                     text: shot.status === Image.Error ? "No connection" : "Loading…"
-                    color: Theme.dim; font.family: Theme.mono; font.pixelSize: 10
+                    color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
                 }
             }
             ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -156,7 +156,7 @@ Flickable {
                 delegate: Item {
                     required property var modelData
                     width: parent.width; height: 30
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: parent.modelData.k.toUpperCase(); color: Theme.dim; font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.4 }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: parent.modelData.k.toUpperCase(); color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.4 }
                     Text {
                         x: 120; width: parent.width - 120; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
                         text: parent.modelData.v; color: parent.modelData.k === "Website" ? Theme.accent : Theme.fg

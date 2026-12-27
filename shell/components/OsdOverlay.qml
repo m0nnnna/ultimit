@@ -72,7 +72,7 @@ PanelWindow {
             width: 92
             text: Osd.label
             color: Osd.muted ? Theme.dim : Theme.fg
-            font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 2
+            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
         }
         Rectangle {   // track
             id: track

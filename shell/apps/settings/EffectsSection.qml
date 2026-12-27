@@ -13,7 +13,7 @@ ColumnLayout {
     SectionLabel { text: "Effects" }
     Text {
         Layout.fillWidth: true; wrapMode: Text.WordWrap
-        text: "Glow along panel edges, text that decodes in, and the wallpaper reacting. Paused while a fullscreen window is up or Animations is off."
+        text: "A glow around the window switcher and urgent notifications, text that decodes in, and the wallpaper reacting. The wallpaper only moves on a screen with no open windows. All of it pauses while a fullscreen window is up or Animations is off."
         color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
     }
     Chips {

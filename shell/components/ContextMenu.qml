@@ -136,7 +136,6 @@ PanelWindow {
 
     Surface {
         id: menu
-        brackets: true; bracketSize: 8
         elevation: 2; shadowNs: "ultimit-menu"; shadowWanted: win.visible
         x: Math.max(8, Math.min(Config.menuX, win.width - width - 8))
         y: Math.max(8, Math.min(Config.menuY, win.height - height - 8))
@@ -208,7 +207,6 @@ PanelWindow {
     // Skin submenu
     Surface {
         id: sub
-        brackets: true; bracketSize: 8
         elevation: 2; shadowNs: "ultimit-menu"; shadowId: "sub"; shadowWanted: win.visible && win.subOpen
         visible: win.subOpen
         readonly property real skinRowY: menu.y + win.rowY(Math.max(0, win.skinIndex))

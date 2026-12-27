@@ -64,14 +64,14 @@ PanelWindow {
                 Text {
                     anchors { left: sq.right; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: "VAULT"; color: Theme.dim
-                    font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2.2
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                 }
                 Text {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     width: parent.width - 90; horizontalAlignment: Text.AlignRight; elide: Text.ElideMiddle
                     text: VaultFill.app ? "FILL INTO  " + (VaultFill.app).toUpperCase() : "NO WINDOW FOCUSED"
                     color: VaultFill.app ? Theme.accent : Theme.bad
-                    font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.6
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6
                 }
             }
 
@@ -187,7 +187,7 @@ PanelWindow {
                         Text {
                             width: parent.width; elide: Text.ElideRight
                             text: row.modelData.username || (row.modelData.uris[0] || "")
-                            color: Theme.dim; font.family: Theme.ui; font.pixelSize: 11
+                            color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
                         }
                     }
                     Row {
@@ -201,7 +201,7 @@ PanelWindow {
                             delegate: Text {
                                 required property var modelData
                                 text: modelData; color: modelData === "THIS APP" || modelData === "CODE" ? Theme.accent : Theme.dim
-                                font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1.2
+                                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                             }
                         }
                     }
@@ -214,7 +214,7 @@ PanelWindow {
                 text: "ENTER FILL  ·  SHIFT+ENTER FILL + SUBMIT  ·  CTRL+U/P/T USER/PASS/CODE  ·  CTRL+C COPY CODE  ·  CTRL+R REMEMBER: "
                       + (VaultFill.remember && VaultFill.app ? "ON" : "OFF")
                 color: Theme.dim; opacity: 0.75
-                font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1.3
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.3
             }
         }
     }

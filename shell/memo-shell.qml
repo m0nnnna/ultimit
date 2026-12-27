@@ -1,3 +1,4 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
 // memo-shell.qml - MEMO as its own Quickshell process (qs -p <shell>/memo-shell.qml), separate from the desktop
 // shell so shell reloads/crashes never lose open documents. Started on demand by bin/ultimit-memo;
 // exits shortly after the last window closes. File watching is off (no hot reload of this process).
