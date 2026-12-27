@@ -17,26 +17,7 @@ Scope {
     id: root
 
     property string page: "appearance"
-    readonly property var pages: [
-        { id: "appearance", n: "Appearance",   file: "AppearancePage.qml" },
-        { id: "rail",       n: "Rail",         file: "RailPage.qml" },
-        { id: "news",       n: "News",         file: "NewsPage.qml" },
-        { id: "display",    n: "Display",      file: "DisplayPage.qml" },
-        { id: "windows",    n: "Windows",      file: "WindowsPage.qml" },
-        { id: "sound",      n: "Sound",        file: "SoundPage.qml" },
-        { id: "network",    n: "Network",      file: "NetworkPage.qml" },
-        { id: "bluetooth",  n: "Bluetooth",    file: "BluetoothPage.qml" },
-        { id: "power",      n: "Power",        file: "PowerPage.qml" },
-        { id: "drivers",    n: "Drivers",      file: "DriversPage.qml" },
-        { id: "input",      n: "Input",        file: "InputPage.qml" },
-        { id: "keys",       n: "Keys",         file: "KeysPage.qml" },
-        { id: "defaults",   n: "Default apps", file: "DefaultAppsPage.qml" },
-        { id: "discord",    n: "Discord",      file: "DiscordPage.qml" },
-        { id: "datetime",   n: "Date & time",  file: "DateTimePage.qml" },
-        { id: "users",      n: "Users",        file: "UsersPage.qml" },
-        { id: "updates",    n: "Updates",      file: "UpdatesPage.qml" },
-        { id: "about",      n: "About",        file: "AboutPage.qml" }
-    ]
+    readonly property var pages: SettingsPages.list   // shared with the launcher's search
     function fileFor(id) { for (const p of pages) if (p.id === id) return p.file; return "AppearancePage.qml"; }
     function isPage(id) { for (const p of pages) if (p.id === id) return true; return false; }
 

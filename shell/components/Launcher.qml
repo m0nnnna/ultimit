@@ -1,13 +1,15 @@
 // Launcher.qml - app launcher opened from the rail emblem (or `qs ipc call launcher toggle`).
 // Overlay-layer, full-screen transparent window (so clicks outside close it) with exclusive
 // keyboard focus; the L1 Surface sits beside the rail, top-left, with mockup corner brackets.
-// Apps come from Quickshell's DesktopEntries (NoDisplay entries skipped).
+// Lists the apps (Quickshell's DesktopEntries, NoDisplay skipped); typing searches apps, open windows,
+// Settings pages and files and works out sums (Search.qml).
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import ".."
+import "../apps/data"
 
 PanelWindow {
     id: win
@@ -31,8 +33,8 @@ PanelWindow {
     property string query: ""
     property var results: []
 
-    // ---- filtering (AppSearch.qml, shared with Settings -> Rail) ----
-    // `results` (entries, best first) is what the keys and Enter use; `rows` mirrors its ids in a
+    // ---- filtering (Search.qml) ----
+    // `results` (best first) is what the keys and Enter use; `rows` mirrors its ids in a
     // ListModel so the list can run a displaced transition: rows slide into place while typing
     // instead of the whole list being rebuilt. Only removals and moves animate; adds just appear.
     property var byId: ({})
@@ -56,28 +58,41 @@ PanelWindow {
         }
     }
     function refilter(reset) {
-        results = AppSearch.filter(query);
+        setResults(reset === true);
+        list.currentIndex = results.length ? 0 : -1;
+    }
+    function setResults(reset) {
+        results = Search.results();
         const m = {};
         for (const e of results) m[e.id] = e;
         byId = m;
-        syncRows(reset === true);
-        list.currentIndex = results.length ? 0 : -1;
+        syncRows(reset);
     }
-    onQueryChanged: refilter()
+    onQueryChanged: if (shown) { Search.query = query; refilter(); }
+    Connections {   // files arrive a moment after the rest: what was selected stays selected
+        target: Search
+        enabled: win.shown
+        function onFilesFound() {
+            const cur = win.results[list.currentIndex];
+            win.setResults(false);
+            const i = cur ? win.results.findIndex(e => e.id === cur.id) : -1;
+            list.currentIndex = i >= 0 ? i : (win.results.length ? 0 : -1);
+        }
+    }
     Connections {
         target: DesktopEntries.applications
         function onValuesChanged() { win.refilter(true); }
     }
     onShownChanged: {
         if (shown) {
-            query = ""; search.text = ""; refilter(true);
+            query = ""; search.text = ""; Search.query = ""; refilter(true);
             list.positionViewAtBeginning();
             search.forceActiveFocus();
-        }
+        } else if (!Config.launcherOpen) Search.query = "";   // stops a running file search
         ctxOpen = false;
     }
 
-    // ---- right-click menu: Pin to rail / Unpin from rail ----
+    // ---- right-click menu: Pin to rail / Unpin from rail; a file: Show in folder ----
     property bool ctxOpen: false
     property var ctxEntry: null
     property real ctxX: 0
@@ -86,23 +101,24 @@ PanelWindow {
         const e = ctxEntry;
         Pins.specs;   // re-evaluate when the pins change
         if (!e) return [];
+        if (e.kind) return [{ id: "reveal", label: "Show in folder" }];
         return [{ id: "pin", label: Pins.hasDesktop(e.id) ? "Unpin from rail" : "Pin to rail" }];
     }
     function openCtx(e, x, y) {   // x, y in panel coordinates
+        if (!e || (e.kind && e.kind !== "file")) return;
         ctxEntry = e; ctxX = x; ctxY = y; ctxPm.cur = 0; ctxOpen = true;
     }
     function ctxActivate(it) {
         const e = ctxEntry;
         ctxOpen = false;
         if (!e || !it) return;
+        if (it.id === "reveal") { Config.closeLauncher(); Data.reveal(e.path); return; }
         if (Pins.hasDesktop(e.id)) Pins.unpin("app:" + e.id);
         else Pins.pinEntry(e);
     }
 
     function runEntry(e) {
-        if (!e) return;
-        Config.closeLauncher();
-        e.execute();
+        if (e) Search.run(e);
     }
 
     // click outside the panel closes
@@ -194,7 +210,7 @@ PanelWindow {
                         visible: search.text === ""
                         anchors.fill: parent
                         verticalAlignment: Text.AlignVCenter
-                        text: "Type to search"
+                        text: "Search apps, files and settings"
                         color: Theme.dim
                         font: search.font
                     }
@@ -257,18 +273,21 @@ PanelWindow {
                     }
                     Column {
                         anchors.left: ico.right; anchors.leftMargin: Theme.space(3)
-                        anchors.right: parent.right; anchors.rightMargin: Theme.space(3)
+                        anchors.right: tag.visible ? tag.left : parent.right; anchors.rightMargin: Theme.space(3)
                         anchors.verticalCenter: parent.verticalCenter
                         Text {
                             width: parent.width; elide: Text.ElideRight
-                            text: AppSearch.label(row.modelData)
+                            text: row.modelData.kind ? row.modelData.name : AppSearch.label(row.modelData)
+                            textFormat: Text.PlainText
                             color: Theme.fg
                             font.family: Theme.ui; font.weight: Font.DemiBold; font.pixelSize: Theme.type.body
                         }
                         Text {
                             width: parent.width; elide: Text.ElideRight
                             visible: text !== ""
+                            textFormat: Text.PlainText
                             text: {
+                                if (row.modelData.kind) return row.modelData.sub;
                                 const t = row.modelData.genericName || row.modelData.comment || "";
                                 const h = AppSearch.hint(row.modelData);
                                 return h === "" ? t : (t === "" ? h : t + " · " + h);
@@ -277,8 +296,17 @@ PanelWindow {
                             font.family: Theme.ui; font.pixelSize: Theme.type.label
                         }
                     }
+                    Text {   // what it is, when it isn't an app
+                        id: tag
+                        visible: text !== ""
+                        text: row.modelData.tag || ""
+                        anchors.right: parent.right; anchors.rightMargin: Theme.space(3)
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: Theme.dim
+                        font.family: Theme.ui; font.pixelSize: Theme.type.label
+                    }
                     Rectangle {   // pinned marker
-                        visible: { Pins.specs; return Pins.hasDesktop(row.modelData.id); }
+                        visible: { Pins.specs; return !row.modelData.kind && Pins.hasDesktop(row.modelData.id); }
                         anchors.right: parent.right; anchors.rightMargin: Theme.space(3)
                         anchors.verticalCenter: parent.verticalCenter
                         width: 6; height: 6; color: Theme.accent
@@ -302,7 +330,7 @@ PanelWindow {
                 Text {
                     anchors.centerIn: parent
                     visible: list.count === 0
-                    text: "No matches"
+                    text: Search.searching ? "Searching…" : "No matches"
                     color: Theme.dim
                     font.family: Theme.ui; font.pixelSize: Theme.type.body
                 }

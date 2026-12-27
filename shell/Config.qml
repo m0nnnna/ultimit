@@ -123,7 +123,7 @@ Singleton {
     // pins recognise them (they all report appId "org.quickshell").
     readonly property string accessoryTitle: "SETTINGS"   // the Settings window (apps/settings) replaces Accessory
     readonly property string gamesTitle: "GAMES"
-    // Ask the Settings window to open on a page (id from SettingsWindow.pages), e.g. "rail", "news".
+    // Ask the Settings window to open on a page (id from SettingsPages.list), e.g. "rail", "news".
     property string settingsPage: ""
     property int settingsRequest: 0
     // "Add device..." in the Bluetooth flyout: Settings > Bluetooth starts a scan when it shows the page.
