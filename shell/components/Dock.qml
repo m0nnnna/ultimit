@@ -25,7 +25,7 @@ Scope {
         visible: root.shows
         anchors { left: true; right: true; bottom: true }
         implicitHeight: 1
-        exclusiveZone: Config.insetBottom
+        exclusiveZone: Config.insetBottom + Config.dockGap   // (the same gap above the islands, or a maximized window's frame touches them)
         color: "transparent"
         mask: Region {}
         WlrLayershell.layer: WlrLayer.Bottom
