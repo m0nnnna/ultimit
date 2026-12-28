@@ -238,7 +238,7 @@ Page {
     SectionLabel { text: "Mouse cursor" }
     Chips {
         Layout.fillWidth: true
-        options: [{ id: "lit", label: "Lit" }, { id: "izy", label: "Izy" }, { id: "shard", label: "Shard" }, { id: "classic", label: "Classic" }]
+        options: [{ id: "lit", label: "Lit" }, { id: "izy", label: "Izy" }, { id: "shard", label: "Shard" }, { id: "classic", label: "Paw" }]
         current: Config.cursorStyle
         onPicked: id => Config.cursorStyle = id
     }

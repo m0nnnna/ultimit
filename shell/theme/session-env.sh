@@ -30,10 +30,17 @@ esac
 # @media (prefers-color-scheme) rules match).
 export ADW_DEBUG_COLOR_SCHEME=$_ul_scheme
 
-# Mouse cursor: the skin's Shard theme (theme/cursors), when installed.
+# Mouse cursor: the skin's theme (theme/cursors), when installed. Apps are given a fixed name,
+# UltimitCursor, a link to the current skin's theme that Persist.qml moves with the skin: the
+# shell starts most apps with this login's environment, so a skin's own name would go stale.
 _ul_cur="UltimitCursor-$(printf '%s' "${_ul_skin:-mine}" | sed 's/./\U&/')"
+case "${XCURSOR_THEME:-}" in UltimitCursor*) unset XCURSOR_THEME ;; esac   # an earlier login's
 if [ -z "${XCURSOR_THEME:-}" ] && [ -e "$HOME/.local/share/icons/$_ul_cur/cursors/default" ]; then
-	export XCURSOR_THEME=$_ul_cur
+	if ln -sfn "$_ul_cur" "$HOME/.local/share/icons/UltimitCursor" 2>/dev/null; then
+		export XCURSOR_THEME=UltimitCursor
+	else
+		export XCURSOR_THEME=$_ul_cur
+	fi
 fi
 export XCURSOR_SIZE=${XCURSOR_SIZE:-24}
 unset _ul_cfg _ul_skin _ul_scheme _ul_cur

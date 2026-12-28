@@ -16,8 +16,8 @@ The default style, "lit" ("cursorStyle" in shell.json, or --style), is Shard plu
 edge on every upward-facing side of the arrow (light from above, as on the windows), a link
 pointer that is the arrow inside corner brackets, and hex-ring busy cursors (a running segment
 for wait, a ring that draws itself for progress). "izy" draws a white two-tone dart with an
-accent rim, plain badges and round busy rings; "shard" is the original set; "classic" the
-familiar arrow with a neko paw.
+accent rim, plain badges and round busy rings; "shard" is the original set; "classic" (Paw
+in Settings) is a white neko set: an arrow with a paw print, a cat's paw and a paw-print spinner.
 """
 import json
 import colorsys
@@ -40,6 +40,7 @@ STYLE = "lit"
 LIGHT = "#f4f6f9"   # izy: lit face of the white shapes
 MID = "#b3bac4"     # izy: their shadow face
 BEAN = "#ef6f9a"    # classic: the paw's toe beans
+STOP = "#e0383e"    # classic: the red of not-allowed and no-drop
 
 THEME_QML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Theme.qml")
 
@@ -565,104 +566,182 @@ def izy_forbidden():
             L([(C - d, C + d), (C + d, C - d)], w=LW + 0.6, outline=True)]
 
 
-# ---------------------------------------------------------------- classic
-# The familiar shapes every other OS ships: a notched arrow, a pointing hand,
-# an I-beam, plain double arrows, a circle-and-slash and a ring spinner. White
-# with a dark outline (pink beans on the paw); the accent survives only in the spinner head, the badge
-# glyphs and a small wedge in the arrow's notch.
-CARROW = [(8, 5), (8, 40), (17.5, 31), (24.5, 44.5), (28.5, 42.5), (21.5, 28.5), (37.5, 28.5)]
+# ---------------------------------------------------------------- classic ("Paw" in Settings)
+# One neko family for every state: a soft white arrow with a paw print in the skin's accent,
+# a cat's paw in an accent cuff for links and grabbing, a paw print whose toes light up in turn
+# for busy, and solid white double arrows. Everything is white inside a dark outline, so it
+# reads on any background; the accent is darkened where needed to show on the white.
+CARROW = [(8, 4), (8, 41), (17.6, 32.6), (23.6, 46), (30, 43.2), (24.2, 30.2), (37, 29.4)]
 CARROW_HS = (8, 5)
 
 
+def smooth(pts, n=5):
+    """Closed Catmull-Rom curve through `pts`."""
+    out, m = [], len(pts)
+    for i in range(m):
+        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % m], pts[(i + 2) % m]
+        for k in range(n):
+            t = k / float(n)
+            out.append(tuple(.5 * (2 * p1[j] + (p2[j] - p0[j]) * t
+                                   + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t
+                                   + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t ** 3) for j in (0, 1)))
+    return out
+
+
+def rounded(pts, radii, n=5):
+    """Polygon `pts` with its corners rounded; `radii` is one length or one per corner."""
+    out = []
+    for i, p in enumerate(pts):
+        r = radii[i] if isinstance(radii, (list, tuple)) else radii
+        ends = []
+        for q in (pts[i - 1], pts[(i + 1) % len(pts)]):
+            k = min(r / math.hypot(q[0] - p[0], q[1] - p[1]), 0.45)
+            ends.append((p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k))
+        s, e = ends
+        for k in range(n + 1):
+            t = k / float(n)
+            out.append(tuple((1 - t) ** 2 * s[j] + 2 * t * (1 - t) * p[j] + t * t * e[j] for j in (0, 1)))
+    return out
+
+
+def ellipse(cx, cy, rx, ry, n=20):
+    return [(cx + rx * math.cos(math.radians(360.0 * i / n)),
+             cy + ry * math.sin(math.radians(360.0 * i / n))) for i in range(n)]
+
+
+def white(pts):
+    return P(pts, fill="light", edge=False)
+
+
+def ink(pts, fill="accent"):
+    """A mark on a white shape: no outline of its own."""
+    return P(pts, fill=fill, edge=False, outline=False)
+
+
+def pad(cx, cy, w, h):
+    """The big pad of a paw: a rounded triangle with a lobed lower edge."""
+    q = [(0, -1), (.55, -.72), (1, .15), (.82, .85), (.35, .72), (0, .62),
+         (-.35, .72), (-.82, .85), (-1, .15), (-.55, -.72)]
+    return smooth([(cx + x * w, cy + y * h) for x, y in q])
+
+
+def paw_print(cx, cy, k):
+    """Paw print about 2k wide: (toes from left to right, pad), each an outline."""
+    toes = [rot(ellipse(cx + x * k, cy + y * k, .235 * k, .32 * k), a, (cx + x * k, cy + y * k))
+            for x, y, a in ((-.79, -.12, -24), (-.29, -.62, -8), (.29, -.62, 8), (.79, -.12, 24))]
+    return toes, pad(cx, cy + .42 * k, .62 * k, .5 * k)
+
+
 def classic_arrow():
-    wedge = [(15, 25.5), (20, 25.5), (17.5, 31)]
-    return [P(CARROW, fill="light", shade=[(8, 34), (8, 40), (17.5, 31), (24.5, 44.5), (28.5, 42.5), (21.5, 34)],
-              edge=False, lit=True, litc="mid"),
-            P(wedge, fill="accent", edge=False, outline=False)]
+    # Three toes here, and larger ones: a fourth would run together at 24 px.
+    return ([white(rounded(CARROW, [1.2, 3, 1.5, 2.4, 2.4, 1.5, 3])), ink(pad(16.8, 26.6, 4.8, 3.8))]
+            + [ink(ellipse(x, y, 1.9, 2.4)) for x, y in ((11.7, 21.2), (15.8, 17.6), (20.7, 20.6))])
 
 
-def ellipse(cx, cy, rx, ry, n=18, a0=0, a1=360):
-    return [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n)),
-             cy + ry * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
-
-
-# A cat's paw (ventral side, pads showing) — the "neko" personality of the classic set.
-# Built from separate parts: the outline pass strokes every part before any is filled, so
-# the parts merge into one silhouette while a dark crease stays between the toes (that gap
-# is what makes it read as a paw rather than a mitten at 24 px). Pink toe beans and a big
-# pad; the beans stay pink on every skin (they would vanish in a pale accent).
-def _paw(toes, palm, arm, beans):
-    shade = [(arm[0], 43), (arm[0], 52), (arm[2], 52), (arm[2], 43)]
-    parts = [P([(arm[0], arm[1]), (arm[0], 47), (arm[2], 47), (arm[2], arm[1])], fill="light",
-               shade=shade, edge=False, lit=True, litc="mid"),
-             P(ellipse(*palm, n=28), fill="light", edge=False)]
-    parts += [P(rot(ellipse(cx, cy, rx, ry, n=20), ang, (cx, cy)), fill="light", edge=False)
-              for cx, cy, rx, ry, ang in toes]
-    return parts + [P(b, fill="bean", edge=False, outline=False) for b in beans]
-
-
-# Pointer: three toes, the middle one raised so the paw has a clear tip (the hotspot).
-PAW_POINT = dict(
-    toes=[(15.5, 21, 4.6, 5.6, -22), (26, 12.5, 5.0, 6.4, 0), (36.5, 21, 4.6, 5.6, 22)],
-    palm=(26, 31, 11.5, 9.5), arm=(17.5, 34, 34.5),
-    beans=[rot(ellipse(15.5, 21.6, 2.2, 2.9), -22, (15.5, 21.6)), ellipse(26, 13.3, 2.5, 3.3),
-           rot(ellipse(36.5, 21.6, 2.2, 2.9), 22, (36.5, 21.6)),
-           ellipse(26, 32, 6.6, 5.0)])
-POINTER_HS_C = (26, 6.1)    # top of the raised middle toe
-# Open paw (grab): four toes spread wide.
-PAW_OPEN = dict(
-    toes=[(12, 21.5, 4.2, 5.2, -35), (20.5, 13.5, 4.4, 5.6, -12), (31.5, 13.5, 4.4, 5.6, 12),
-          (40, 21.5, 4.2, 5.2, 35)],
-    palm=(26, 31, 12, 9.5), arm=(17.5, 34, 34.5),
-    beans=[rot(ellipse(12.3, 22.2, 2.0, 2.6), -35, (12.3, 22.2)),
-           rot(ellipse(20.7, 14.3, 2.1, 2.8), -12, (20.7, 14.3)),
-           rot(ellipse(31.3, 14.3, 2.1, 2.8), 12, (31.3, 14.3)),
-           rot(ellipse(39.7, 22.2, 2.0, 2.6), 35, (39.7, 22.2)),
-           ellipse(26, 32, 6.8, 5.0)])
-# Closed paw (grabbing): toes curled down onto the pad, beans hidden but for the pad's edge.
-PAW_FIST = dict(
-    toes=[(15, 24, 4.4, 4.2, 0), (22, 20.5, 4.4, 4.4, 0), (30, 20.5, 4.4, 4.4, 0),
-          (37, 24, 4.4, 4.2, 0)],
-    palm=(26, 31, 12, 9), arm=(17.5, 34, 34.5),
-    beans=[ellipse(26, 36, 5.6, 3.2)])
+# A cat's paw, pads showing, in a cuff of the skin's accent. The outline pass strokes every
+# part before any is filled, so the parts merge into one silhouette and a dark crease stays
+# between the toes. The beans are pink on every skin.
+# toes: (cx, cy, rx, ry, tilt); palm: ellipse; bean: the big pad, None for a closed paw.
+PAW_POINT = dict(toes=[(15.2, 19.6, 4.7, 6, -26), (36.8, 19.6, 4.7, 6, 26), (26, 13, 5.5, 7.6, 0)],
+                 palm=(26, 28.5, 12.2, 10), bean=(26, 29.8, 7.2, 5.8))
+POINTER_HS_C = (26, 5.6)    # top of the raised middle toe
+PAW_OPEN = dict(toes=[(9.6, 22.4, 4.5, 5.8, -42), (42.4, 22.4, 4.5, 5.8, 42),
+                      (19, 12.6, 4.9, 6.8, -15), (33, 12.6, 4.9, 6.8, 15)],
+                palm=(26, 30, 13, 10), bean=(26, 31, 7.8, 6))
+PAW_FIST = dict(toes=[(14.6, 24.6, 4.8, 5.2, 0), (37.4, 24.6, 4.8, 5.2, 0),
+                      (22, 22.4, 5, 5.6, 0), (30, 22.4, 5, 5.6, 0)],
+                palm=(26, 30.5, 14, 9.5), bean=None)
 
 
 def classic_hand(which):
-    return _paw(**{"point": PAW_POINT, "open": PAW_OPEN, "closed": PAW_FIST}[which])
+    paw = {"point": PAW_POINT, "open": PAW_OPEN, "closed": PAW_FIST}[which]
+    toe = lambda t, k=1.0, dy=0.0: rot(ellipse(t[0], t[1] + dy, t[2] * k, t[3] * k), t[4], t[:2])
+    out = [white([(18, 34), (34, 34), (34, 43), (18, 43)]),
+           P(rounded([(17, 40.4), (35, 40.4), (35, 47), (17, 47)], 1.6), fill="accent", edge=False),
+           white(ellipse(*paw["palm"], n=32))] + [white(toe(t)) for t in paw["toes"]]
+    if paw["bean"]:
+        return out + [ink(toe(t, .56, .5), "bean") for t in paw["toes"]] + [ink(pad(*paw["bean"]), "bean")]
+    # Closed: the back of the paw, three short creases between the toes.
+    return out + [L([(x, y), (x, 30.5)], w=1.8, color="mid") for x, y in ((18.4, 25), (26, 24), (33.6, 25))]
+
+
+def double_arrow(angle, tip=21.0, back=9.5, half=8.0, shaft=2.4, c=(C, C)):
+    r = [(tip, 0), (tip - back, half), (tip - back, shaft)]
+    pts = r + [(-x, y) for x, y in reversed(r)]
+    pts = pts[:-1] + [(-tip, 0)] + [(-(tip - back), -half), (-(tip - back), -shaft),
+                                    (tip - back, -shaft), (tip - back, -half)]
+    return [white(turned(rounded(pts, 0.9), angle, c))]
+
+
+def classic_move(dot):
+    out = double_arrow(0, 22, 7.5, 6.6) + double_arrow(90, 22, 7.5, 6.6)
+    return out + ([white(ellipse(C, C, 6.6, 6.6)), ink(ellipse(C, C, 3.6, 3.6))] if dot else [])
+
+
+def classic_split(vertical):
+    """Column/row resize: a divider between two arrowheads, no shaft (so it is not taken for move)."""
+    a = 90 if vertical else 0
+    tri = rounded([(21.5, 0), (9.5, -9.5), (9.5, 9.5)], 1.0)
+    out = [white(turned(rounded([(-2.2, -19), (2.2, -19), (2.2, 19), (-2.2, 19)], 1.0), a))]
+    return out + [white(turned(tri, a + d)) for d in (0, 180)]
+
+
+def classic_ibeam(angle=0):
+    half = [(-7.5, -20), (-2.6, -20), (0, -18.4), (2.6, -20), (7.5, -20), (7.5, -16.2), (3.4, -16.2), (1.8, -14)]
+    pts = half + [(1.8, 14), (3.4, 16.2), (7.5, 16.2), (7.5, 20), (2.6, 20), (0, 18.4), (-2.6, 20),
+                  (-7.5, 20), (-7.5, 16.2), (-3.4, 16.2), (-1.8, 14), (-1.8, -14), (-3.4, -16.2), (-7.5, -16.2)]
+    return [white(turned(pts, angle))]
+
+
+def classic_cross(arm, w, gap=0.0):
+    bar = [(gap, -w), (arm, -w), (arm, w), (gap, w)]
+    return [white(turned(bar, 90 * k)) for k in range(4)]
+
+
+def no_entry(c, r, w):
+    d = r * math.sqrt(.5)
+    return [ink(ellipse(c[0], c[1], r + w / 2, r + w / 2, 36), "stop"),
+            ink(ellipse(c[0], c[1], r - w / 2, r - w / 2, 36), "light"),
+            L([(c[0] - d, c[1] - d), (c[0] + d, c[1] + d)], w=w, color="stop")]
 
 
 def classic_forbidden():
-    d = 15 * math.sqrt(.5)
-    return [L(arc(C, C, 16, 0, 360, 36), w=4.8, color="light", outline=True),
-            L([(C - d, C + d), (C + d, C - d)], w=6.0, color="light", outline=True)]
+    return [white(ellipse(C, C, 20, 20, 40))] + no_entry((C, C), 14.8, 5.4)
 
 
 def classic_zoom(plus):
-    lc = (21.0, 21.0)
-    sh = [L([(30.5, 30.5), (44, 44)], w=5.2, color="light", outline=True),
-          L(arc(lc[0], lc[1], 13, 0, 360, 32), w=4.6, color="light", outline=True),
-          L([(lc[0] - 5, lc[1]), (lc[0] + 5, lc[1])], w=3.0, color="light", outline=True)]
-    if plus:
-        sh.append(L([(lc[0], lc[1] - 5), (lc[0], lc[1] + 5)], w=3.0, color="light", outline=True))
-    return sh
+    c = (21.0, 21.0)
+    out = [L([(31, 31), (43, 43)], w=6.4, color="light", outline=True),
+           white(ellipse(c[0], c[1], 15.6, 15.6, 36)), ink(ellipse(c[0], c[1], 11.6, 11.6, 36), "accent")]
+    for vertical in ((False, True) if plus else (False,)):
+        d = (0, 6.4) if vertical else (6.4, 0)
+        out.append(L([(c[0] - d[0], c[1] - d[1]), (c[0] + d[0], c[1] + d[1])], w=3.6, color="light"))
+    return out
 
 
 def classic_badge_cursor(kind):
-    # White disc, accent glyph: the OS-classic badge.
-    return classic_arrow() + [P(at(arc(0, 0, 8.8, 0, 360, 24), BC), fill="light", edge=False)] + izy_badge(kind)
+    disc = [white(ellipse(BC[0], BC[1], 9.6, 9.6, 28))]
+    return classic_arrow() + disc + (no_entry(BC, 6.4, 2.8) if kind == "nodrop" else izy_badge(kind))
+
+
+def busy_print(cx, cy, k, frame, n):
+    """A paw print whose toes light up from left to right and fade behind; the pad stays lit."""
+    toes, p = paw_print(cx, cy, k)
+    out = [ink(p)]
+    for i, t in enumerate(toes):
+        age = (4.0 * frame / n - i) % 4
+        out.append(P(t, fill=("tint", max(0.16, 1.0 - age / 2.4)), edge=False, outline=False))
+    return out
 
 
 def classic_wait_frames(n=12):
-    return [[L(arc(C, C, 15, 0, 360, 36), w=4.6, color="light", outline=True),
-             L(arc(C, C, 15, -90 + f * 30, -90 + f * 30 + 100, 14), w=4.6, color="accent", outline=True)]
-            for f in range(n)]
+    disc = [white(ellipse(C, C, 20, 20, 40))]
+    return [disc + busy_print(C, C + 1.2, 14.0, f, n) for f in range(n)]
 
 
 def classic_progress_frames(n=12):
-    return [classic_arrow()
-            + [L(arc(BC[0], BC[1], 6.5, 0, 360, 20), w=3.2, color="light", outline=True),
-               L(arc(BC[0], BC[1], 6.5, -90 + f * 30, -90 + f * 30 + 120, 10), w=3.2, color="accent", outline=True)]
-            for f in range(n)]
+    disc = [white(ellipse(BC[0] - .8, BC[1] - .8, 10, 10, 28))]
+    return [classic_arrow() + disc + busy_print(BC[0] - .8, BC[1] - .2, 7.4, f, n) for f in range(n)]
 
 
 # ---------------------------------------------------------------- registry
@@ -683,8 +762,8 @@ def build_registry():
     badge = classic_badge_cursor if classic else (izy_badge_cursor if izy else badge_cursor)
     add("default", classic_arrow() if classic else arrow_shapes(), arrow_hs,
         ["left_ptr", "arrow", "top_left_arrow", "right_ptr", "center_ptr"])
-    add("text", ibeam(), ctr, ["xterm", "ibeam"])
-    add("vertical-text", ibeam(90), ctr, ["vertical_text"])
+    add("text", classic_ibeam() if classic else ibeam(), ctr, ["xterm", "ibeam"])
+    add("vertical-text", classic_ibeam(90) if classic else ibeam(90), ctr, ["vertical_text"])
     lit = STYLE == "lit"
     add("pointer", (classic_hand("point") if classic else (izy_badge_cursor("link") if izy else
                                                            (lit_pointer_frames() if lit else pointer()))),
@@ -702,10 +781,10 @@ def build_registry():
                                                                 (lit_progress_frames() if lit else progress_frames()))),
         arrow_hs, ["left_ptr_watch", "half-busy", "08e8e1c95fe2fc01f976f1e063a24ccd",
                    "3ecb610c1bf2410f44200f48c40d3599"], anim=True)
-    add("crosshair", crosshair(), ctr, ["cross", "tcross"])
-    add("move", fleur(tip=20 if (izy or classic) else 22), ctr, ["fleur", "size_all", "4498f0e0c1937ffe01fd06f973665830",
+    add("crosshair", classic_cross(20, 1.7, 5) if classic else crosshair(), ctr, ["cross", "tcross"])
+    add("move", classic_move(False) if classic else fleur(tip=20 if izy else 22), ctr, ["fleur", "size_all", "4498f0e0c1937ffe01fd06f973665830",
                                "9081237383d90e509aa00f00170e968f"])
-    add("all-scroll", fleur(tip=19, diamond_=True), ctr, ["all_scroll"])
+    add("all-scroll", classic_move(True) if classic else fleur(tip=19, diamond_=True), ctr, ["all_scroll"])
     add("grab", (classic_hand("open") if classic else brackets(14, 7) + [diamond(2.4)]), ctr,
         ["openhand", "9141b49c8149039304290b508d208c40"])
     add("grabbing", (classic_hand("closed") if classic else brackets(9, 5) + [diamond(4.2)]), ctr,
@@ -723,7 +802,7 @@ def build_registry():
         ["dnd-link", "dnd_link", "link", "3085a0e285430894940527032f8b26df",
          "640fb0e74195791501fd1ed57b41487f", "a2a266d0498c3104214a47bd64ab0fc8"])
     add("dnd-move", badge("dndmove"), arrow_hs, [])
-    add("cell", plus_big(), ctr, ["plus"])
+    add("cell", classic_cross(16, 3.4) if classic else plus_big(), ctr, ["plus"])
     add("zoom-in", (classic_zoom(True) if classic else zoom(True)), (21, 21), ["zoom_in"])
     add("zoom-out", (classic_zoom(False) if classic else zoom(False)), (21, 21), ["zoom_out"])
     add("pencil", pencil(), (6, 46) if (izy or classic) else (5, 47), ["draft", "draft_large", "draft_small"])
@@ -734,19 +813,19 @@ def build_registry():
               "s-resize": ["bottom_side"], "nw-resize": ["top_left_corner"],
               "ne-resize": ["top_right_corner"], "sw-resize": ["bottom_left_corner"],
               "se-resize": ["bottom_right_corner"]}[name]
-        add(name, resize_single(ang), ctr, al)
-    add("ew-resize", resize_double(0), ctr,
+        add(name, double_arrow(ang) if classic else resize_single(ang), ctr, al)
+    add("ew-resize", double_arrow(0) if classic else resize_double(0), ctr,
         ["sb_h_double_arrow", "size_hor", "h_double_arrow", "028006030e0e7ebffc7f7070c0600140",
          "14fef782d02440884392942c11205230"])
-    add("ns-resize", resize_double(90), ctr,
+    add("ns-resize", double_arrow(90) if classic else resize_double(90), ctr,
         ["sb_v_double_arrow", "size_ver", "v_double_arrow", "00008160000006810000408080010102",
          "2870a09082c103050810ffdffffe0204"])
-    add("nesw-resize", resize_double(315), ctr,
+    add("nesw-resize", double_arrow(315) if classic else resize_double(315), ctr,
         ["bd_double_arrow", "size_bdiag", "c7088f0f3e6c8088236ef8e1e3e70000"])
-    add("nwse-resize", resize_double(45), ctr,
+    add("nwse-resize", double_arrow(45) if classic else resize_double(45), ctr,
         ["fd_double_arrow", "size_fdiag", "fcf1c3c7cd4491d801f1e1c78f100000"])
-    add("col-resize", resize_split(False), ctr, ["split_h"])
-    add("row-resize", resize_split(True), ctr, ["split_v"])
+    add("col-resize", classic_split(False) if classic else resize_split(False), ctr, ["split_h"])
+    add("row-resize", classic_split(True) if classic else resize_split(True), ctr, ["split_v"])
     return R
 
 
@@ -777,10 +856,12 @@ class Skin:
         self.shade = mix(self.accent, self.fill, 0.42)
 
     def colour(self, key):
+        if isinstance(key, tuple) and key[0] == "tint":   # the accent, faded toward white
+            return mix(self.light, self.accent, key[1])
         if isinstance(key, tuple):
             return mix(self.fill, self.accent, key[1])
         return {"fill": self.fill, "accent": self.accent, "shade": self.shade,
-                "light": self.light, "mid": self.mid, "bean": self.bean}[key]
+                "light": self.light, "mid": self.mid, "bean": self.bean, "stop": rgb(STOP)}[key]
 
 
 def trace(c, shape):
@@ -959,8 +1040,8 @@ def build_theme(skin_name, outdir, registry, keep=None, warn=None):
                 os.unlink(dst)
             os.symlink(name, dst)
     with open(os.path.join(tdir, "index.theme"), "w") as f:
-        desc = ("Ultimit Classic cursors (%s skin): the familiar arrow, a neko paw pointer and an I-beam, "
-                "white on a dark outline" if STYLE == "classic"
+        desc = ("Ultimit Paw cursors (%s skin): an arrow with a paw print, a cat's paw over links, "
+                "a paw-print spinner" if STYLE == "classic"
                 else "Ultimit Izy cursors (%s skin): white darts with an accent rim" if STYLE == "izy"
                 else "Ultimit Lit cursors (%s skin): lit-edge crystal shards, bracketed links, hex-ring busy" if STYLE == "lit"
                 else "Ultimit Shard cursors (%s skin): two-tone crystal shards and accent hairlines")

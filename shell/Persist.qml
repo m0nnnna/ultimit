@@ -181,7 +181,9 @@ Scope {
             // GTK only reloads a theme when its name changes: after the rebuild, flip it so apps
             // following gsettings (the Flatpak browsers) pick up the new files.
             Quickshell.execDetached(["sh", "-c", "\"$1\" >/dev/null 2>&1; gsettings set org.gnome.desktop.interface gtk-theme Adwaita; sleep 0.5; "
-                + "gsettings set org.gnome.desktop.interface gtk-theme " + gtk + "; \"$2\" && ultimitctl cursor-theme " + name + " >/dev/null", "sh",
+                + "gsettings set org.gnome.desktop.interface gtk-theme " + gtk + "; \"$2\" && ultimitctl cursor-theme " + name + " >/dev/null && "
+                + "gsettings set org.gnome.desktop.interface cursor-theme Adwaita && sleep 0.5 && "
+                + "gsettings set org.gnome.desktop.interface cursor-theme " + name, "sh",
                 Quickshell.shellPath("theme/install-gtk-theme.sh"), Quickshell.shellPath("theme/cursors/install-cursors.sh")]);
             fastfetchTimer.restart();
         }
@@ -230,7 +232,7 @@ Scope {
             // when nothing changed) so this skin's theme carries the current accent and style,
             // then load it.
             const name = "UltimitCursor-" + Theme.skin.charAt(0).toUpperCase() + Theme.skin.slice(1);
-            Quickshell.execDetached(["sh", "-c", "\"$1\" && [ -e \"$HOME/.local/share/icons/" + name + "/cursors/default\" ] && ultimitctl cursor-theme " + name + " && gsettings set org.gnome.desktop.interface cursor-theme " + name
+            Quickshell.execDetached(["sh", "-c", "\"$1\" && [ -e \"$HOME/.local/share/icons/" + name + "/cursors/default\" ] && ln -sfn " + name + " \"$HOME/.local/share/icons/UltimitCursor\" && ultimitctl cursor-theme " + name + " && gsettings set org.gnome.desktop.interface cursor-theme " + name
                 + " && { ! command -v flatpak >/dev/null || flatpak override --user --env=XCURSOR_THEME=" + name + "; }", "sh",
                 Quickshell.shellPath("theme/cursors/install-cursors.sh")]);
             // GTK apps started from now on, and Flatpak apps, take the skin's GTK theme and colour
