@@ -1,10 +1,10 @@
-# Ultimit design handoff · December 27, 2026
+# Ultimit design handoff · December 28, 2026
 
 ## Resume here
 
 The owner approved the current look. Keep both layouts. Use Claude Code Opus 5.6 for implementation and Codex for design decisions, diff review, screenshots and tests. Work in small passes with a stable checkout during each test run. Quickshell reloads live QML edits and can invalidate results. The changes are in source. No release or live session install was performed.
 
-**Suggested next pass** — Start with a 1280-wide capture of the dock with a long application name, several running windows, many tray icons, music and a timer. Compare the same scene at 1920 and 125% scale. Check whether the tray crowds the pill. If it does, prototype a count opening the overflow in quick settings and preserve pinned icons and keyboard access. Check focus and the secondary monitor before broadening scope.
+**Suggested next pass** — Follow [the desktop design roadmap](roadmap.md#01--finish-the-dock). Tray overflow and the adaptive pill are implemented. At 1280 × 720 with default pins, a long app name, music, a timer and fourteen tray icons, twelve extra windows fit. The thirteenth overlaps the status area. Test through fifteen windows and back, keeping the focused window visible and every window reachable. Compare 1920 at 100% and 125% and check the secondary monitor.
 
 ## Design direction
 
@@ -34,4 +34,4 @@ Prior runs passed these scenarios across several sessions. Store uses fake Flatp
 
 ## Resume prompt
 
-Read docs/design/handoff.md and docs/design/ultimit-upgrade.md. Preserve the approved Smooth-inspired Ultimit direction. Have Claude Code Opus 5.6 implement the next focused pass and use Codex to verify it. Start with the crowded dock and fractional-scale comparison. Keep controller input inside Games.
+Read docs/design/handoff.md and docs/design/ultimit-upgrade.md. Preserve the approved Smooth-inspired Ultimit direction. Have Claude Code Opus 5.6 implement the next focused pass and use Codex to verify it. Start with window grouping and overflow in docs/design/roadmap.md. Keep controller input inside Games.

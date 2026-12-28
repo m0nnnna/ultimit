@@ -57,8 +57,32 @@ Scope {
         }
 
         readonly property int gap: Config.dockGap
-        readonly property real leftMin: root.main ? menuBtn.width + 200 + 2 * gap : 0   // the pill never gets less than 200
+        readonly property int pillGood: 200     // kept for the pill, unless the narrowest slots need some of it
+        readonly property real pillMin: {
+            const over = menuBtn.width + pillGood + right.width + 5 * gap + apps.fixed + apps.cells * slotMin - width;
+            return Math.max(pill.least, pillGood - Math.max(0, Math.ceil(over)));
+        }
+        readonly property real leftMin: root.main ? menuBtn.width + pillMin + 2 * gap : 0
         readonly property real rightW: root.main ? right.width + gap : 0
+
+        // Who yields when it gets tight: first tray icons move behind "+N" (Tray.qml), then the app slots
+        // narrow, then the app's name is cut shorter, last the pill is squeezed (pillMin). The tray's room
+        // must not depend on its own width or on the slots, or they would chase each other; nor on the
+        // focused app's name, or icons would come and go with every focus change. So `spare` counts the
+        // pill at its full pillGood, squeezed or not.
+        readonly property int slotMin: 30
+        readonly property int slotGood: 40      // the tray gives way to keep app slots this wide
+        readonly property int trayMoreW: 36     // Tray.moreW
+        readonly property real statusW: {       // the right island without the tray
+            statusItems.tick;
+            let w = 12;
+            for (let i = 0; i < statusItems.count; i++) { const l = statusItems.itemAt(i); if (l && l.modelData !== "Tray") w += l.width; }
+            return w;
+        }
+        // what is left for the app menu and the tray: the pill, all gaps, the dock's fixed parts and the status items are off
+        readonly property real spare: width - 5 * gap - pillGood - apps.fixed - statusW
+        readonly property real menuMax: Math.max(110, Math.min(260, Math.max(160, Math.round(width * 0.16)), Math.floor(spare - apps.cells * slotMin - trayMoreW)))
+        readonly property real trayRoom: Math.max(0, spare - 2 * gap - menuMax - apps.cells * slotGood)
 
         // ---- left: focused app's menu, then the pill ----
         Island {
@@ -70,7 +94,7 @@ Scope {
             AppMenuButton {
                 id: menuBtn
                 anchors.verticalCenter: parent.verticalCenter
-                maxWidth: Math.max(160, Math.min(260, Math.round(win.width * 0.16)))   // long names leave the dock its room
+                maxWidth: win.menuMax   // long names leave the dock its room
                 screenName: root.screenName
             }
         }
@@ -98,7 +122,7 @@ Scope {
             readonly property int homeSep: 17   // the launcher stands apart from the pins
             readonly property int fixed: 2 * 6 + homeSep + (others > 0 ? 13 : 0)   // side padding, dividers
             // Slots narrow when many apps would run into the side islands.
-            readonly property int slot: Math.max(30, Math.min(52, Math.floor((win.width - 2 * win.gap - win.leftMin - win.rightW - 2 * win.gap - fixed) / cells)))
+            readonly property int slot: Math.max(win.slotMin, Math.min(52, Math.floor((win.width - 2 * win.gap - win.leftMin - win.rightW - 2 * win.gap - fixed) / cells)))
             width: row.width + 12
             x: Math.round(Math.max(win.gap + win.leftMin, Math.min((win.width - width) / 2, win.width - win.gap - win.rightW - width)))
             y: win.height - height - win.gap
@@ -264,12 +288,19 @@ Scope {
                 anchors.verticalCenter: parent.verticalCenter
                 height: Config.barHeight
                 Repeater {
+                    id: statusItems
+                    property int tick: 0      // itemAt() tells nobody when an item arrives
+                    onItemAdded: tick++
+                    onItemRemoved: tick++
                     model: root.main ? Config.barItems : []
                     delegate: Loader {
                         required property string modelData
                         height: Config.barHeight
                         source: Qt.resolvedUrl("bar/" + modelData + "Item.qml")
-                        onLoaded: if (item && "screenName" in item) item.screenName = root.screenName
+                        onLoaded: {
+                            if (item && "screenName" in item) item.screenName = root.screenName;
+                            if (item && modelData === "Tray") item.room = Qt.binding(() => win.trayRoom);
+                        }
                     }
                 }
             }

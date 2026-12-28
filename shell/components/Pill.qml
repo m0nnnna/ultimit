@@ -15,7 +15,8 @@
 // Room is given out in this order: the timer's digits, play / pause and the cover, the switch marks,
 // previous / next, the title, the artist. A title that does not fit on one line takes the artist's
 // line too; when only a few letters would be left there is no text at all, just the cover (hover
-// tells the title, the panel has everything).
+// tells the title, the panel has everything). When many windows squeeze the pill below its usual 200
+// (Dock.qml, pillMin) the cover goes too, then play / pause; the timer always stays whole (`least`).
 // Every view is laid out at its final width and only uncovered by the pill's width animation, so text
 // never reflows on the way. Nothing here repaints on its own except a running timer, once a second,
 // and the track's line, a pixel at a time.
@@ -92,12 +93,19 @@ Island {
     readonly property real baseTail: timerBtn.width + Theme.space(3)      // timer button, 4 px right of it and 8 left
     readonly property int coverW: 8 + 40                     // left margin, cover
     readonly property int btnW: 32
+    readonly property real least: Math.max(96, Math.ceil(baseTail) + 3)    // the timer with its digits, or a short volume / "Time's up"
+    readonly property bool coverFits: inner >= coverW + 4 + btnW + baseTail
+    readonly property bool playFits: inner >= 8 + btnW + baseTail
+    readonly property bool storeCoverFits: inner >= coverW + 4 + pctW + baseTail
+    readonly property bool pctFits: inner >= 8 + pctW + baseTail
+    readonly property int leastNews: 40
+    readonly property bool newsMarksFit: inner >= baseTail + marksW + leastNews
     readonly property bool marksFit: inner >= coverW + 4 + btnW + baseTail + marksW
     readonly property bool storeMarksFit: inner >= coverW + 4 + pctW + baseTail + marksW
-    readonly property bool showMarks: views.length > 1 && (base === "news" || (base === "store" ? storeMarksFit : marksFit))
+    readonly property bool showMarks: views.length > 1 && (base === "news" ? newsMarksFit : base === "store" ? storeMarksFit : marksFit)
     readonly property real tail: baseTail + (showMarks ? marksW : 0)      // what the tools take now
     readonly property real mediaTail: baseTail + (views.length > 1 && marksFit ? marksW : 0)
-    readonly property real newsTail: baseTail + (views.length > 1 ? marksW : 0)
+    readonly property real newsTail: baseTail + (views.length > 1 && newsMarksFit ? marksW : 0)
 
     readonly property string titleText: player ? String(player.trackTitle || player.identity || "Unknown title").replace(/\s+/g, " ") : ""
     readonly property string artistText: player ? String(player.trackArtist || (player.trackTitle ? player.identity : "") || "").replace(/\s+/g, " ") : ""
@@ -114,7 +122,8 @@ Island {
     readonly property bool showText: titleFits || textRoom >= leastText
     readonly property bool showArtist: titleFits && artistText !== "" && textRoom >= Math.min(leastText, artistW)
     readonly property real textW: !showText ? 0 : !titleFits ? textRoom : Math.max(titleW, showArtist ? Math.min(textRoom, artistW) : 0)
-    readonly property real mediaW: coverW + (showText ? textW + Theme.space(5) : 4) + ctlW   // without the tools
+    readonly property real mediaW: coverFits ? coverW + (showText ? textW + Theme.space(5) : 4) + ctlW   // without the tools
+        : playFits ? 8 + btnW : 0
 
     // The store view: the percentage always has its place, the text gets what is left.
     readonly property int pctW: 40
@@ -125,17 +134,21 @@ Island {
     readonly property real storeWish: Math.ceil(Math.max(storeNameM.advanceWidth, storeDetailM.advanceWidth)) + 2
     readonly property bool showStoreText: storeRoom >= Math.min(leastText, storeWish)
     readonly property real storeTextW: showStoreText ? Math.min(storeRoom, storeWish) : 0
-    readonly property real storeW: coverW + (showStoreText ? storeTextW + Theme.space(5) : 4) + pctW
+    readonly property real storeW: storeCoverFits ? coverW + (showStoreText ? storeTextW + Theme.space(5) : 4) + pctW
+        : pctFits ? 8 + pctW : 0
 
-    readonly property real newsW: Math.max(0, inner - newsTail)
+    readonly property real newsW: inner - newsTail >= leastNews ? inner - newsTail : 0
     readonly property real osdW: Math.min(room, 300)
+    readonly property bool osdTiny: osdW < 150      // no room for a track: icon and number
     readonly property real ringW: Math.min(room, Math.max(200, ringText.implicitWidth + ringTotal.implicitWidth + 70))
 
-    width: Math.round(Math.min(room, mode === "osd" ? osdW : mode === "ring" ? ringW
+    // Animate content changes, but yield space to a newly opened window immediately.
+    width: Math.max(0, Math.min(room, implicitWidth))
+    implicitWidth: Math.round(Math.min(room, mode === "osd" ? osdW : mode === "ring" ? ringW
         : mode === "media" ? 2 + mediaW + mediaTail
         : mode === "store" ? 2 + storeW + storeTail
         : mode === "news" ? 2 + newsW + newsTail : 2 + baseTail))
-    Behavior on width { NumberAnimation { duration: Config.dur(Theme.motion.slow); easing.type: Theme.easeBase } }
+    Behavior on implicitWidth { NumberAnimation { duration: Config.dur(Theme.motion.slow); easing.type: Theme.easeBase } }
 
     // The title (or what is being installed), while it is cut or not shown at all.
     readonly property bool tipWanted: hov.hovered && !FlyoutState.open
@@ -186,7 +199,31 @@ Island {
         anchors { fill: parent; margins: 1 }
         clip: true
 
-        View { kind: "osd"; whole: true; fit: root.osdW - 2; OsdFace { anchors.fill: parent } }
+        View {
+            kind: "osd"
+            whole: true
+            fit: root.osdW - 2
+            OsdFace { visible: !root.osdTiny; anchors.fill: parent }
+            Row {
+                visible: root.osdTiny
+                anchors.centerIn: parent
+                spacing: Theme.space(2)
+                StatusIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: 22
+                    kind: Osd.kind === "volume" ? "volume" : Osd.kind === "mic" ? "mic" : "sun"
+                    tone: Osd.muted ? Theme.dim : Theme.accent
+                    muted: Osd.muted
+                    level: Osd.value <= 0 ? 0 : Osd.value < 34 ? 1 : Osd.value < 67 ? 2 : 3
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 30; horizontalAlignment: Text.AlignRight
+                    text: Osd.muted ? "--" : Math.round(Osd.value)
+                    color: Theme.fg; font.family: Theme.mono; font.pixelSize: Theme.type.label
+                }
+            }
+        }
 
         View {
             kind: "ring"
@@ -195,7 +232,7 @@ Island {
             Row {
                 anchors.centerIn: parent
                 spacing: Theme.space(3)
-                StatusIcon { anchors.verticalCenter: parent.verticalCenter; kind: "bell"; size: 22; tone: Theme.warn }
+                StatusIcon { visible: root.ringW >= ringText.implicitWidth + 50; anchors.verticalCenter: parent.verticalCenter; kind: "bell"; size: 22; tone: Theme.warn }
                 Text {
                     id: ringText
                     anchors.verticalCenter: parent.verticalCenter
@@ -204,6 +241,7 @@ Island {
                 }
                 Text {
                     id: ringTotal
+                    visible: root.ringW >= ringText.implicitWidth + implicitWidth + 62
                     anchors.verticalCenter: parent.verticalCenter
                     text: Countdown.totalText
                     color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
@@ -218,7 +256,7 @@ Island {
             id: media
             kind: "media"
             fit: root.mediaW
-            MediaArt { id: art; x: 8; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40 }
+            MediaArt { id: art; visible: root.coverFits; x: 8; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40 }
             Column {   // names come from the player: PlainText only
                 visible: root.showText
                 anchors { left: art.right; leftMargin: Theme.space(3); verticalCenter: parent.verticalCenter }
@@ -243,7 +281,7 @@ Island {
                 id: ctl
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 PillBtn { visible: root.allControls; glyph: "prev"; name: "Previous"; enabled: root.player !== null && root.player.canGoPrevious; onClicked: root.player.previous() }
-                PillBtn { glyph: root.playing ? "pause" : "play"; name: root.playing ? "Pause" : "Play"; enabled: root.player !== null && root.player.canTogglePlaying; onClicked: root.player.togglePlaying() }
+                PillBtn { visible: root.playFits; glyph: root.playing ? "pause" : "play"; name: root.playing ? "Pause" : "Play"; enabled: root.player !== null && root.player.canTogglePlaying; onClicked: root.player.togglePlaying() }
                 PillBtn { visible: root.allControls; glyph: "next"; name: "Next"; enabled: root.player !== null && root.player.canGoNext; onClicked: root.player.next() }
             }
             Accessible.role: Accessible.Grouping
@@ -255,6 +293,7 @@ Island {
             fit: root.storeW
             Rectangle {
                 id: storeArt
+                visible: root.storeCoverFits
                 x: 8; anchors.verticalCenter: parent.verticalCenter
                 width: 40; height: 40
                 radius: Theme.vista ? 8 : 0
@@ -280,6 +319,7 @@ Island {
             }
             Text {
                 id: storePct
+                visible: root.pctFits
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 width: root.pctW; horizontalAlignment: Text.AlignRight
                 text: StoreJobs.pct >= 0 ? StoreJobs.pct + "%" : "···"

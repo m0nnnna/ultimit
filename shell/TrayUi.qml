@@ -19,6 +19,15 @@ Singleton {
     function push(entry) { path = path.concat([entry]); }
     function pop() { path = path.slice(0, -1); }
 
+    // Icons the bottom bar has no room for (components/Tray.qml sets them, QuickSettings.qml shows them).
+    property var overflow: []
+    property var overflowBy: null    // the Tray that set them: only that one may clear them
+    function setOverflow(by, items) {
+        overflowBy = by;
+        if (items.length !== overflow.length || items.some((it, i) => it !== overflow[i])) overflow = items;
+    }
+    function clearOverflow(by) { if (overflowBy === by) { overflowBy = null; overflow = []; } }
+
     // App-drawn menu (tray items without DBusMenu, e.g. Wine/Battle.net): bin/ultimit-tray-menu asks
     // the app for it, moves it under the icon and prints its window id and rect (global layout
     // pixels). While it runs, components/TrayAppCatcher.qml covers every screen except the menu, so

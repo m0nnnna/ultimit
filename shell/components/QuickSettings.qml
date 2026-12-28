@@ -9,6 +9,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Networking
+import Quickshell.Services.SystemTray
 import QtQuick.Shapes
 import ".."
 import "../apps/accessory"
@@ -39,13 +40,26 @@ PanelWindow {
     property string pwFor: ""
     Binding { target: SysState; property: "netFreeze"; value: win.pwFor !== "" }
 
-    onVisibleChanged: if (visible && SysState.qsOpen) { keys.forceActiveFocus(); }
+    // Opened with the bar's "+N": start on the first of those tray icons.
+    function takeFocus() {
+        const a = SysState.qsTray ? trayFlow.icons() : [];
+        if (a.length === 0) { keys.forceActiveFocus(); return; }
+        flick.contentY = 0;
+        a[0].forceActiveFocus(Qt.TabFocusReason);
+    }
+    onVisibleChanged: if (visible && SysState.qsOpen) { takeFocus(); }
     Connections {
         target: SysState
         function onQsOpenChanged() {
-            if (SysState.qsOpen) { Weather.touch(); win.pwFor = ""; win.wifiOpen = false; win.btOpen = false; win.outOpen = false; win.tipText = ""; powerRow.disarmAll(); keys.forceActiveFocus(); }
+            if (SysState.qsOpen) { Weather.touch(); win.pwFor = ""; win.wifiOpen = false; win.btOpen = false; win.outOpen = false; win.tipText = ""; powerRow.disarmAll(); win.takeFocus(); }
         }
+        function onQsTrayChanged() { if (SysState.qsOpen && SysState.qsTray) win.takeFocus(); }
     }
+    // An icon that goes away takes the focus with it, and Escape would no longer be heard.
+    function keepFocus() {
+        if (SysState.qsOpen && win.pwFor === "" && !trayFlow.icons().some(i => i.activeFocus)) takeFocus();
+    }
+    Connections { target: TrayUi; function onOverflowChanged() { if (SysState.qsOpen) Qt.callLater(win.keepFocus); } }
     Connections {
         target: Config
         function onLauncherOpenChanged() { if (Config.launcherOpen) SysState.closeQs(); }
@@ -299,6 +313,7 @@ PanelWindow {
             contentHeight: col.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            Keys.onEscapePressed: SysState.closeQs()   // from a focused tray icon or slider
 
             Column {
                 id: col
@@ -336,6 +351,44 @@ PanelWindow {
                         text: clockHead.days[clockHead.now.getDay()] + ", " + clockHead.months[clockHead.now.getMonth()] + " " + clockHead.now.getDate() + ", " + clockHead.now.getFullYear()
                         color: Theme.dim
                         font.family: Theme.ui; font.pixelSize: Theme.type.body
+                    }
+                }
+
+                // ================= tray icons the bottom bar has no room for =================
+                SectionLabel { text: "Tray"; visible: TrayUi.overflow.length > 0 }
+                Flow {
+                    id: trayFlow
+                    width: parent.width
+                    visible: TrayUi.overflow.length > 0
+                    readonly property int cell: Theme.space(10)
+                    function icons() {
+                        const a = [];
+                        for (let i = 0; i < trayRep.count; i++) { const it = trayRep.itemAt(i); if (it && it.wanted) a.push(it); }
+                        return a;
+                    }
+                    Keys.onPressed: event => {   // arrows walk the icons, Tab goes on to the rest of the panel
+                        const row = Math.max(1, Math.floor(width / cell));
+                        const d = event.key === Qt.Key_Left ? -1 : event.key === Qt.Key_Right ? 1 : event.key === Qt.Key_Up ? -row : event.key === Qt.Key_Down ? row : 0;
+                        if (d === 0) return;
+                        const a = icons(), to = a.findIndex(i => i.activeFocus) + d;
+                        if (to >= 0 && to < a.length) a[to].forceActiveFocus(Qt.TabFocusReason);
+                        event.accepted = true;
+                    }
+                    Repeater {
+                        id: trayRep
+                        model: SystemTray.items
+                        delegate: TrayIcon {
+                            id: trayIcon
+                            required property var modelData
+                            readonly property bool wanted: TrayUi.overflow.indexOf(modelData) >= 0
+                            item: modelData
+                            screenName: win.screenName
+                            visible: wanted
+                            width: trayFlow.cell; height: trayFlow.cell
+                            onTipWanted: win.showTip(trayIcon.tip, trayIcon)
+                            onTipDone: if (win.tipText === trayIcon.tip) win.tipText = ""
+                            onLeaving: SysState.closeQs()   // the panel holds the keyboard; the app or its menu needs it
+                        }
                     }
                 }
 

@@ -25,8 +25,11 @@ Singleton {
     // The one clock + quick settings panel, top right under the top bar (TopBar.qml, a click on the
     // time; QuickSettings.qml). It always lives on the main output, where the bar is.
     function openQs() { Config.closeLauncher(); Config.closeMenu(); qsOpen = true; }
-    function closeQs() { qsOpen = false; }
+    function closeQs() { qsOpen = false; qsTray = false; }
     function toggleQs() { if (qsOpen) closeQs(); else openQs(); }
+    // Opened with the tray's "+N" button: the panel starts on the icons that did not fit in the bar.
+    property bool qsTray: false
+    function toggleQsTray() { if (qsOpen && qsTray) closeQs(); else { qsTray = true; openQs(); } }
     function isQsScreen(name) { return Config.isMainScreen(name); }
 
     IpcHandler {
