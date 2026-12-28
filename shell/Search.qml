@@ -4,7 +4,7 @@ pragma Singleton
 // With nothing typed it is just the app list. Nothing here runs while the launcher is closed; files are
 // looked up by a short-lived helper (apps/search/filesearch.py) once typing pauses, no index.
 // Results are DesktopEntry objects (apps) or plain objects:
-//   { id, kind: "calc"|"window"|"setting"|"file", tag, name, sub, icon, ... }
+//   { id, kind: "calc"|"timer"|"window"|"setting"|"file", tag, name, sub, icon, ... }
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -78,6 +78,14 @@ Singleton {
         const r = Calc.calc(s, { deg: true });
         return r.ok ? { id: "calc", kind: "calc", tag: "Enter copies", name: r.text, sub: s + " =", icon: "ultimit-calc" } : null;
     }
+    // "timer 10", "timer 1h 30m", "timer 90s": a bare number is minutes.
+    function timerResult(q) {
+        const m = /^timer\s+(?:(\d+(?:\.\d+)?)\s*h(?:ours?|r)?)?\s*(?:(\d+(?:\.\d+)?)\s*(?:m(?:in(?:utes?)?)?)?)?\s*(?:(\d+)\s*s(?:ec(?:onds?)?)?)?$/.exec(q);
+        if (!m) return null;
+        const min = (Number(m[1]) || 0) * 60 + (Number(m[2]) || 0) + (Number(m[3]) || 0) / 60;
+        if (min <= 0 || min > 24 * 60) return null;
+        return { id: "timer", kind: "timer", tag: "Enter starts", name: "Timer: " + Countdown.span(min), sub: Countdown.active ? "Replaces the one that is set" : "", minutes: min, icon: "ultimit-clock" };
+    }
     // How well a text matches, same steps as AppSearch.score's names.
     function match(text, q) {
         const t = text.toLowerCase();
@@ -120,7 +128,7 @@ Singleton {
         }
         const mixed = q.length < 2 ? good : good.concat(windowResults(q), settingResults(q));
         mixed.sort((a, b) => b.s - a.s);   // stable: apps stay in AppSearch's order
-        const sum = calcResult(q);
+        const sum = timerResult(q) || calcResult(q);
         return (sum ? [sum] : []).concat(mixed.map(x => x.r), fileResults(q), loose);
     }
 
@@ -128,6 +136,7 @@ Singleton {
     function run(r) {
         switch (r.kind) {
         case "calc": Quickshell.clipboardText = r.name; Config.closeLauncher(); Toasts.show("Copied", r.name); return;
+        case "timer": Config.closeLauncher(); Countdown.start(r.minutes); if (Osd.pillScreen === "") Toasts.show("Timer", Countdown.totalText + ", ends at " + Countdown.endText); return;
         case "window":
             Config.closeLauncher();
             if (ToplevelManager.toplevels.values.indexOf(r.tl) >= 0) RailWindows.focusWindow(r.tl);

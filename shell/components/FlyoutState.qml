@@ -3,13 +3,13 @@ pragma Singleton
 // FlyoutState.qml - which tray flyout is open (components/Flyout.qml draws it) and where its
 // icon is. One flyout at a time: opening one closes the last; Quick Settings, the launcher,
 // the desktop menu and the tray-item menu close it, and it closes them.
-//   kind    "network" | "sound" | "bluetooth" | "battery" | "clock" (stays set while the panel fades out)
+//   kind    "network" | "sound" | "bluetooth" | "battery" | "clock" | "pill" (stays set while the panel fades out)
 //   open    true while the flyout should be up
 //   screen  output the flyout is on (the main output, where the top bar is)
 //   anchors kind -> screen-global x of that icon's centre, published by the top bar's BarButton.qml
 //           (the bar band is punched out of the click-catcher, so another icon switches flyouts and
 //           the same icon toggles it closed).
-// IPC: qs ipc call flyout open network|sound|bluetooth|battery|clock | close | toggle <kind>
+// IPC: qs ipc call flyout open network|sound|bluetooth|battery|clock|pill | close | toggle <kind>
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -18,7 +18,7 @@ import ".."
 Singleton {
     id: root
 
-    readonly property var kinds: ["network", "sound", "bluetooth", "battery", "clock"]
+    readonly property var kinds: ["network", "sound", "bluetooth", "battery", "clock", "pill"]
     property string kind: ""
     property bool open: false
     property string screen: ""
@@ -56,7 +56,7 @@ Singleton {
 
     IpcHandler {
         target: "flyout"
-        function open(kind: string): string { return root.openFlyout(kind.toLowerCase(), "") ? "ok" : "error: unknown flyout (network|sound|bluetooth|battery|clock)"; }
+        function open(kind: string): string { return root.openFlyout(kind.toLowerCase(), "") ? "ok" : "error: unknown flyout (network|sound|bluetooth|battery|clock|pill)"; }
         function toggle(kind: string): string { root.toggle(kind.toLowerCase(), ""); return root.open ? root.kind : "closed"; }
         function close(): void { root.close(); }
         function current(): string { return root.open ? root.kind : ""; }

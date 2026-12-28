@@ -207,6 +207,23 @@ Singleton {
     // Layout metrics (px)
     readonly property int railWidth: 84
     readonly property int barHeight: 32   // the top bar (TopBar.qml): app menu, news ticker, status, tray, time
+    // Bar layout (Settings > Rail): "split" = rail on the left + top bar, "dock" = one floating bar
+    // along the bottom that does both jobs (components/Dock.qml). ULTIMIT_BAR=dock|split overrides the
+    // setting for one run (previews) and is never saved.
+    property string barLayoutSetting: "split"
+    readonly property string barLayout: {
+        const e = Quickshell.env("ULTIMIT_BAR");
+        return e === "dock" || e === "split" ? e : barLayoutSetting;
+    }
+    readonly property bool dock: barLayout === "dock"
+    readonly property int dockHeight: 56   // the islands
+    readonly property int dockGap: 8       // island to screen edge, and island to island
+    // What the bars take from each side of a screen; popups place themselves with these.
+    readonly property int insetLeft: dock ? 0 : railWidth
+    readonly property int insetTop: dock ? 0 : barHeight
+    readonly property int insetBottom: dock ? dockHeight + dockGap : 0
+    // y of a popup of height h that opens from the bar, in a window as tall as the screen.
+    function barPopupY(h, winH) { return dock ? Math.max(8, winH - insetBottom - 6 - h) : barHeight + 6; }
     // Right side of the top bar, left to right. Each name is a component file
     // components/bar/<Name>Item.qml (the "plugin" slot sits before the first one: TopBar.qml pluginSlot).
     // Add an item: drop a file in components/bar/ and list its name here.

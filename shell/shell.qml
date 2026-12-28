@@ -20,7 +20,7 @@ import "apps/clipboard"
 import "apps/vault"
 
 ShellRoot {
-    Component.onCompleted: GameMode.init()               // Game Mode watcher + its IPC (qs ipc call gamemode ...)
+    Component.onCompleted: { GameMode.init(); Countdown.init(); }   // Game Mode watcher and the timer, with their IPC (qs ipc call gamemode | timer ...)
     Persist { id: persist }                              // ~/.config/ultimit/shell.json
     Boot { settingsReady: persist.ready }                // boot overlay (startup + on demand)
     SettingsWindow {}                                    // Settings window (replaces Accessory; rail ACCESSORY button)
@@ -172,11 +172,13 @@ ShellRoot {
 
             Wallpaper   { screen: scope.modelData }   // background layer (+ wordmark)
             // rail: every display, or the main one only (Config.barsOn)
-            Rail        { screen: scope.modelData; visible: Config.showsBars(scope.modelData.name) }   // top layer, left, exclusive zone
+            Rail        { screen: scope.modelData; visible: !Config.dock && Config.showsBars(scope.modelData.name) }   // top layer, left, exclusive zone
             // top bar (app menu, news ticker, status, tray, time): the main display only, so the ticker
             // crawl runs once. Created after the rail on purpose: the compositor lays out the newest
             // layer surface first, so the bar spans the full width and the rail sits under it.
             TopBar      { screen: scope.modelData }   // top layer, top, exclusive zone
+            // the one-bar layout (Config.dock) instead of the two above
+            LazyLoader  { active: Config.dock; Dock { screen: scope.modelData } }
             Launcher    { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, app launcher (rail emblem)
             ContextMenu { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, desktop right-click menu
             RailMenu    { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, rail button right-click menu

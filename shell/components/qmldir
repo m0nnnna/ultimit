@@ -6,6 +6,9 @@ Icon 1.0 Icon.qml
 Emblem 1.0 Emblem.qml
 Ticker 1.0 Ticker.qml
 TopBar 1.0 TopBar.qml
+Dock 1.0 Dock.qml
+DockIcon 1.0 DockIcon.qml
+Island 1.0 Island.qml
 AppMenu 1.0 AppMenu.qml
 Brackets 1.0 Brackets.qml
 Surface 1.0 Surface.qml
@@ -59,3 +62,7 @@ VistaWordmark 1.0 VistaWordmark.qml
 VistaGadgets 1.0 VistaGadgets.qml
 VistaRailGloss 1.0 VistaRailGloss.qml
 VistaStartSide 1.0 VistaStartSide.qml
+OsdFace 1.0 OsdFace.qml
+Pill 1.0 Pill.qml
+PillBtn 1.0 PillBtn.qml
+MediaArt 1.0 MediaArt.qml

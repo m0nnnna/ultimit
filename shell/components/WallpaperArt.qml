@@ -29,7 +29,7 @@ Item {
     property int fps: Config.wallpaperFps
     property int spinFps: Config.wallpaperSpinFps
     // Horizontal inset for the left rail (the desktop wallpaper leaves room for it).
-    property real railInset: Config.railWidth
+    property real railInset: Config.insetLeft
     readonly property bool running: animate && active && visible && width > 1
 
     // ---- animation clock (mockup's `t`, ms) ----

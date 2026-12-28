@@ -16,10 +16,12 @@ Scope {
         screen: root.screen
         visible: WindowUi.tipText !== "" && WindowUi.tipScreen === root.screenName && !WindowUi.menuOpen
         readonly property bool bar: WindowUi.tipX >= 0
-        anchors { left: true; top: true }
+        anchors { left: true; top: !tipUp; bottom: tipUp }
+        readonly property bool tipUp: bar && Config.dock   // above the bottom bar
+        margins.bottom: tipUp ? Config.insetBottom + 8 : 0
         margins.left: bar ? Math.max(4, Math.min(WindowUi.tipX - width / 2, (screen ? screen.width : 4000) - width - 4))
             : Config.railWidth + 6
-        margins.top: bar ? Config.barHeight + 6 : Math.max(4, WindowUi.tipY - height / 2)
+        margins.top: tipUp ? 0 : bar ? Config.barHeight + 6 : Math.max(4, WindowUi.tipY - height / 2)
         implicitWidth: tipBox.width
         implicitHeight: tipBox.height
         exclusionMode: ExclusionMode.Ignore
@@ -119,8 +121,9 @@ Scope {
 
         Rectangle {
             id: menu
-            x: Config.railWidth + 6
-            y: Math.max(8, Math.min(WindowUi.menuY - 22, mwin.height - height - 8))
+            x: Config.dock ? Math.max(8, Math.min(WindowUi.menuX - width / 2, mwin.width - width - 8)) : Config.railWidth + 6
+            transformOrigin: Config.dock ? Item.Bottom : Item.Center
+            y: Config.dock ? Config.barPopupY(height, mwin.height) : Math.max(8, Math.min(WindowUi.menuY - 22, mwin.height - height - 8))
             width: 190; height: mwin.items.length * mwin.rowH + 12
             PopIn { target: menu; shown: mwin.visible }
             color: Theme.panel

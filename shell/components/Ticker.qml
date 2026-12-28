@@ -13,6 +13,7 @@ Item {
     id: root
 
     property string screenName: ""
+    readonly property bool compact: width < 300   // no room (Pill.qml on a small screen): only the headline
     // Paused while a fullscreen window covers this screen (the bar is hidden then anyway).
     readonly property bool covered: Config.isCovered(root.screenName)
 
@@ -78,7 +79,8 @@ Item {
     Rectangle {
         id: tab
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: tabText.implicitWidth + Theme.space(7)
+        visible: !root.compact
+        width: root.compact ? 0 : tabText.implicitWidth + Theme.space(7)
         // solid accent only while something is unread
         color: root.unread > 0 ? Theme.accent : Theme.field
         Text {
@@ -94,8 +96,8 @@ Item {
     // Feed and notification text is untrusted: PlainText only.
     Row {
         id: line
-        anchors { left: tab.right; leftMargin: Theme.space(4); verticalCenter: parent.verticalCenter }
-        readonly property real room: root.width - tab.width - Theme.space(8)   // what the line may take up
+        anchors { left: tab.right; leftMargin: root.compact ? 0 : Theme.space(4); verticalCenter: parent.verticalCenter }
+        readonly property real room: root.width - tab.width - (root.compact ? 0 : Theme.space(8))   // what the line may take up
         spacing: Theme.space(2)
         visible: root.shown !== null
 
@@ -118,7 +120,7 @@ Item {
         Text {   // time label (news) / app name (notification)
             id: label
             text: !root.shown ? "" : root.notif ? root.shown.app.toUpperCase() : root.shown.t
-            visible: text !== ""
+            visible: text !== "" && !root.compact
             textFormat: Text.PlainText
             color: !root.notif ? Theme.fg : root.shown.urgency === 2 ? Theme.bad : Theme.accent
             font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.6

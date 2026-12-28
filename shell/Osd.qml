@@ -16,6 +16,7 @@ Singleton {
     property string kind: "volume"      // volume | brightness | mic
     property real value: 0              // percent, 0..100 (volume may exceed)
     property bool muted: false
+    property string pillScreen: ""      // screen whose pill shows this in the bar (components/Pill.qml), "" = none
     readonly property string label: muted ? (kind === "mic" ? "MIC MUTED" : "MUTED")
         : (kind === "volume" ? "VOLUME" : (kind === "mic" ? "MIC" : "BRIGHTNESS"))
 

@@ -26,3 +26,4 @@ singleton UiSounds 1.0 UiSounds.qml
 singleton GameMode 1.0 GameMode.qml
 singleton SysStats 1.0 SysStats.qml
 singleton RailWindows 1.0 RailWindows.qml
+singleton Countdown 1.0 Countdown.qml

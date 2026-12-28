@@ -8,3 +8,4 @@ SoundFlyout 1.0 SoundFlyout.qml
 BluetoothFlyout 1.0 BluetoothFlyout.qml
 BatteryFlyout 1.0 BatteryFlyout.qml
 ClockFlyout 1.0 ClockFlyout.qml
+PillFlyout 1.0 PillFlyout.qml

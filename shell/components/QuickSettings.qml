@@ -27,7 +27,7 @@ PanelWindow {
     anchors { left: true; right: true; top: true; bottom: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
-    mask: Region { x: 0; y: Config.barHeight; width: win.width; height: Math.max(0, win.height - Config.barHeight) }
+    mask: Region { x: 0; y: Config.insetTop; width: win.width; height: Math.max(0, win.height - Config.insetTop - Config.insetBottom) }
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "ultimit-quicksettings"
     WlrLayershell.keyboardFocus: (visible && SysState.qsOpen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
@@ -270,15 +270,15 @@ PanelWindow {
     Surface {
         id: panel
         elevation: 2; shadowNs: "ultimit-quicksettings"; shadowWanted: SysState.qsOpen
-        readonly property real topY: Config.barHeight + 6
-        readonly property real maxH: win.height - topY - 12
+        readonly property real topY: Config.barPopupY(height, win.height)
+        readonly property real maxH: win.height - Config.insetTop - Config.insetBottom - 6 - 12
         width: 360
         x: win.width - 8 - width
         height: Math.min(flick.contentHeight + win.pad * 2, maxH)
-        y: topY - (1 - win.reveal) * Theme.showOffset
+        y: topY + (Config.dock ? 1 : -1) * (1 - win.reveal) * Theme.showOffset
         opacity: win.reveal
         transform: Scale {
-            origin.x: panel.width; origin.y: 0
+            origin.x: panel.width; origin.y: Config.dock ? panel.height : 0
             xScale: Theme.showScale + (1 - Theme.showScale) * win.reveal
             yScale: xScale
         }

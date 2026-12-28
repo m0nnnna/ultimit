@@ -54,7 +54,7 @@ Row {
             function appMenu() {
                 const scr = Quickshell.screens.find(s => s.name === root.screenName);
                 const sx = scr ? scr.x : 0, sw = scr ? scr.width : 1920;
-                TrayUi.openAppMenu(ent.modelData.id, sx + ent.centerX(), (scr ? scr.y : 0) + Config.barHeight, sx, sx + sw);
+                TrayUi.openAppMenu(ent.modelData.id, sx + ent.centerX(), (scr ? scr.y : 0) + (Config.dock && scr ? scr.height - Config.insetBottom : Config.barHeight), sx, sx + sw);
             }
             function trigger(button) {
                 tipTimer.stop(); WindowUi.hideTip();

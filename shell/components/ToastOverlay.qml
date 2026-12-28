@@ -14,7 +14,7 @@ PanelWindow {
 
     anchors { top: true; right: true }
     // Drops from under the top bar, at the right.
-    margins { top: Config.barHeight + 8; right: 20 }
+    margins { top: Config.insetTop + 8; right: 20 }
     implicitWidth: 340
     implicitHeight: Math.max(1, col.implicitHeight)
     visible: Notifs.popupCount > 0 && Config.isMainScreen(screenName)

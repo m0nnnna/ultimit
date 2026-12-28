@@ -105,13 +105,13 @@ PanelWindow {
         anchors.right: parent.right
         anchors.rightMargin: 16
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 14
+        anchors.bottomMargin: Config.insetBottom + 14
     }
     Loader {   // Ultimit Vista desktop gadgets, right side under the top bar (only loaded on Vista: the meter wakes SysStats)
         active: Theme.vista
         anchors.right: parent.right
         anchors.rightMargin: 28
-        y: (Config.isMainScreen(win.screen ? win.screen.name : "") ? Config.barHeight : 0) + 28
+        y: (Config.isMainScreen(win.screen ? win.screen.name : "") ? Config.insetTop : 0) + 28
         sourceComponent: VistaGadgets {
             dimmed: win.windowsHere
             live: !win.covered && !Config.desktopPaused
@@ -123,7 +123,7 @@ PanelWindow {
         anchors.right: parent.right
         anchors.rightMargin: 30
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 50
+        anchors.bottomMargin: Config.insetBottom + 50
     }
 
     Item {   // photo frames on this screen (Frames.qml), over the picture, under every window

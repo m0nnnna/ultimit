@@ -180,8 +180,9 @@ Singleton {
     property bool menuOpen: false
     property string menuPinId: ""
     property real menuY: 0
+    property real menuX: -1        // centre of the button, for the bottom bar (Config.dock)
     property string menuScreen: ""
-    function openMenu(id, y, screenName) { menuPinId = id; menuY = y; menuScreen = screenName; menuOpen = true; }
+    function openMenu(id, y, screenName, x) { menuX = x === undefined ? -1 : x; menuPinId = id; menuY = y; menuScreen = screenName; menuOpen = true; }
     function closeMenu() { menuOpen = false; }
 
     // Open Settings on a page (and raise it when it is already mapped).

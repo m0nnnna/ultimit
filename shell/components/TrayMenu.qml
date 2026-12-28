@@ -50,11 +50,11 @@ PanelWindow {
         elevation: 2; shadowNs: "ultimit-traymenu"; shadowWanted: win.visible
         readonly property bool fromBar: TrayUi.x >= 0
         x: fromBar ? Math.max(8, Math.min(TrayUi.x - width / 2, win.width - width - 8)) : Config.railWidth + 4
-        y: fromBar ? Config.barHeight + 6
+        y: fromBar ? Config.barPopupY(height, win.height)
             : Math.max(8, Math.min(TrayUi.y - 20, win.height - height - 8))
         width: win.menuW
         height: col.implicitHeight + Theme.space(4)
-        transformOrigin: fromBar ? Item.Top : Item.Left   // grow away from the bar / rail
+        transformOrigin: fromBar ? (Config.dock ? Item.Bottom : Item.Top) : Item.Left   // grow away from the bar / rail
         PopIn { id: pop; target: menu; shown: win.visible }
         Connections { target: TrayUi; function onPathChanged() { if (win.visible) pop.restart(); } }   // submenu swap
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton }

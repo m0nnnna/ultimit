@@ -264,6 +264,10 @@ kk = "".join("M%s %sh5v4.5h-5z" % (x, y) for y in (23.5, 30, 36.5) for x in (14.
 add("apps", "ultimit-calc",
     P(cp(9, 5, 30, 38, 5, ("tr", "bl")), A, "fill"), P("M14 10H34V17H14Z", F),
     S(kk, F))
+add("apps", "ultimit-clock",
+    # a stopwatch: the launcher's timer
+    P(poly(24, 27, 17, 8, -67.5), A, "fill"), S("M24 27V17M24 27L31 31", F),
+    S("M19 5H29M24 5V10", A))
 add("apps", "ultimit-image",
     # a photo (hills and a hex sun) in the viewfinder brackets
     brackets(), P(cp(8, 11, 32, 26, 4, ("tl", "br")), A, "fill"),

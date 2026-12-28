@@ -16,11 +16,12 @@ Singleton {
     property bool menuOpen: false
     property var menuTl: null
     property real menuY: 0
+    property real menuX: -1        // centre of the entry, for the bottom bar (Config.dock)
     property string menuScreen: ""
 
     function showTip(text, y, screen) { tipX = -1; tipText = text; tipY = y; tipScreen = screen; }
     function showBarTip(text, x, screen) { tipX = x; tipText = text; tipScreen = screen; }
     function hideTip() { tipText = ""; }
-    function openMenu(tl, y, screen) { hideTip(); menuTl = tl; menuY = y; menuScreen = screen; menuOpen = true; }
+    function openMenu(tl, y, screen, x) { hideTip(); menuX = x === undefined ? -1 : x; menuTl = tl; menuY = y; menuScreen = screen; menuOpen = true; }
     function closeMenu() { menuOpen = false; menuTl = null; }
 }

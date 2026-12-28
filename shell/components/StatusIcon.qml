@@ -14,6 +14,7 @@
 //         "bell"     `muted` = slashed (do-not-disturb)
 //         "mic"      `muted` = dim + slashed (sound flyout)
 //         "sun"      screen brightness (battery flyout)
+//         "timer" "play" "pause" "next" "prev"   the pill and its panel
 import QtQuick
 import QtQuick.Shapes
 import ".."
@@ -77,6 +78,16 @@ Item {
         }
         case "sun":
             return [["M9 9h6v6H9z", fg, false], ["M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.5 5.5l2 2 M16.5 16.5l2 2 M5.5 18.5l2-2 M16.5 7.5l2-2", dim, false]];
+        case "timer":
+            return [["M12 6l7 4v7l-7 4-7-4v-7z M9.5 2.5h5", fg, false], ["M12 10v4l2.5 1.5", fg, false]];
+        case "play":
+            return [["M7 4.5l12 7.5-12 7.5z", fg, true]];
+        case "pause":
+            return [["M6.5 5h4v14h-4z M13.5 5h4v14h-4z", fg, true]];
+        case "next":
+            return [["M5 5.5l9.5 6.5L5 18.5z M16 5.5h2.5v13H16z", fg, true]];
+        case "prev":
+            return [["M19 5.5L9.5 12l9.5 6.5z M5.5 5.5H8v13H5.5z", fg, true]];
         case "bell": {
             const bell = "M6 17v-6l3-6h6l3 6v6l2 2H4z M10 21.5h4";
             if (root.muted) return [[bell, dim, false], ["M3 3l18 18", Theme.warn, false]];

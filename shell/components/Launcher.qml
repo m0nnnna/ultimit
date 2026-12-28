@@ -131,25 +131,24 @@ PanelWindow {
     Surface {
         id: panel
         elevation: 2; shadowNs: "ultimit-launcher"; shadowWanted: win.shown
-        x: Config.railWidth + 12
+        x: Config.dock ? Math.round((win.width - width) / 2) : Config.railWidth + 12
         // Ultimit Vista: the Start panel, the app list plus a darker pane of places and power.
         width: Theme.vista ? 420 + 236 : 420
         // Under the top bar on the main screen; the height always ends on a whole row.
         readonly property bool underBar: Config.isMainScreen(win.screen ? win.screen.name : "")
         readonly property int headH: Theme.space(4) * 2 + Theme.space(9) + Theme.space(3)   // margins, search, gap
-        readonly property int visRows: Math.max(3, Math.min(12, Math.floor((win.height - y - 12 - headH) / Theme.space(11))))
-        y: underBar || Theme.vista ? Config.barHeight + 6 : 12
+        readonly property int visRows: Math.max(3, Math.min(12, Math.floor((win.height - (Config.dock ? Config.insetBottom + 6 : y) - 12 - headH) / Theme.space(11))))
+        y: Config.dock ? Config.barPopupY(height, win.height) : underBar || Theme.vista ? Config.barHeight + 6 : 12
         height: headH + visRows * Theme.space(11)
         // swallow clicks
         MouseArea { anchors.fill: parent }
 
         opacity: win.shown ? 1 : 0
         ShowBehavior on opacity { ms: Theme.motion.base }
-        // Slides out of / back into the rail.
-        transform: Translate {
-            x: win.shown ? 0 : -14
-            ShowBehavior on x { ms: Theme.motion.base; hidden: -14 }
-        }
+        // Slides out of / back into the bar it opens from.
+        property real away: win.shown ? 0 : 14
+        ShowBehavior on away { ms: Theme.motion.base; hidden: 14 }
+        transform: Translate { x: Config.dock ? 0 : -panel.away; y: Config.dock ? panel.away : 0 }
 
         Loader {
             active: Theme.vista

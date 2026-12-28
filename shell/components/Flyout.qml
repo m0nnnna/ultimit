@@ -41,8 +41,8 @@ PanelWindow {
         x: 0; y: 0; width: win.width; height: win.height
         Region {
             intersection: Intersection.Subtract
-            x: 0; y: 0
-            width: win.width; height: Config.barHeight
+            x: 0; y: Config.dock ? win.height - Config.insetBottom : 0
+            width: win.width; height: Config.dock ? Config.insetBottom : Config.barHeight
         }
     }
 
@@ -61,24 +61,24 @@ PanelWindow {
         id: panel
         elevation: 2; shadowNs: "ultimit-flyout"; shadowWanted: win.shown
         width: win.panelW
-        readonly property real maxH: win.height - Config.barHeight - 6 - 12
+        readonly property real maxH: win.height - Config.insetTop - Config.insetBottom - 6 - 12
         height: Math.min((ld.item ? ld.item.implicitHeight : 60) + Theme.space(8), maxH)
         // centred over the icon, clamped inside the output
         x: Math.max(8, Math.min(win.iconX - width / 2, win.width - width - 8))
-        y: Config.barHeight + 6
+        y: Config.barPopupY(height, win.height)
         opacity: win.reveal * win.swap
         // scales out of the bar icon (the shared panel recipe): grows from the tick at its top edge (reveal is 0/1 without motion)
         transform: Scale {
             origin.x: Math.max(0, Math.min(win.iconX - panel.x, panel.width))
-            origin.y: 0
+            origin.y: Config.dock ? panel.height : 0
             xScale: Theme.showScale + (1 - Theme.showScale) * win.reveal
             yScale: Theme.showScale + (1 - Theme.showScale) * win.reveal
         }
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton }   // swallow clicks
 
-        Rectangle {   // tick pointing up at the icon
+        Rectangle {   // tick on the side facing the icon
             x: Math.max(10, Math.min(win.iconX - panel.x - width / 2, panel.width - width - 10))
-            y: 0
+            y: Config.dock ? panel.height - height : 0
             width: 14; height: 3
             color: Theme.accent
         }
@@ -112,6 +112,7 @@ PanelWindow {
                         case "bluetooth": return "flyout/BluetoothFlyout.qml";
                         case "battery": return "flyout/BatteryFlyout.qml";
                         case "clock": return "flyout/ClockFlyout.qml";
+                        case "pill": return "flyout/PillFlyout.qml";
                         }
                         return "";
                     }
