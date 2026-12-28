@@ -353,15 +353,15 @@ struct ul_decoration {
 	struct wlr_scene_shadow *glow; /* accent glow of the focused window */
 	struct wlr_scene_rect *border; /* 1px outline around the frame */
 	struct wlr_scene_rect *glass[4]; /* frame sides: under the titlebar, left, right, bottom */
-	/* HUD corner marks: 0-3 top-left and bottom-right (always), 4-7 top-right and
-	 * bottom-left (the focused window only, fading with focus_level) */
+	/* Corner marks of the focused window, fading with focus_level: 0-3 top-left and
+	 * bottom-right, 4-7 top-right and bottom-left ([effects] focus_brackets) */
 	struct wlr_scene_rect *brackets[8];
 	struct wlr_scene_buffer *titlebar;
 	struct wlr_scene_rect *line; /* open animation */
 	struct wlr_scene_rect *sweep; /* focus sweep along the titlebar's bottom edge */
 	struct wl_event_source *sweep_timer;
 	uint32_t sweep_start;
-	/* Focus fade (glow, corner marks): 0 unfocused .. 1 focused, eased over ~150 ms. */
+	/* Focus fade (glow, corner marks): 0 unfocused .. 1 focused, eased over UL_FOCUS_MS. */
 	float focus_level, focus_from, focus_target;
 	uint32_t focus_start;
 	struct wl_event_source *focus_timer;
@@ -370,10 +370,14 @@ struct ul_decoration {
 	/* What the titlebar buffer was last drawn with, to skip redundant redraws. */
 	int drawn_width;
 	bool drawn_focused;
-	int drawn_hover;
+	float drawn_hover[3];
 	bool drawn_maximized;
 	char *drawn_title;
 	int hover;       /* titlebar button under the cursor: 0..2, or -1 */
+	/* Hover fade per button: 0 idle .. 1 lit, linear over UL_HOVER_MS (eased when drawn). */
+	float hover_level[3];
+	uint32_t hover_last; /* time of the last step */
+	struct wl_event_source *hover_timer;
 };
 
 enum ul_view_type {
@@ -652,6 +656,7 @@ void decoration_set_hover(struct ul_server *server, struct ul_view *view, int bu
 void decoration_focus_sweep(struct ul_view *view);
 bool decoration_sweep_frame(struct ul_view *view);
 bool decoration_focus_frame(struct ul_view *view);
+bool decoration_hover_frame(struct ul_view *view);
 void decoration_finish(struct ul_view *view);
 
 /* capture.c */

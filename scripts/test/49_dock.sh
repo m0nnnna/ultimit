@@ -21,7 +21,7 @@ scenario_dock_fullscreen() {
 		fi
 		close_win "$WID"
 		sleep 1
-		assert "$bar" "bar still there after the window closed"
+		assert_json "$bar" "bar still there after the window closed"
 	done
 	assert_eq "$(qs -p "$ROOT/shell" ipc call launcher close >/dev/null 2>&1; echo $?)" 0 "shell answers"
 	snap

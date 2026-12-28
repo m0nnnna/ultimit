@@ -14,6 +14,7 @@ singleton Feeds 1.0 Feeds.qml
 singleton Weather 1.0 Weather.qml
 singleton Frames 1.0 Frames.qml
 singleton AppSearch 1.0 AppSearch.qml
+singleton AppUsage 1.0 AppUsage.qml
 singleton Search 1.0 Search.qml
 singleton SettingsPages 1.0 SettingsPages.qml
 singleton AltTabState 1.0 AltTabState.qml
@@ -27,3 +28,4 @@ singleton GameMode 1.0 GameMode.qml
 singleton SysStats 1.0 SysStats.qml
 singleton RailWindows 1.0 RailWindows.qml
 singleton Countdown 1.0 Countdown.qml
+singleton StoreJobs 1.0 StoreJobs.qml

@@ -20,7 +20,7 @@ import "apps/clipboard"
 import "apps/vault"
 
 ShellRoot {
-    Component.onCompleted: { GameMode.init(); Countdown.init(); }   // Game Mode watcher and the timer, with their IPC (qs ipc call gamemode | timer ...)
+    Component.onCompleted: { GameMode.init(); Countdown.init(); AppUsage.init(); StoreJobs.init(); }   // Game Mode watcher, the timer and STORE's progress, with their IPC (qs ipc call gamemode | timer | storejobs ...)
     Persist { id: persist }                              // ~/.config/ultimit/shell.json
     Boot { settingsReady: persist.ready }                // boot overlay (startup + on demand)
     SettingsWindow {}                                    // Settings window (replaces Accessory; rail ACCESSORY button)
@@ -153,7 +153,7 @@ ShellRoot {
     IpcHandler {   // top bar: qs ipc call bar refresh (re-read the main display after `ultimitctl primary`) | state
         target: "bar"
         function refresh(): void { Config.refreshPrimary(); }
-        function state(): string { return JSON.stringify({ primary: Config.primaryScreen, screens: Quickshell.screens.map(s => s.name), covered: Config.coveredScreens, revealed: BarUi.revealed, slide: BarUi.slide }); }
+        function state(): string { return JSON.stringify({ primary: Config.primaryScreen, screens: Quickshell.screens.map(s => s.name), covered: Config.coveredScreens, revealed: BarUi.revealed, slide: BarUi.slide, pill: BarUi.pill }); }
     }
 
     IpcHandler {   // news ticker: qs ipc call feeds refresh | list

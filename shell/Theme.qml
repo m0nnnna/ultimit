@@ -12,7 +12,8 @@ import Quickshell
 Singleton {
     id: root
 
-    // One of: "mine", "amber", "silver", "verdant", "sakura", "paper", "void", "frostbite", "blizzard", "vista"
+    // One of: "mine", "amber", "silver", "verdant", "sakura", "paper", "void", "frostbite", "blizzard", "vista",
+    // "obsidian", "ember", "amethyst", "solaris"
     property string skin: {
         const e = Quickshell.env("ULTIMIT_SKIN");
         return (e && e in root.skins) ? e : "mine";
@@ -126,6 +127,47 @@ Singleton {
             ok: "#5fe0b0", warn: "#ffcf70", bad: "#ff6b7a",
             shard: "150,185,255", edge: "120,160,255", shade: "0,0,0", hexc: "110,150,230",
             light: false
+        },
+        obsidian: {
+            bg1: "#060708", bg2: "#23292b",
+            panel: [12, 15, 16, 0.82], panel2: [215, 240, 235, .05], rail: [6, 8, 9, 0.88],
+            fg: "#edf1f0", dim: "#8b9795",
+            line: [205, 230, 225, .15], lineStrong: [205, 230, 225, .46],
+            accent: "#8fd6c8", onAccent: "#06110f",
+            ok: "#8fe3b0", warn: "#ffd98f", bad: "#ff8a8a",
+            shard: "214,234,230", edge: "214,240,234", shade: "0,0,0", hexc: "180,220,212",
+            light: false
+        },
+        // The accent is red-ish, so "bad" is a rose: close / error must not read as the accent.
+        ember: {
+            bg1: "#0c0605", bg2: "#5a1d0e",
+            panel: [24, 11, 8, 0.82], panel2: [255, 200, 180, .06], rail: [16, 7, 5, 0.88],
+            fg: "#fff1ea", dim: "#cc9c8a",
+            line: [255, 212, 196, .18], lineStrong: [255, 212, 196, .5],
+            accent: "#ff7847", onAccent: "#210a04",
+            ok: "#9be8c0", warn: "#ffd98f", bad: "#ff5c7a",
+            shard: "255,226,212", edge: "255,212,196", shade: "70,14,0", hexc: "255,190,165",
+            light: false
+        },
+        amethyst: {
+            bg1: "#0b0616", bg2: "#43286e",
+            panel: [19, 12, 34, 0.82], panel2: [220, 200, 255, .06], rail: [12, 7, 23, 0.88],
+            fg: "#f5f0ff", dim: "#ab9cc8",
+            line: [222, 206, 255, .18], lineStrong: [222, 206, 255, .5],
+            accent: "#b794ff", onAccent: "#140829",
+            ok: "#8fe3b0", warn: "#ffd98f", bad: "#ff8a8a",
+            shard: "236,226,255", edge: "222,206,255", shade: "30,8,70", hexc: "210,190,255",
+            light: false
+        },
+        solaris: {
+            bg1: "#fffaf0", bg2: "#f0c468",
+            panel: [255, 251, 240, 0.84], panel2: [80, 55, 10, .05], rail: [247, 238, 216, 0.90],
+            fg: "#241a08", dim: "#5f4c2a",
+            line: [70, 48, 10, .16], lineStrong: [70, 48, 10, .5],
+            accent: "#8f5600", onAccent: "#ffffff",
+            ok: "#2f7d32", warn: "#a64b00", bad: "#b3261e",
+            shard: "255,253,244", edge: "120,84,20", shade: "140,100,30", hexc: "100,68,12",
+            light: true
         }
     })
 
@@ -310,6 +352,14 @@ Singleton {
     // Window-chrome highlight for the compositor, #rrggbbaa.
     readonly property string hlHex: light ? _hex([255, 255, 255, hlAlpha]) : _hex([_csv(cur.edge)[0], _csv(cur.edge)[1], _csv(cur.edge)[2], hlAlpha])
 
+    // Smoked crystal (components/Island.qml): the rail tint, lit at the top and darker at the bottom;
+    // lineMid = the edge of the strongest island, glint = the light caught on a cut corner.
+    function _mix(c, rgb, t) { return Qt.rgba(c.r + (rgb[0] / 255 - c.r) * t, c.g + (rgb[1] / 255 - c.g) * t, c.b + (rgb[2] / 255 - c.b) * t, c.a); }
+    readonly property color railHi: light ? _mix(rail, [255, 255, 255], 0.35) : _mix(rail, _csv(cur.edge), 0.07)
+    readonly property color railLo: _mix(rail, [0, 0, 0], light ? 0.05 : 0.30)
+    readonly property color lineMid: Qt.rgba(lineStrong.r, lineStrong.g, lineStrong.b, lineStrong.a * 0.6)
+    readonly property color glint: { const c = light ? [255, 255, 255] : _csv(cur.edge); return Qt.rgba(c[0] / 255, c[1] / 255, c[2] / 255, light ? 0.95 : 0.50); }
+
     // The same colour fully transparent, so a hover fade does not pass through grey.
     function clear(c) { return Qt.rgba(c.r, c.g, c.b, 0); }
 
@@ -320,7 +370,8 @@ Singleton {
     readonly property var icon: ({ sm: 16, md: 20, lg: 24, xl: 32 })
     // Motion: durations in ms (wrap in Config.dur() so reduced motion is honoured) and easings.
     // ambient = deliberately long (breathing pulses, lock dim, skin crossfade); still via Config.dur.
-    readonly property var motion: ({ fast: 100, base: 180, slow: 280, skin: 400, ambient: 900 })
+    // panel = panels and flyouts showing (ShowBehavior.qml), dock = the dock's lift and plates.
+    readonly property var motion: ({ fast: 100, dock: 140, base: 180, panel: 200, slow: 280, skin: 400, ambient: 900 })
     readonly property int easeFast: Easing.OutCubic
     readonly property int easeBase: Easing.OutCubic
     readonly property int easeSlow: Easing.OutQuint

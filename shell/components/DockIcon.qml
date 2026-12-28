@@ -1,6 +1,7 @@
-// DockIcon.qml - one app or window in the bottom bar (Dock.qml). It grows as the pointer comes near,
-// squashes while pressed and hops while its app starts. Growing never moves its neighbours: the slot
-// keeps its width. Nothing here animates while the pointer is away and no app is starting.
+// DockIcon.qml - one app or window in the bottom bar (Dock.qml). It lifts a little as the pointer
+// comes near, squashes while pressed and hops while its app starts. That never moves its neighbours:
+// the slot keeps its width. Open windows are dim diamonds, the focused app has a plate with a bright
+// baseline. Nothing here animates while the pointer is away and no app is starting.
 import QtQuick
 import ".."
 
@@ -38,14 +39,15 @@ Item {
 
     function centerX() { return root.mapToItem(null, root.width / 2, 0).x; }
 
-    // 0 away .. 1 under the pointer, falling off over two slots
+    // 0 away .. 1 under the pointer, falling off over a slot and a half
     readonly property real near: {
         if (pointerX < 0 || !Config.motion) return 0;
-        const d = Math.abs(pointerX - (x + width / 2)) / (width * 2);
+        const d = Math.abs(pointerX - (x + width / 2)) / (width * 1.5);
         return d >= 1 ? 0 : (1 + Math.cos(Math.PI * d)) / 2;
     }
-    property real grow: 1 + 0.3 * near
-    Behavior on grow { enabled: Config.motion; SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.002 } }
+    property real lift: near
+    Behavior on lift { enabled: Config.motion; NumberAnimation { duration: Config.dur(Theme.motion.dock); easing.type: Theme.easeBase } }
+    readonly property real grow: 1 + 0.1 * lift
     property real squash: m.pressed && Config.motion ? 1 : 0
     Behavior on squash { enabled: Config.motion; SpringAnimation { spring: 6; damping: 0.3; epsilon: 0.005 } }
 
@@ -63,19 +65,28 @@ Item {
         PauseAnimation { duration: 120 }
     }
 
-    Rectangle {   // the active window's plate
-        anchors { fill: parent; topMargin: 4; bottomMargin: 9; leftMargin: 2; rightMargin: 2 }
+    Rectangle {   // the active window's plate, fainter under the pointer
+        id: plate
+        anchors { fill: parent; topMargin: 4; bottomMargin: 3; leftMargin: 2; rightMargin: 2 }
         radius: Theme.vista ? 8 : 0
-        color: root.focused ? Theme.selection : Theme.clear(Theme.selection)
-        Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
+        color: root.focused ? Theme.selection : m.pressed ? Theme.press : m.containsMouse ? Theme.hover : Theme.clear(Theme.hover)
+        Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.dock); easing.type: Theme.easeBase } }
         border.width: root.activeFocus ? 1 : 0; border.color: Theme.accent
+        Rectangle {   // bright baseline: this app has the focus
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
+            width: root.focused ? plate.width - (Theme.vista ? 16 : 0) : 0; height: 2
+            visible: width > 0
+            radius: Theme.vista ? 1 : 0
+            color: Theme.accent
+            Behavior on width { NumberAnimation { duration: Config.dur(Theme.motion.dock); easing.type: Theme.easeBase } }
+        }
     }
 
     Item {
         id: art
         width: root.iconSize; height: root.iconSize
         x: Math.round((root.width - width) / 2)
-        y: Math.round((root.height - height) / 2) - 2 - root.hop
+        y: Math.round((root.height - height) / 2) - 3 - 3 * root.lift - root.hop
         opacity: root.minimized ? 0.55 : 1
         Behavior on opacity { NumberAnimation { duration: Config.dur(Theme.motion.base) } }
         transform: Scale {
@@ -123,17 +134,21 @@ Item {
         }
     }
 
-    Row {   // one mark per window (up to 3); the active app's first mark is a bar
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 4 }
-        spacing: 3
+    Row {   // one diamond per window (up to 3); a focused app with one window has just the baseline
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 6 }
+        spacing: 2
         Repeater {
-            model: root.open ? Math.max(1, Math.min(3, root.count)) : 0
-            Rectangle {
-                required property int index
-                width: root.focused && index === 0 ? 14 : 4; height: 3
-                radius: Theme.vista ? 1.5 : 0
-                color: root.focused ? Theme.accent : Theme.dim
-                Behavior on width { NumberAnimation { duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase } }
+            model: !root.open || (root.focused && root.count <= 1) ? 0 : Math.max(1, Math.min(3, root.count))
+            Item {
+                width: 6; height: 6
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 4; height: 4
+                    rotation: Theme.vista ? 0 : 45
+                    radius: Theme.vista ? 2 : 0
+                    antialiasing: true
+                    color: root.focused ? Theme.accent : Theme.dim
+                }
             }
         }
     }

@@ -172,6 +172,7 @@ Singleton {
             Quickshell.execDetached([Quickshell.shellPath("bin/ultimit-store"), "--search", pin.name || pin.label]);
             return false;
         }
+        AppUsage.note(e.id);
         e.execute();
         return true;
     }

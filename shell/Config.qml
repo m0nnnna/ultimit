@@ -78,6 +78,11 @@ Singleton {
     property string wallpaper: ""
     property string wallpaperFit: "fill"
     readonly property var wallpaperFits: ["fill", "fit", "stretch", "center"]
+    // Clock on the wallpaper, behind the windows (components/DesktopClock.qml; Settings > Appearance).
+    property bool desktopClock: false
+    property bool desktopClockWeather: true
+    property string desktopClockPos: "topleft"
+    readonly property var desktopClockSpots: ["topleft", "center", "bottomleft"]
 
     // Play the boot sequence overlay once at shell startup.
     property bool bootOnStart: Quickshell.env("ULTIMIT_BOOT") !== "0"
@@ -485,6 +490,6 @@ Singleton {
         { t: "TIP", h: "Right-click the desktop for the menu, skins and wallpaper" },
         { t: "TIP", h: "The tray icons open flyouts for network, sound, Bluetooth, battery and the clock" },
         { t: "TIP", h: "Settings > News sets the feeds shown here" },
-        { t: "TIP", h: "Seven skins, switchable at any time or by time of day" }
+        { t: "TIP", h: "Settings > Appearance switches skins, at any time or by time of day" }
     ]
 }

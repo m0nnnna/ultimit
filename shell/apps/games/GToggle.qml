@@ -9,6 +9,11 @@ Item {
     property bool available: true       // false -> disabled + "not installed" chip
     property string unavailableText: "not installed"
     signal toggled(bool value)
+    function activate() { if (available) toggled(!checked); }     // keyboard and gamepad, once a window gives it focus
+
+    Keys.onReturnPressed: activate()
+    Keys.onEnterPressed: activate()
+    Keys.onSpacePressed: activate()
 
     implicitHeight: 34
     opacity: available ? 1 : 0.55
@@ -19,7 +24,7 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: root.label
-            color: Theme.fg
+            color: root.activeFocus ? Theme.accent : Theme.fg
             font.family: Theme.ui
             font.pixelSize: Theme.type.body
         }
@@ -36,6 +41,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: 34; height: 16
         color: "transparent"
+        border.color: Theme.accent
+        border.width: root.activeFocus ? 1 : 0
         Rectangle {
             y: 2; width: 10; height: 10
             x: root.checked && root.available ? 20 : 2

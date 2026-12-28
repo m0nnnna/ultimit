@@ -8,6 +8,11 @@ Item {
     property string text: ""
     property bool primary: false
     signal clicked()
+    function activate() { clicked(); }     // keyboard and gamepad, once a window gives it focus
+
+    Keys.onReturnPressed: activate()
+    Keys.onEnterPressed: activate()
+    Keys.onSpacePressed: activate()
 
     implicitWidth: label.implicitWidth + 32
     implicitHeight: 34
@@ -28,6 +33,12 @@ Item {
             PathLine { x: 0.5; y: 8 }
             PathLine { x: 8; y: 0.5 }
         }
+    }
+    Brackets {   // focus
+        visible: root.activeFocus
+        anchors.margins: 4
+        size: 7; thickness: 2
+        color: root.primary ? Theme.onAccent : Theme.accent
     }
     Text {
         id: label

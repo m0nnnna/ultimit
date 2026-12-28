@@ -22,10 +22,14 @@ case "$_ul_skin" in
 	frostbite) export GTK_THEME=Ultimit-Frostbite; _ul_scheme=prefer-dark ;;
 	blizzard)  export GTK_THEME=Ultimit-Blizzard;  _ul_scheme=prefer-light ;;
 	vista)     export GTK_THEME=Ultimit-Vista;     _ul_scheme=prefer-dark ;;
+	obsidian)  export GTK_THEME=Ultimit-Obsidian;  _ul_scheme=prefer-dark ;;
+	ember)     export GTK_THEME=Ultimit-Ember;     _ul_scheme=prefer-dark ;;
+	amethyst)  export GTK_THEME=Ultimit-Amethyst;  _ul_scheme=prefer-dark ;;
+	solaris)   export GTK_THEME=Ultimit-Solaris;   _ul_scheme=prefer-light ;;
 	*)       export GTK_THEME=Ultimit-Mine;    _ul_scheme=prefer-dark ;;
 esac
 
-# libadwaita colour scheme per skin: dark for all but Silver and Paper, which are light
+# libadwaita colour scheme per skin: dark for all but Silver, Paper, Blizzard and Solaris
 # (the theme imports the matching libadwaita stylesheet; this also makes
 # @media (prefers-color-scheme) rules match).
 export ADW_DEBUG_COLOR_SCHEME=$_ul_scheme
@@ -63,7 +67,7 @@ if [ -z "$QS_ICON_THEME" ]; then
 	if [ -z "$_us_skin" ] && [ -r "$HOME/.config/ultimit/shell.json" ]; then
 		_us_skin=$(sed -n 's/.*"skin"[[:space:]]*:[[:space:]]*"\([a-z]*\)".*/\1/p' "$HOME/.config/ultimit/shell.json" | head -n 1)
 	fi
-	case "$_us_skin" in mine|amber|silver|verdant|sakura|paper|void|frostbite|blizzard|vista) ;; *) _us_skin=mine ;; esac
+	case "$_us_skin" in mine|amber|silver|verdant|sakura|paper|void|frostbite|blizzard|vista|obsidian|ember|amethyst|solaris) ;; *) _us_skin=mine ;; esac
 	_us_theme="Ultimit-$(printf %s "$_us_skin" | cut -c1 | tr a-z A-Z)$(printf %s "$_us_skin" | cut -c2-)"
 	if [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/$_us_theme/index.theme" ] \
 	   || [ -f "/usr/share/icons/$_us_theme/index.theme" ]; then

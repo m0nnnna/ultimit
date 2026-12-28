@@ -10,6 +10,7 @@ TextEntry 1.0 TextEntry.qml
 AppearancePage 1.0 AppearancePage.qml
 SkinAutoSection 1.0 SkinAutoSection.qml
 FontSetSection 1.0 FontSetSection.qml
+DesktopClockSection 1.0 DesktopClockSection.qml
 WallpaperAccent 1.0 WallpaperAccent.qml
 EffectsSection 1.0 EffectsSection.qml
 HitMarkerRow 1.0 HitMarkerRow.qml

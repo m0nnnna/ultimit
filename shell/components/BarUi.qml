@@ -15,6 +15,7 @@ Singleton {
     // Fullscreen reveal state of the bar on the main display (TopBar.qml writes it; `qs ipc call bar state`).
     property bool revealed: false
     property real slide: 1
+    property var pill: null               // what the bottom bar's pill shows (Pill.qml writes it, for `bar state`)
     property var appMenuTl: null          // the window the menu acts on (focused one when it opened)
 
     // True while any popup that hangs from the bar is up: the bar must not slide away under it.

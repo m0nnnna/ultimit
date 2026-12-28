@@ -76,8 +76,13 @@ letter hex as last resort, dimmed).
 | Token | ms | Easing | Use |
 |---|---|---|---|
 | `motion.fast` | 100 | OutCubic | hover, press, colour |
-| `motion.base` | 180 | OutCubic | flyouts, toggles, selection |
-| `motion.slow` | 280 | OutQuint | panels opening, page changes |
+| `motion.dock` | 140 | OutCubic | dock lift and plates |
+| `motion.base` | 180 | OutCubic | toggles, selection |
+| `motion.panel` | 200 | OutCubic | panels and flyouts showing (`ShowBehavior.qml`) |
+| `motion.slow` | 280 | OutQuint | page changes |
+
+Window chrome (`compositor/src/motion.h`): titlebar button hover 100, focus brackets 120, open 240,
+close 160, minimize and focus sweep 280.
 
 All through `Config.dur()`. Every hover/press/selected colour change animates (`Behavior on
 color` with `motion.fast`); nothing snaps.

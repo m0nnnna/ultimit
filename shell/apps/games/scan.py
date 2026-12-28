@@ -6,6 +6,7 @@
   scan.py set <id> '<json>'         merge keys into games[<id>]
   scan.py top <key> '<json>'        set a top-level key (sort, hintDismissed, ...)
   scan.py touch <id>                record last-launched = now
+  scan.py session <id> '<json>'     record a finished session {start, end, held}; prints {id, name, settings}
   scan.py add-manual '<json>'       add a manual game {id,name,kind,target[,prefix,runner,proton,gameid]};
                                     same id replaces the record, and prefix/runner/proton/gameid
                                     are set authoritatively ("" clears)
@@ -21,7 +22,8 @@
   scan.py plan <id> [cmd ...]       print the launch plan (JSON) without running anything
   scan.py dry-log '<json argv>'     append a "would run" line to the dry-run log
 
-games.json keys: games{<id>: options}, manual[], sort, hintDismissed. <id> is the Steam
+games.json keys: games{<id>: options, session, played, sessions}, manual[], sort, hintDismissed and
+the Games preferences modeToast, summary, gamepad (absent = on). <id> is the Steam
 appid, "desktop:<desktop-file-id>" or "manual:<token>".
 
 Environment: ULTIMIT_STEAM_ROOT (Steam root containing steamapps/), ULTIMIT_STEAM_BIN (test hook:
@@ -127,9 +129,20 @@ def libraries(root):
     return libs
 
 
-def find_art(root, appid):
-    """Return (portrait, header) image paths, either may be ''."""
+def custom_art(root):
+    """Artwork the user set in Steam: {"<appid>p": portrait, "<appid>": header, ...}."""
+    out = {}
+    for p in sorted(glob.glob(os.path.join(root, "userdata", "*", "config", "grid", "*"))):
+        stem, ext = os.path.splitext(os.path.basename(p))
+        if ext.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+            out.setdefault(stem, p)
+    return out
+
+
+def find_art(root, appid, custom=None):
+    """Return (portrait, header) image paths, either may be ''. The user's own artwork wins."""
     cache = os.path.join(root, "appcache", "librarycache")
+    custom = custom or {}
     def first(patterns):
         for pat in patterns:
             hits = sorted(glob.glob(os.path.join(cache, pat)))
@@ -137,9 +150,10 @@ def find_art(root, appid):
                 return hits[0]
         return ""
     ext = "*"
-    portrait = first([f"{appid}/library_600x900.{ext}", f"{appid}/*/library_600x900.{ext}",
-                      f"{appid}_library_600x900.{ext}"])
-    header = first([f"{appid}/header.{ext}", f"{appid}/*/header.{ext}", f"{appid}/library_header.{ext}",
+    portrait = custom.get(appid + "p") or first([
+        f"{appid}/library_600x900.{ext}", f"{appid}/*/library_600x900.{ext}", f"{appid}_library_600x900.{ext}",
+        f"{appid}/library_capsule.{ext}", f"{appid}/*/library_capsule.{ext}"])
+    header = custom.get(appid) or first([f"{appid}/header.{ext}", f"{appid}/*/header.{ext}", f"{appid}/library_header.{ext}",
                     f"{appid}/*/library_header.{ext}", f"{appid}_header.{ext}", f"{appid}/library_hero.{ext}",
                     f"{appid}/*/library_hero.{ext}", f"{appid}_library_hero.{ext}"])
     return portrait, header
@@ -167,7 +181,7 @@ def scan_steam(root):
             elif isinstance(v, dict):
                 walk(v)
     walk(cfg)
-    out, seen = [], set()
+    out, seen, custom = [], set(), custom_art(root)
     for lib in libraries(root):
         for mf in sorted(glob.glob(os.path.join(lib, "steamapps", "appmanifest_*.acf"))):
             st = read_vdf(mf).get("AppState", {})
@@ -182,7 +196,7 @@ def scan_steam(root):
                     return int(st.get(k, 0))
                 except ValueError:
                     return 0
-            portrait, header = find_art(root, appid)
+            portrait, header = find_art(root, appid, custom)
             out.append({
                 "id": appid, "appid": appid, "source": "steam", "name": name, "size": num("SizeOnDisk"),
                 "lastPlayed": num("LastPlayed"), "ready": bool(num("StateFlags") & 4), "library": lib,
@@ -487,6 +501,37 @@ def find_game(gid):
     if gid.startswith("desktop:"):
         return next((g for g in scan_desktop() if g["id"] == gid), None)
     return None
+
+
+def game_name(gid):
+    """Library name of a game, '' when it is not in the library (a Steam shortcut, say)."""
+    if gid.isdigit():
+        root = find_root()
+        for lib in libraries(root) if root else []:
+            name = read_vdf(os.path.join(lib, "steamapps", "appmanifest_%s.acf" % gid)).get("AppState", {}).get("name", "")
+            if name:
+                return name
+        return ""
+    game = find_game(gid)
+    return game["name"] if game else ""
+
+
+def record_session(gid, s):
+    """Store a finished session {start, end (epoch s), held} as the game's latest and add it to its
+    totals (played seconds, sessions). Games outside the library are only named, not stored."""
+    start, end = int(s["start"]), int(s["end"])
+    if end <= start:
+        raise ValueError("session ends before it starts")
+    name, rec = game_name(gid), {}
+    def put(d):
+        g = d["games"].setdefault(gid, {})
+        g["session"] = {"start": start, "end": end, "held": int(s.get("held", 0) or 0)}
+        g["played"] = int(g.get("played", 0) or 0) + end - start
+        g["sessions"] = int(g.get("sessions", 0) or 0) + 1
+        rec.update(g)
+    if name:
+        update(put)
+    return {"id": gid, "name": name, "settings": rec}
 
 
 def map_drives(prefix, mounts=None):
@@ -826,6 +871,8 @@ def main(argv):
         update(lambda d: d.__setitem__(argv[2], json.loads(argv[3])))
     elif cmd == "touch":
         touch(argv[2])
+    elif cmd == "session":
+        print(json.dumps(record_session(argv[2], json.loads(argv[3]))))
     elif cmd == "add-manual":
         m = json.loads(argv[2])
         if not (str(m.get("id", "")).startswith("manual:") and str(m.get("name", "")).strip()
@@ -865,7 +912,7 @@ def main(argv):
     elif cmd == "dry-log":
         dry_log({"direct": json.loads(argv[2])})
     else:
-        sys.exit("usage: scan.py scan|save|set|top|touch|add-manual|remove-manual|plan|dry-log")
+        sys.exit("usage: scan.py scan|save|set|top|touch|session|add-manual|remove-manual|plan|dry-log")
 
 
 if __name__ == "__main__":

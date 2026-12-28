@@ -14,6 +14,10 @@ Item {
 
     // Tighter padding and lettering where a row of them must fit one line (the launcher's power row).
     property bool compact: false
+    property bool current: false   // picked with the keys while the focus stays elsewhere (the launcher's search field)
+    Accessible.role: Accessible.Button
+    Accessible.name: armed ? text + ", press again to confirm" : text
+    Accessible.onPressAction: trigger()
     implicitWidth: lbl.implicitWidth + (compact ? 16 : 24)
     implicitHeight: Theme.space(8)
     opacity: enabled ? 1 : 0.4
@@ -34,8 +38,8 @@ Item {
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
             strokeWidth: 1
-            strokeColor: root.armed ? Theme.warn : (root.activeFocus ? Theme.accent : Theme.lineStrong)
-            fillColor: mouse.containsMouse && root.enabled ? Theme.hover : Theme.clear(Theme.hover)
+            strokeColor: root.armed ? Theme.warn : (root.activeFocus || root.current ? Theme.accent : Theme.lineStrong)
+            fillColor: (mouse.containsMouse || root.current) && root.enabled ? Theme.hover : Theme.clear(Theme.hover)
             Behavior on fillColor { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
             startX: root.c + .5; startY: .5
             PathLine { x: root.width - .5; y: .5 }

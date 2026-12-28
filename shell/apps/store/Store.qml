@@ -153,7 +153,7 @@ Singleton {
         if (job || queue.length === 0) return;
         job = queue[0]; queue = queue.slice(1);
         pct = -1; jobMsg = job.kind === "install" ? "Getting ready…" : "Removing…"; note = "";
-        flatpak.err = "";
+        flatpak.err = ""; flatpak.rest = "";
         flatpak.command = job.kind === "install"
             ? ["flatpak", "install", "-y", "--noninteractive", "--system", "flathub", job.id]
             : ["flatpak", "uninstall", "-y", "--noninteractive", job.id];
@@ -162,16 +162,26 @@ Singleton {
     Process {
         id: flatpak
         property string err: ""
+        // flatpak without a terminal prints "Installing 1/3… 45%" or just "Installing <ref>". Progress
+        // comes as "\rInstalling 1/3… 45%" with no newline after it, so this reads what there is and
+        // splits it itself; the piece at the end may grow, it is kept and looked at again.
+        property string rest: ""
+        function look(piece) {
+            const t = piece.trim();
+            const m = t.match(/(\d+)%/);
+            const step = t.match(/^(Installing|Updating|Uninstalling)\b(?:\s+(\d+)\/(\d+))?/);
+            if (step) {
+                const msg = step[1] + (step[2] ? " " + step[2] + " of " + step[3] : "") + "…";
+                if (msg !== root.jobMsg) { root.jobMsg = msg; root.pct = -1; }   // the percentage is this step's own
+            }
+            if (m) root.pct = Math.min(100, parseInt(m[1]));
+        }
         stdout: SplitParser {
-            // flatpak without a terminal prints lines like "Installing 1/3… 45%" or "Installing… done"
-            splitMarker: "\n"
-            onRead: line => {
-                const t = line.replace(/\r/g, "").trim();
-                if (t === "") return;
-                const m = t.match(/(\d+)%/);
-                if (m) root.pct = parseInt(m[1]);
-                const step = t.match(/^(Installing|Updating|Uninstalling)\s+(\d+)\/(\d+)/);
-                if (step) root.jobMsg = step[1] + " " + step[2] + " of " + step[3] + "…";
+            splitMarker: ""
+            onRead: data => {
+                const parts = (flatpak.rest + data).split(/[\r\n]+/);
+                flatpak.rest = parts[parts.length - 1].slice(-1000);
+                for (const p of parts) flatpak.look(p);
             }
         }
         stderr: SplitParser { onRead: line => { const t = line.trim(); if (t !== "") flatpak.err = t; } }
@@ -193,6 +203,27 @@ Singleton {
             else if (!root.open) quitTimer.restart();
         }
     }
+
+    // ---- the running job, for the pill of the bottom bar ----
+    // Connected to the desktop shell (StoreJobs.qml) only while there is a job, one JSON line per
+    // change. Closing the connection is what says it is over, so a crash says it too.
+    readonly property string report: job ? JSON.stringify({ kind: job.kind, name: job.name, pct: pct, msg: jobMsg, waiting: queue.length }) : ""
+    onReportChanged: Qt.callLater(send)     // once per round of changes: the next job in the queue follows without a gap
+    function send() {
+        if (report === "") link.connected = false;
+        else if (link.connected) { link.write(report + "\n"); link.flush(); }
+        else if (!redial.running) dial();
+    }
+    function dial() { redial.restart(); link.connected = false; link.connected = true; }
+    Socket {
+        id: link
+        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/ultimit-store-" + (Quickshell.env("WAYLAND_DISPLAY") || "0").replace(/\//g, "_") + ".sock"   // same in StoreJobs.qml
+        onConnectedChanged: {
+            if (connected) { redial.stop(); root.send(); }
+            else if (root.busy) redial.restart();
+        }
+    }
+    Timer { id: redial; interval: 3000; onTriggered: if (root.busy && !link.connected) root.dial() }   // the shell restarted, or is not there
 
     function launch(id) { Quickshell.execDetached(["flatpak", "run", id]); }
 

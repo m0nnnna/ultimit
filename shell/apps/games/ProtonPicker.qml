@@ -22,6 +22,12 @@ Column {
                 id: seg
                 required property var modelData
                 readonly property bool on: root.current === modelData.path
+                function activate() { root.picked(modelData.path); }     // keyboard and gamepad
+                Keys.onReturnPressed: activate()
+                Keys.onEnterPressed: activate()
+                Keys.onSpacePressed: activate()
+                border.color: Theme.accent
+                border.width: activeFocus ? 1 : 0
                 width: lbl.implicitWidth + 24
                 height: 28
                 color: on ? Theme.selection : (m.containsMouse ? Theme.hover : Theme.field)

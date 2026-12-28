@@ -14,7 +14,7 @@
 //         "bell"     `muted` = slashed (do-not-disturb)
 //         "mic"      `muted` = dim + slashed (sound flyout)
 //         "sun"      screen brightness (battery flyout)
-//         "timer" "play" "pause" "next" "prev"   the pill and its panel
+//         "timer" "play" "pause" "next" "prev" "download"   the pill and its panel
 import QtQuick
 import QtQuick.Shapes
 import ".."
@@ -80,6 +80,8 @@ Item {
             return [["M9 9h6v6H9z", fg, false], ["M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.5 5.5l2 2 M16.5 16.5l2 2 M5.5 18.5l2-2 M16.5 7.5l2-2", dim, false]];
         case "timer":
             return [["M12 6l7 4v7l-7 4-7-4v-7z M9.5 2.5h5", fg, false], ["M12 10v4l2.5 1.5", fg, false]];
+        case "download":
+            return [["M12 3v11.5 M7 10l5 5 5-5", fg, false], ["M4 16v4.5h16V16", dim, false]];
         case "play":
             return [["M7 4.5l12 7.5-12 7.5z", fg, true]];
         case "pause":

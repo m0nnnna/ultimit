@@ -46,6 +46,12 @@ function isGameId(appId) {
         || /\.exe$/.test(a);
 }
 
+// The Steam appid behind a window ("steam_app_413150" -> "413150"), "" for anything else.
+function steamId(appId) {
+    var m = /^steam_app_([1-9]\d*)$/.exec(norm(appId));
+    return m ? m[1] : "";
+}
+
 // Which app is the ultimit-game-run game? Windows carry no pid, so while a marker is alive the first
 // ordinary app that takes focus and was not open when the game was launched (pre) is learned as
 // the game's app. Returns the (possibly longer) list of app ids.
@@ -87,4 +93,4 @@ function classify(windows, run) {
     return none;
 }
 
-if (typeof module !== "undefined") module.exports = { classify: classify, learn: learn, isBlocked: isBlocked, isGameId: isGameId, norm: norm };
+if (typeof module !== "undefined") module.exports = { classify: classify, learn: learn, isBlocked: isBlocked, isGameId: isGameId, steamId: steamId, norm: norm };

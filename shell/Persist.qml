@@ -47,6 +47,9 @@ Scope {
         Config.barsOn = a.barsOn === "main" ? "main" : "all";
         Config.barLayoutSetting = a.barLayout === "dock" ? "dock" : "split";
         Config.wallpaperFit = Config.wallpaperFits.indexOf(a.wallpaperFit) >= 0 ? a.wallpaperFit : "fill";
+        Config.desktopClock = a.desktopClock === true;
+        Config.desktopClockWeather = a.desktopClockWeather !== false;
+        Config.desktopClockPos = Config.desktopClockSpots.indexOf(a.desktopClockPos) >= 0 ? a.desktopClockPos : "topleft";
         if (!root.envDim) Config.dimAfter = a.dimAfter;
         if (!root.envLock) Config.lockAfter = a.lockAfter;
         if (!root.envSuspend) Config.suspendAfter = a.suspendAfter;
@@ -134,6 +137,9 @@ Scope {
         if (a.barsOn !== Config.barsOn) { a.barsOn = Config.barsOn; changed = true; }
         if (a.barLayout !== Config.barLayoutSetting) { a.barLayout = Config.barLayoutSetting; changed = true; }
         if (a.wallpaperFit !== Config.wallpaperFit) { a.wallpaperFit = Config.wallpaperFit; changed = true; }
+        if (a.desktopClock !== Config.desktopClock) { a.desktopClock = Config.desktopClock; changed = true; }
+        if (a.desktopClockWeather !== Config.desktopClockWeather) { a.desktopClockWeather = Config.desktopClockWeather; changed = true; }
+        if (a.desktopClockPos !== Config.desktopClockPos) { a.desktopClockPos = Config.desktopClockPos; changed = true; }
         if (!root.envBoot && a.bootOnStart !== Config.bootOnStart) { a.bootOnStart = Config.bootOnStart; changed = true; }
         if (!root.envDim && a.dimAfter !== Config.dimAfter) { a.dimAfter = Config.dimAfter; changed = true; }
         if (!root.envLock && a.lockAfter !== Config.lockAfter) { a.lockAfter = Config.lockAfter; changed = true; }
@@ -260,6 +266,9 @@ Scope {
         function onShardDensityChanged() { root.push(); }
         function onWallpaperChanged() { root.push(); }
         function onWallpaperFitChanged() { root.push(); }
+        function onDesktopClockChanged() { root.push(); }
+        function onDesktopClockWeatherChanged() { root.push(); }
+        function onDesktopClockPosChanged() { root.push(); }
         function onBarsOnChanged() { root.push(); }
         function onBootOnStartChanged() { root.push(); }
         function onDimAfterChanged() { root.push(); }
@@ -330,6 +339,9 @@ Scope {
             property int shardDensity: 34
             property string wallpaper: ""
             property string wallpaperFit: "fill"
+            property bool desktopClock: false          // clock on the wallpaper
+            property bool desktopClockWeather: true
+            property string desktopClockPos: "topleft" // topleft | center | bottomleft
             property string barsOn: "all"
             property string barLayout: "split"
             property bool bootOnStart: true

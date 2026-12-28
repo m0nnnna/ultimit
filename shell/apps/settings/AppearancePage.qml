@@ -30,7 +30,7 @@ Page {
     Component.onCompleted: scan.go()
 
     SectionLabel { text: "Skin" }
-    // Nine skins and counting: a dropdown, with the picked skin's swatch beside it.
+    // Too many skins for cards: a dropdown, with the picked skin's swatch beside it.
     readonly property var skinList: [
         { id: "mine",    n: "Mine",    a: "#050607", b: "#2a2f37", c: "#d4ebff" },
         { id: "amber",   n: "Amber",   a: "#b84d05", b: "#f8cf96", c: "#ffb04a" },
@@ -41,7 +41,11 @@ Page {
         { id: "void",    n: "Void",    a: "#000000", b: "#06080e", c: "#4f9dff" },
         { id: "frostbite", n: "Frostbite", a: "#040913", b: "#14304c", c: "#7fe0ff" },
         { id: "blizzard",  n: "Blizzard",  a: "#b7cde3", b: "#f4f9fe", c: "#1f6aa8" },
-        { id: "vista",     n: "Vista",     a: "#01040a", b: "#1a7fa8", c: "#4fd4ff" }
+        { id: "vista",     n: "Vista",     a: "#01040a", b: "#1a7fa8", c: "#4fd4ff" },
+        { id: "obsidian",  n: "Obsidian",  a: "#060708", b: "#23292b", c: "#8fd6c8" },
+        { id: "ember",     n: "Ember",     a: "#0c0605", b: "#5a1d0e", c: "#ff7847" },
+        { id: "amethyst",  n: "Amethyst",  a: "#0b0616", b: "#43286e", c: "#b794ff" },
+        { id: "solaris",   n: "Solaris",   a: "#f0c468", b: "#fffaf0", c: "#8f5600" }
     ]
     readonly property var curSkin: skinList.find(k => k.id === Theme.skin) ?? skinList[0]
     RowLayout {
@@ -218,6 +222,8 @@ Page {
         Layout.fillWidth: true; elide: Text.ElideMiddle
         text: Config.wallpaper; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
     }
+
+    DesktopClockSection { Layout.fillWidth: true }
 
     SectionLabel { text: "Rail icons" }
     Chips {

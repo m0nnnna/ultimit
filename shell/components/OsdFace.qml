@@ -6,6 +6,7 @@ import ".."
 Item {
     id: root
     property real pad: 14
+    readonly property bool compact: width < 260   // a narrow pill: the track matters more than the word
     StatusIcon {
         id: ico
         x: root.pad; anchors.verticalCenter: parent.verticalCenter
@@ -19,7 +20,8 @@ Item {
         id: lbl
         anchors.left: ico.right; anchors.leftMargin: 12
         anchors.verticalCenter: parent.verticalCenter
-        width: 92
+        visible: !root.compact
+        width: root.compact ? 0 : 92
         text: Osd.label
         color: Osd.muted ? Theme.dim : Theme.fg
         font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2

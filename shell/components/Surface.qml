@@ -50,10 +50,10 @@ Item {
         const id = shadowId !== "" ? shadowId : "p";
         const scr = QsWindow.window && QsWindow.window.screen ? QsWindow.window.screen.name : "-";
         if (shadowShown) {
-            PanelShadow.report(shadowNs, scr, id, o.x, o.y, width, height, elevation, 1, Theme.motion.base);
+            PanelShadow.report(shadowNs, scr, id, o.x, o.y, width, height, elevation, 1, Theme.motion.panel);
             _reported = true;
         } else if (_reported) {
-            PanelShadow.report(shadowNs, scr, id, o.x, o.y, width, height, elevation, 0, Math.round(Theme.motion.base * 0.7));
+            PanelShadow.report(shadowNs, scr, id, o.x, o.y, width, height, elevation, 0, Math.round(Theme.motion.panel * 0.7));
             _reported = false;
         }
     }

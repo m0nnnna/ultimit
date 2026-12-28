@@ -32,6 +32,10 @@ static void rect_color(struct wlr_scene_rect *rect, const float c[4]) {
 	wlr_scene_rect_set_color(rect, (float[4]){ c[0] * c[3], c[1] * c[3], c[2] * c[3], c[3] });
 }
 
+static float mix(float a, float b, float t) {
+	return a + (b - a) * t;
+}
+
 /* ---- skin ---------------------------------------------------------------- */
 
 void skin_init(struct ul_skin *skin) {
@@ -132,8 +136,10 @@ void decoration_restyle_all(struct ul_server *server) {
 	}
 }
 
+static void hover_start(struct ul_view *view);
+
 /* Track which titlebar button the cursor is over (view NULL or button -1 for
- * none) and redraw the titlebars that changed. */
+ * none) and fade the buttons that changed. */
 void decoration_set_hover(struct ul_server *server, struct ul_view *view, int button) {
 	if (!view || button < 0) {
 		view = NULL;
@@ -143,14 +149,14 @@ void decoration_set_hover(struct ul_server *server, struct ul_view *view, int bu
 	if (prev == view && (!view || view->deco.hover == button)) {
 		return;
 	}
-	if (prev) {
-		prev->deco.hover = -1;
-		decoration_update(prev);
-	}
 	server->hover_view = view;
+	if (prev && prev != view) {
+		prev->deco.hover = -1;
+		hover_start(prev);
+	}
 	if (view) {
 		view->deco.hover = button;
-		decoration_update(view);
+		hover_start(view);
 	}
 }
 
@@ -352,7 +358,8 @@ struct wlr_buffer *decoration_titlebar_buffer(struct ul_view *view) {
 		x -= UL_BUTTON_W;
 		deco->button_x[i] = x;
 		deco->button_w[i] = UL_BUTTON_W;
-		bool hot = deco->hover == i;
+		float hv = (float)ul_ease_out_cubic(deco->hover_level[i]); /* 0 idle .. 1 lit */
+		bool hot = hv > 0;
 		const float *tint = i == 2 ? k->bad : k->fg;
 		double bx = x + 2, bw = UL_BUTTON_W - 4;
 		if (k->gloss) {
@@ -373,17 +380,17 @@ struct wlr_buffer *decoration_titlebar_buffer(struct ul_view *view) {
 				cairo_pattern_t *body = cairo_pattern_create_linear(0, gy, 0, gy + gh);
 				cairo_pattern_add_color_stop_rgba(body, 0, 0.85, 0.38, 0.32, 0.95 * fa);
 				cairo_pattern_add_color_stop_rgba(body, 0.5, 0.70, 0.16, 0.12, 0.95 * fa);
-				cairo_pattern_add_color_stop_rgba(body, 1, hot ? 0.98 : 0.80, hot ? 0.35 : 0.22, hot ? 0.22 : 0.15, 0.95 * fa);
+				cairo_pattern_add_color_stop_rgba(body, 1, mix(0.80f, 0.98f, hv), mix(0.22f, 0.35f, hv), mix(0.15f, 0.22f, hv), 0.95 * fa);
 				cairo_set_source(cr, body);
 				cairo_pattern_destroy(body);
 			} else {
-				cairo_set_source_rgba(cr, 0.02, 0.06, 0.11, hot ? 0.55 : 0.35);
+				cairo_set_source_rgba(cr, 0.02, 0.06, 0.11, mix(0.35f, 0.55f, hv));
 			}
 			cairo_fill_preserve(cr);
 			if (hot) {
 				const float *gc = i == 2 ? k->bad : k->accent;
 				cairo_pattern_t *glow = cairo_pattern_create_radial(gx + gw / 2, gy + gh * 1.1, 0, gx + gw / 2, gy + gh * 1.1, gh * 1.1);
-				cairo_pattern_add_color_stop_rgba(glow, 0, gc[0], gc[1], gc[2], 0.75);
+				cairo_pattern_add_color_stop_rgba(glow, 0, gc[0], gc[1], gc[2], 0.75 * hv);
 				cairo_pattern_add_color_stop_rgba(glow, 1, gc[0], gc[1], gc[2], 0);
 				cairo_set_source(cr, glow);
 				cairo_fill_preserve(cr);
@@ -410,11 +417,12 @@ struct wlr_buffer *decoration_titlebar_buffer(struct ul_view *view) {
 			cairo_path_destroy(shape);
 			cairo_set_line_width(cr, 1.5);
 		} else if (hot) {
-			cairo_set_source_rgba(cr, tint[0], tint[1], tint[2], i == 2 ? 0.30 : 0.16);
+			cairo_set_source_rgba(cr, tint[0], tint[1], tint[2], (i == 2 ? 0.30 : 0.16) * hv);
 			cairo_rectangle(cr, bx, by, bw, UL_BUTTON_H);
 			cairo_fill(cr);
 			/* Corner brackets: top-left and bottom-right, like the window frame's. */
-			set_source(cr, i == 2 ? k->bad : k->accent);
+			const float *mark = i == 2 ? k->bad : k->accent;
+			cairo_set_source_rgba(cr, mark[0], mark[1], mark[2], mark[3] * hv);
 			const double l = 5, t = 1.5;
 			cairo_rectangle(cr, bx, by, l, t);
 			cairo_rectangle(cr, bx, by, t, l);
@@ -425,10 +433,11 @@ struct wlr_buffer *decoration_titlebar_buffer(struct ul_view *view) {
 		/* Icon, centered on whole pixels so 1.5px strokes stay crisp. */
 		double cx = (int)(x + UL_BUTTON_W / 2.0), cy = (int)(height / 2.0);
 		double x0 = cx - g / 2 + 0.25, y0 = cy - g / 2 + 0.25;
-		const float *ic = hot ? tint : (focused ? k->fg : k->dim);
-		cairo_set_source_rgba(cr, ic[0], ic[1], ic[2], hot ? 1.0 : 0.75);
+		const float *ic = focused ? k->fg : k->dim;
+		cairo_set_source_rgba(cr, mix(ic[0], tint[0], hv), mix(ic[1], tint[1], hv),
+			mix(ic[2], tint[2], hv), mix(0.75f, 1.0f, hv));
 		if (k->gloss) {	/* glyphs on glass: white, the close glyph always */
-			cairo_set_source_rgba(cr, 1, 1, 1, focused || hot ? 0.95 : 0.6);
+			cairo_set_source_rgba(cr, 1, 1, 1, focused ? 0.95 : mix(0.6f, 0.95f, hv));
 		}
 		if (i == 0) {
 			cairo_move_to(cr, x0, y0 + g - 1);
@@ -657,9 +666,13 @@ void decoration_finish(struct ul_view *view) {
 		wl_event_source_remove(view->deco.focus_timer);
 		view->deco.focus_timer = NULL;
 	}
+	if (view->deco.hover_timer) {
+		wl_event_source_remove(view->deco.hover_timer);
+		view->deco.hover_timer = NULL;
+	}
 }
 
-/* ---- focus fade: the accent glow and the extra corner marks come and go over
+/* ---- focus fade: the accent glow and the corner marks come and go over
  * FOCUS_MS when a window gains or loses focus ------------------------------- */
 
 #define FOCUS_MS UL_FOCUS_MS
@@ -677,13 +690,8 @@ static uint32_t msec_now(void) {
 	return now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
-static float mix(float a, float b, float t) {
-	return a + (b - a) * t;
-}
-
-/* Glow, corner marks and the always-on brackets' color for the current focus level. Only
- * touches the glow and marks of a focused (or fading) window, so unfocused windows cost
- * nothing more than before. */
+/* Glow and corner marks for the current focus level; decoration_place_frame puts the marks
+ * in place. Unfocused windows have both switched off. */
 static void focus_apply(struct ul_view *view, int fx, int fy, int fw, int fh) {
 	struct ul_decoration *deco = &view->deco;
 	const struct ul_config *c = &view->server->config;
@@ -691,37 +699,15 @@ static void focus_apply(struct ul_view *view, int fx, int fy, int fw, int fh) {
 	float lv = deco->focus_level;
 	bool shown = !anim_running(view); /* the open animation draws the frame itself */
 
-	/* Brackets (top-left, bottom-right): only the window with focus has them. While it opens
-	 * (level held at 0) they are already there, dim, and brighten once it has drawn itself. */
-	float open = deco->focus_target > 0 ? k->accent_dim[3] : 0;
-	float bl = lv > open ? lv : open;
-	float b[4] = { k->accent[0], k->accent[1], k->accent[2], k->accent[3] * bl };
-	for (int i = 0; i < 4; i++) {
+	/* Brackets: only the window with focus has them, and every corner fades as one. The last
+	 * four (top-right, bottom-left) make the frame read as [ ] and can be switched off. */
+	float b[4] = { k->accent[0], k->accent[1], k->accent[2], k->accent[3] * lv };
+	for (int i = 0; i < 8; i++) {
 		rect_color(deco->brackets[i], b);
 		if (shown) {
-			wlr_scene_node_set_enabled(&deco->brackets[i]->node, bl > 0.01f);
+			wlr_scene_node_set_enabled(&deco->brackets[i]->node,
+				lv > 0.01f && (i < 4 || c->focus_brackets));
 		}
-	}
-
-	/* The other two corners, so the focused frame reads as [ ]. */
-	bool marks = shown && c->focus_brackets && lv > 0.01f;
-	if (marks) {
-		struct { int x, y, w, h; } m[4] = {
-			{ fx + fw - UL_BRACKET_LEN, fy, UL_BRACKET_LEN, UL_BRACKET_W },     /* top-right */
-			{ fx + fw - UL_BRACKET_W, fy, UL_BRACKET_W, UL_BRACKET_LEN },
-			{ fx, fy + fh - UL_BRACKET_W, UL_BRACKET_LEN, UL_BRACKET_W },       /* bottom-left */
-			{ fx, fy + fh - UL_BRACKET_LEN, UL_BRACKET_W, UL_BRACKET_LEN },
-		};
-		float mc[4] = { k->accent[0], k->accent[1], k->accent[2], k->accent[3] * lv };
-		for (int i = 0; i < 4; i++) {
-			struct wlr_scene_rect *r = deco->brackets[4 + i];
-			wlr_scene_rect_set_size(r, m[i].w, m[i].h);
-			wlr_scene_node_set_position(&r->node, m[i].x, m[i].y);
-			rect_color(r, mc);
-		}
-	}
-	for (int i = 4; i < 8; i++) {
-		wlr_scene_node_set_enabled(&deco->brackets[i]->node, marks);
 	}
 
 	/* Accent glow: a second, tighter shadow in the accent color over the plain one. */
@@ -755,12 +741,12 @@ static void focus_stop(struct ul_view *view) {
 }
 
 /* One step of the fade: false once it has settled. While the open animation runs the
- * level is held at 0, so the glow fades in once the window has drawn itself. */
+ * level is held at the dim accent, so the brackets brighten once the window has drawn itself. */
 static bool focus_step(struct ul_view *view) {
 	struct ul_decoration *deco = &view->deco;
 	uint32_t now = msec_now();
 	if (anim_running(view) && deco->focus_target > 0) {
-		deco->focus_level = deco->focus_from = 0;
+		deco->focus_level = deco->focus_from = view->server->skin.accent_dim[3];
 		deco->focus_start = now;
 		return true;
 	}
@@ -817,6 +803,83 @@ static void focus_set(struct ul_view *view, float target) {
 	}
 	focus_step(view);
 	wl_event_source_timer_update(deco->focus_timer, 33);
+}
+
+/* ---- button hover: each titlebar button lights up and goes out over HOVER_MS.
+ * The titlebar is redrawn only while a level is changing. ------------------- */
+
+#define HOVER_MS UL_HOVER_MS
+
+static void hover_stop(struct ul_view *view) {
+	if (view->deco.hover_timer) {
+		wl_event_source_remove(view->deco.hover_timer);
+		view->deco.hover_timer = NULL;
+	}
+}
+
+/* Move every button's level toward its target by at most `step`; true while any is short of it. */
+static bool hover_step(struct ul_decoration *deco, float step) {
+	bool busy = false;
+	for (int i = 0; i < 3; i++) {
+		float target = deco->hover == i ? 1.0f : 0.0f;
+		float d = target - deco->hover_level[i];
+		if (d > step) {
+			deco->hover_level[i] += step;
+			busy = true;
+		} else if (d < -step) {
+			deco->hover_level[i] -= step;
+			busy = true;
+		} else {
+			deco->hover_level[i] = target;
+		}
+	}
+	return busy;
+}
+
+static int hover_tick(void *data) {
+	struct ul_view *view = data;
+	struct ul_decoration *deco = &view->deco;
+	uint32_t now = msec_now();
+	float step = anim_motion() ? (now - deco->hover_last) / (float)HOVER_MS : 1.0f;
+	deco->hover_last = now;
+	bool busy = hover_step(deco, step);
+	/* If it can't be drawn now, decoration_update notices the difference later. */
+	if (view->mapped && view->ssd && !view->fullscreen && deco->tree->node.enabled &&
+			memcmp(deco->drawn_hover, deco->hover_level, sizeof(deco->drawn_hover)) != 0) {
+		render_titlebar(view);
+		memcpy(deco->drawn_hover, deco->hover_level, sizeof(deco->drawn_hover));
+	}
+	if (busy) {
+		wl_event_source_timer_update(deco->hover_timer, 33); /* fallback: output frames step it */
+	} else {
+		hover_stop(view);
+	}
+	return 0;
+}
+
+/* One step of a running hover fade from an output frame; true while it runs. */
+bool decoration_hover_frame(struct ul_view *view) {
+	if (!view->deco.hover_timer) {
+		return false;
+	}
+	hover_tick(view);
+	return view->deco.hover_timer != NULL;
+}
+
+/* deco->hover changed: fade to it, or jump there with motion off. */
+static void hover_start(struct ul_view *view) {
+	struct ul_decoration *deco = &view->deco;
+	if (!anim_motion()) {
+		hover_stop(view);
+		decoration_update(view);
+		return;
+	}
+	if (!deco->hover_timer) {
+		deco->hover_timer = wl_event_loop_add_timer(
+			wl_display_get_event_loop(view->server->display), hover_tick, view);
+		deco->hover_last = msec_now() - 8; /* show the first step at once, which gets frames going */
+	}
+	hover_tick(view);
 }
 
 /* ---- focus sweep: a short accent segment runs along the bottom edge of the
@@ -888,8 +951,8 @@ void decoration_focus_sweep(struct ul_view *view) {
 	sweep_tick(view);
 }
 
-/* The glass frame and its outline for a frame fh tall (less than the full height while
- * the open animation wipes the window down). The glass is four strips around the
+/* The glass frame, its outline, shadow and corner marks for a frame fh tall (less than the
+ * full height while the open animation wipes the window down). The glass is four strips around the
  * content rather than one rect, because a blurred rect blurs its whole box: behind the
  * content it would show through any see-through part of the window. */
 void decoration_place_frame(struct ul_view *view, int fh) {
@@ -918,6 +981,36 @@ void decoration_place_frame(struct ul_view *view, int fh) {
 	for (int i = 0; i < 4; i++) {
 		wlr_scene_rect_set_size(deco->glass[i], g[i].w, g[i].h);
 		wlr_scene_node_set_position(&deco->glass[i]->node, g[i].x, g[i].y);
+	}
+
+	int sigma = (int)UL_SHADOW_SIGMA;
+	wlr_scene_shadow_set_size(deco->shadow, fw + 2 * sigma, fh + 2 * sigma);
+	wlr_scene_node_set_position(&deco->shadow->node, fx - sigma, fy - sigma);
+	wlr_scene_shadow_set_clipped_region(deco->shadow, (struct clipped_region){
+		.corner_radius = 0,
+		.corners = CORNER_LOCATION_NONE,
+		.area = { sigma, sigma, fw, fh },
+	});
+
+	/* Corner marks, shorter on a frame too small for two of them on one side. */
+	int len = UL_BRACKET_LEN;
+	if (len > fw / 2) len = fw / 2;
+	if (len > fh / 2) len = fh / 2;
+	if (len < UL_BRACKET_W) len = UL_BRACKET_W;
+	int right = fx + fw, bottom = fy + fh;
+	struct { int x, y, w, h; } b[8] = {
+		{ fx, fy, len, UL_BRACKET_W },                            /* top-left */
+		{ fx, fy, UL_BRACKET_W, len },
+		{ right - len, bottom - UL_BRACKET_W, len, UL_BRACKET_W }, /* bottom-right */
+		{ right - UL_BRACKET_W, bottom - len, UL_BRACKET_W, len },
+		{ right - len, fy, len, UL_BRACKET_W },                   /* top-right */
+		{ right - UL_BRACKET_W, fy, UL_BRACKET_W, len },
+		{ fx, bottom - UL_BRACKET_W, len, UL_BRACKET_W },         /* bottom-left */
+		{ fx, bottom - len, UL_BRACKET_W, len },
+	};
+	for (int i = 0; i < 8; i++) {
+		wlr_scene_rect_set_size(deco->brackets[i], b[i].w, b[i].h);
+		wlr_scene_node_set_position(&deco->brackets[i]->node, b[i].x, b[i].y);
 	}
 }
 
@@ -957,27 +1050,6 @@ void decoration_update(struct ul_view *view) {
 		rect_color(deco->glass[i], focused ? k->panel : k->panel_dim);
 	}
 	decoration_place_frame(view, fh);
-
-	int sigma = (int)UL_SHADOW_SIGMA;
-	wlr_scene_shadow_set_size(deco->shadow, fw + 2 * sigma, fh + 2 * sigma);
-	wlr_scene_node_set_position(&deco->shadow->node, fx - sigma, fy - sigma);
-	wlr_scene_shadow_set_clipped_region(deco->shadow, (struct clipped_region){
-		.corner_radius = 0,
-		.corners = CORNER_LOCATION_NONE,
-		.area = { sigma, sigma, fw, fh },
-	});
-
-	/* Brackets: top-left (horizontal, vertical), bottom-right (h, v). */
-	struct { int x, y, w, h; } b[4] = {
-		{ fx, fy, UL_BRACKET_LEN, UL_BRACKET_W },
-		{ fx, fy, UL_BRACKET_W, UL_BRACKET_LEN },
-		{ fx + fw - UL_BRACKET_LEN, fy + fh - UL_BRACKET_W, UL_BRACKET_LEN, UL_BRACKET_W },
-		{ fx + fw - UL_BRACKET_W, fy + fh - UL_BRACKET_LEN, UL_BRACKET_W, UL_BRACKET_LEN },
-	};
-	for (int i = 0; i < 4; i++) {
-		wlr_scene_rect_set_size(deco->brackets[i], b[i].w, b[i].h);
-		wlr_scene_node_set_position(&deco->brackets[i]->node, b[i].x, b[i].y);
-	}
 	rect_color(deco->line, k->accent);
 	focus_set(view, focused ? 1.0f : 0.0f);
 	focus_apply(view, fx, fy, fw, fh);
@@ -986,14 +1058,17 @@ void decoration_update(struct ul_view *view) {
 	if (view->ssd) {
 		wlr_scene_node_set_position(&deco->titlebar->node, fx, fy);
 		const char *title = view_title(view);
+		if (!deco->hover_timer) {
+			hover_step(deco, 1.0f); /* no fade running: straight to the current button */
+		}
 		if (deco->drawn_width != fw || deco->drawn_focused != focused ||
-				deco->drawn_hover != deco->hover ||
+				memcmp(deco->drawn_hover, deco->hover_level, sizeof(deco->drawn_hover)) != 0 ||
 				deco->drawn_maximized != view->maximized ||
 				!deco->drawn_title || strcmp(deco->drawn_title, title) != 0) {
 			render_titlebar(view);
 			deco->drawn_width = fw;
 			deco->drawn_focused = focused;
-			deco->drawn_hover = deco->hover;
+			memcpy(deco->drawn_hover, deco->hover_level, sizeof(deco->drawn_hover));
 			deco->drawn_maximized = view->maximized;
 			free(deco->drawn_title);
 			deco->drawn_title = strdup(title);

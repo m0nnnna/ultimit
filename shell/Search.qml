@@ -1,10 +1,12 @@
 pragma Singleton
 
 // Search.qml - what the launcher finds: a sum, apps, open windows, Settings pages and files.
-// With nothing typed it is just the app list. Nothing here runs while the launcher is closed; files are
-// looked up by a short-lived helper (apps/search/filesearch.py) once typing pauses, no index.
+// With nothing typed it is the apps started most, the files opened last, then every app. Nothing here
+// runs while the launcher is closed; files are looked up by a short-lived helper
+// (apps/search/filesearch.py) once typing pauses, no index.
 // Results are DesktopEntry objects (apps) or plain objects:
-//   { id, kind: "calc"|"timer"|"window"|"setting"|"file", tag, name, sub, icon, ... }
+//   { id, kind: "app"|"calc"|"timer"|"window"|"setting"|"file", tag, name, sub, icon, sec?, ... }
+// ("app" wraps a DesktopEntry in `entry`; `sec` is the idle list's heading it belongs under)
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -51,6 +53,38 @@ Singleton {
         }
     }
 
+    // ---- files opened last (apps/search/recent.py), read again each time the launcher opens ----
+    property var recent: []
+    signal recentFound()
+    Connections {
+        target: Config
+        function onLauncherOpenChanged() { if (Config.launcherOpen && !recentProc.running) recentProc.running = true; }
+    }
+    Process {
+        id: recentProc
+        command: ["python3", "-I", Quickshell.shellPath("apps/search/recent.py")]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let r = null;
+                try { r = JSON.parse(text); } catch (e) { return; }
+                if (JSON.stringify(r.files) === JSON.stringify(root.recent)) return;
+                root.recent = r.files;
+                root.recentFound();
+            }
+        }
+    }
+
+    // Nothing typed. An app under "Frequent" is in the whole list too, so it gets an id of its own.
+    function idleResults(apps) {
+        const byId = {};
+        for (const e of apps) byId[e.id] = e;
+        const often = AppUsage.ranked(Date.now()).filter(id => byId[id]).slice(0, 5)
+            .map(id => ({ id: "often:" + id, kind: "app", sec: "Frequent", entry: byId[id], name: AppSearch.label(byId[id]), icon: byId[id].icon,
+                          sub: byId[id].genericName || byId[id].comment || "" }));
+        const files = recent.map(f => Object.assign(fileResult(f), { id: "recent:" + f.p, sec: "Recent" }));
+        return often.concat(files, apps);
+    }
+
     function tilde(p) { return home !== "" && (p === home || p.startsWith(home + "/")) ? "~" + p.slice(home.length) : p; }
     function fileIcon(f) {
         if (f.d) return "folder";
@@ -65,8 +99,11 @@ Singleton {
     function fileResults(q) {
         const words = q.split(/\s+/);
         return files.filter(f => { const n = f.n.toLowerCase(); return words.every(w => n.indexOf(w) >= 0); })
-            .map(f => ({ id: "file:" + f.p, kind: "file", tag: f.d ? "Folder" : "File", name: f.n, dir: f.d, path: f.p,
-                         sub: tilde(f.p.slice(0, f.p.length - f.n.length - 1)), icon: fileIcon(f) }));
+            .map(fileResult);
+    }
+    function fileResult(f) {
+        return { id: "file:" + f.p, kind: "file", tag: f.d ? "Folder" : "File", name: f.n, dir: f.d, path: f.p,
+                 sub: tilde(f.p.slice(0, f.p.length - f.n.length - 1)), icon: fileIcon(f) };
     }
 
     // ---- the rest ----
@@ -78,13 +115,22 @@ Singleton {
         const r = Calc.calc(s, { deg: true });
         return r.ok ? { id: "calc", kind: "calc", tag: "Enter copies", name: r.text, sub: s + " =", icon: "ultimit-calc" } : null;
     }
-    // "timer 10", "timer 1h 30m", "timer 90s": a bare number is minutes.
+    // "timer 10", "timer 1h 30m", "timer 90s": a bare number is minutes. (The lookahead keeps the
+    // minutes from taking the 9 of "90s".)
     function timerResult(q) {
-        const m = /^timer\s+(?:(\d+(?:\.\d+)?)\s*h(?:ours?|r)?)?\s*(?:(\d+(?:\.\d+)?)\s*(?:m(?:in(?:utes?)?)?)?)?\s*(?:(\d+)\s*s(?:ec(?:onds?)?)?)?$/.exec(q);
+        const m = /^timer\s+(?:(\d+(?:\.\d+)?)\s*h(?:ours?|r)?)?\s*(?:(\d+(?:\.\d+)?)(?![\d.])\s*(?:m(?:in(?:utes?)?)?)?)?\s*(?:(\d+)\s*s(?:ec(?:onds?)?)?)?$/.exec(q);
         if (!m) return null;
         const min = (Number(m[1]) || 0) * 60 + (Number(m[2]) || 0) + (Number(m[3]) || 0) / 60;
         if (min <= 0 || min > 24 * 60) return null;
-        return { id: "timer", kind: "timer", tag: "Enter starts", name: "Timer: " + Countdown.span(min), sub: Countdown.active ? "Replaces the one that is set" : "", minutes: min, icon: "ultimit-clock" };
+        return { id: "timer", kind: "timer", tag: "", name: "Timer: " + Countdown.span(min), minutes: min, icon: "ultimit-clock",
+                 sub: "Ends at " + Countdown.clock(Date.now() + min * 60000) + (Countdown.active ? " · replaces the one that is set" : "") };
+    }
+    // The command for a timer `delta` minutes longer or shorter than `min` (the launcher's - and +).
+    // Never down to nothing: at least a minute, or what was typed when that is less.
+    function timerCommand(min, delta) {
+        const s = Math.round(Math.min(24 * 60, Math.max(Math.min(min, 1), min + delta)) * 60);
+        const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+        return "timer " + [h ? h + "h" : "", m ? m + "m" : "", s % 60 ? s % 60 + "s" : ""].filter(x => x).join(" ");
     }
     // How well a text matches, same steps as AppSearch.score's names.
     function match(text, q) {
@@ -120,7 +166,7 @@ Singleton {
     function results() {
         const q = query.trim().toLowerCase();
         const apps = AppSearch.filter(query);
-        if (q === "") return apps;
+        if (q === "") return idleResults(apps);
         const good = [], loose = [];
         for (const e of apps) {
             const s = AppSearch.score(e, q);
@@ -144,8 +190,10 @@ Singleton {
         case "setting": Config.closeLauncher(); Config.openSettings(r.page); return;
         case "file": Config.closeLauncher(); openFile(r); return;
         }
+        const e = r.kind === "app" ? r.entry : r;
         Config.closeLauncher();
-        r.execute();
+        AppUsage.note(e.id);
+        e.execute();
     }
     // As a double click in DATA, except that a script is shown in its folder: Enter in a search
     // should not run one by accident.

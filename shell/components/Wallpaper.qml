@@ -126,6 +126,22 @@ PanelWindow {
         anchors.bottomMargin: Config.insetBottom + 50
     }
 
+    Loader {   // the optional desktop clock (Settings > Appearance), clear of the rail and bars
+        id: deskClock
+        readonly property string pos: Config.desktopClockPos
+        readonly property string scr: win.screen ? win.screen.name : ""
+        readonly property real insetL: Config.showsBars(scr) ? Config.insetLeft : 0
+        readonly property real insetT: Config.isMainScreen(scr) ? Config.insetTop : 0
+        active: Config.desktopClock
+        x: Math.round(pos === "center" ? insetL + (win.width - insetL - width) / 2 : insetL + 28)
+        y: Math.round(pos === "center" ? (win.height - height) / 2
+                      : pos === "bottomleft" ? win.height - Config.insetBottom - 28 - height : insetT + 28)
+        sourceComponent: DesktopClock {
+            live: !win.covered
+            screenWidth: win.width
+        }
+    }
+
     Item {   // photo frames on this screen (Frames.qml), over the picture, under every window
         anchors.fill: parent
         Repeater {

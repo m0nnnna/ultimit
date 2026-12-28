@@ -442,13 +442,18 @@ Item {
                         model: root.candidates
                         delegate: Rectangle {
                             required property var modelData
+                            required property int index
                             readonly property bool on: root.picked === index
+                            function activate() { root.picked = index; }     // keyboard and gamepad
+                            Keys.onReturnPressed: activate()
+                            Keys.onEnterPressed: activate()
+                            Keys.onSpacePressed: activate()
                             width: parent.width
                             height: 34
                             color: on ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
                                       : (m.containsMouse ? Theme.panel2 : "transparent")
-                            border.color: on ? Theme.accent : Theme.line
-                            border.width: 1
+                            border.color: on || activeFocus ? Theme.accent : Theme.line
+                            border.width: activeFocus ? 2 : 1
                             Row {
                                 anchors.fill: parent
                                 anchors.leftMargin: 10

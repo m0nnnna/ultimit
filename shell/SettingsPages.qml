@@ -6,7 +6,7 @@ import Quickshell
 
 Singleton {
     readonly property var list: [
-        { id: "appearance", n: "Appearance",   file: "AppearancePage.qml",  kw: "theme, skin, wallpaper, background, colours, colors, accent, fonts, effects, animations, glass, cursor, icons, dark mode, light mode, performance" },
+        { id: "appearance", n: "Appearance",   file: "AppearancePage.qml",  kw: "theme, skin, wallpaper, background, desktop clock, colours, colors, accent, fonts, effects, animations, glass, cursor, icons, dark mode, light mode, performance" },
         { id: "rail",       n: "Rail",         file: "RailPage.qml",        kw: "dock, taskbar, panel, pinned apps" },
         { id: "news",       n: "News",         file: "NewsPage.qml",        kw: "ticker, feeds, rss, headlines, weather" },
         { id: "display",    n: "Display",      file: "DisplayPage.qml",     kw: "monitor, screen, resolution, refresh rate, scale, rotation, main display" },

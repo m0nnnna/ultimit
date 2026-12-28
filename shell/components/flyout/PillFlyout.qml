@@ -1,5 +1,5 @@
 // PillFlyout.qml - panel of the bottom bar's pill (Pill.qml): what is playing, with its controls and
-// place in the track, and the timer (Countdown.qml).
+// place in the track, what STORE is installing (StoreJobs.qml), and the timer (Countdown.qml).
 import QtQuick
 import "../.."
 import ".."
@@ -15,18 +15,20 @@ Column {
     FlyHead { visible: root.player !== null; text: "Playing"; detail: root.player ? root.player.identity : "" }
     Item {
         visible: root.player !== null
-        width: parent.width; height: 88
+        width: parent.width; height: Math.max(88, names.height + 40)
         MediaArt { id: art; width: 88; height: 88 }
-        Column {   // names come from the player: PlainText only
+        Column {   // in full, the pill may have cut them; names come from the player: PlainText only
+            id: names
             anchors { left: art.right; leftMargin: Theme.space(3); right: parent.right; top: parent.top }
             spacing: 2
             Text {
-                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; maximumLineCount: 1
+                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; wrapMode: Text.Wrap; maximumLineCount: 4
                 text: root.player ? (root.player.trackTitle || "Unknown title") : ""
                 color: Theme.fg; font.family: Theme.ui; font.pixelSize: Theme.type.title; font.weight: Font.DemiBold
             }
             Text {
-                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; maximumLineCount: 1
+                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; wrapMode: Text.Wrap; maximumLineCount: 3
+                visible: text !== ""
                 text: root.player ? [root.player.trackArtist, root.player.trackAlbum].filter(s => s).join("  ·  ") : ""
                 color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.body
             }
@@ -76,25 +78,55 @@ Column {
         }
     }
 
+    // ---- STORE's running job ----
+    FlyHead { visible: StoreJobs.busy; text: "Store"; detail: StoreJobs.waiting > 0 ? StoreJobs.waiting + " waiting" : "" }
+    Item {
+        visible: StoreJobs.busy
+        width: parent.width; height: Math.max(44, job.height)
+        Column {
+            id: job
+            anchors { left: parent.left; right: openBtn.left; rightMargin: Theme.space(3); verticalCenter: parent.verticalCenter }
+            spacing: 2
+            Text {
+                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; wrapMode: Text.Wrap; maximumLineCount: 3
+                text: StoreJobs.name
+                color: Theme.fg; font.family: Theme.ui; font.pixelSize: Theme.type.title; font.weight: Font.DemiBold
+            }
+            Text {
+                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                text: StoreJobs.msg + (StoreJobs.pct >= 0 ? "  " + StoreJobs.pct + "%" : "")
+                color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.body; font.features: Theme.tnum
+            }
+        }
+        FlyBtn { id: openBtn; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "Open Store"; onClicked: { FlyoutState.close(); StoreJobs.openStore(); } }
+    }
+    Rectangle {
+        visible: StoreJobs.busy
+        width: parent.width; height: 4
+        color: Theme.field
+        Rectangle { height: parent.height; width: parent.width * Math.max(0, StoreJobs.pct) / 100; color: Theme.accent }
+    }
+
     // ---- timer ----
     FlyHead {
         text: "Timer"
-        detail: Countdown.running ? "Ends at " + Countdown.endText : Countdown.paused ? "Paused" : ""
+        detail: Countdown.running ? "Ends at " + Countdown.endText : Countdown.paused ? "Paused" : Countdown.ringing ? "Time's up" : ""
+        detailColor: Countdown.ringing ? Theme.warn : Theme.dim
     }
     Item {
-        visible: Countdown.running || Countdown.paused
+        visible: Countdown.active
         width: parent.width; height: 44
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: Countdown.text
-            color: Countdown.paused ? Theme.dim : Theme.fg
+            color: Countdown.ringing ? Theme.warn : Countdown.paused ? Theme.dim : Theme.fg
             font.family: Theme.display; font.pixelSize: Theme.ds(30); font.features: Theme.tnum
         }
         Row {
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             spacing: Theme.space(2)
             FlyBtn { text: "+1 min"; onClicked: Countdown.add(1) }
-            FlyBtn { text: Countdown.paused ? "Resume" : "Pause"; onClicked: Countdown.togglePause() }
+            FlyBtn { visible: !Countdown.ringing; text: Countdown.paused ? "Resume" : "Pause"; onClicked: Countdown.togglePause() }
             FlyBtn { text: "Stop"; onClicked: Countdown.stop() }
         }
     }
@@ -105,13 +137,13 @@ Column {
         Rectangle { height: parent.height; width: parent.width * Countdown.frac; color: Countdown.paused ? Theme.dim : Theme.accent }
     }
     Chips {
-        visible: !Countdown.running && !Countdown.paused
+        visible: !Countdown.active
         width: parent.width
         options: [1, 3, 5, 10, 15, 20, 30, 45, 60].map(m => ({ id: String(m), label: m + " min" }))
         onPicked: id => Countdown.start(Number(id))
     }
     Text {
-        visible: !Countdown.running && !Countdown.paused
+        visible: !Countdown.active
         width: parent.width; wrapMode: Text.WordWrap
         text: "For any other time, type “timer 25” or “timer 1h 30m” in the launcher."
         color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label

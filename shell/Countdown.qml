@@ -25,7 +25,8 @@ Singleton {
     readonly property string text: fmt(leftSec)
     readonly property string totalText: span(totalMs / 60000)
 
-    readonly property string endText: { const d = new Date(endAt); return ((d.getHours() % 12) || 12) + ":" + String(d.getMinutes()).padStart(2, "0") + (d.getHours() < 12 ? " AM" : " PM"); }
+    readonly property string endText: clock(endAt)
+    function clock(ms) { const d = new Date(ms); return ((d.getHours() % 12) || 12) + ":" + String(d.getMinutes()).padStart(2, "0") + (d.getHours() < 12 ? " AM" : " PM"); }
     function fmt(s) {
         const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, p = n => String(n).padStart(2, "0");
         return h > 0 ? h + ":" + p(m) + ":" + p(s % 60) : m + ":" + p(s % 60);

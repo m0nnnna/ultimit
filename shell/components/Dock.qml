@@ -8,6 +8,7 @@
 // full-width ultimit-* surface that reserves an edge.
 // A fullscreen window covers it, except with the launcher open.
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import ".."
@@ -69,6 +70,7 @@ Scope {
             AppMenuButton {
                 id: menuBtn
                 anchors.verticalCenter: parent.verticalCenter
+                maxWidth: Math.max(160, Math.min(260, Math.round(win.width * 0.16)))   // long names leave the dock its room
                 screenName: root.screenName
             }
         }
@@ -90,15 +92,17 @@ Scope {
         // ---- middle: launcher, pins, other windows ----
         Island {
             id: apps
+            strong: true
             readonly property int others: { RailWindows.tick; return RailWindows.unownedCount; }
             readonly property int cells: 1 + Pins.list.length + others
-            readonly property int fixed: 2 * 6 + 13 + (others > 0 ? 13 : 0)   // side padding, dividers
+            readonly property int homeSep: 17   // the launcher stands apart from the pins
+            readonly property int fixed: 2 * 6 + homeSep + (others > 0 ? 13 : 0)   // side padding, dividers
             // Slots narrow when many apps would run into the side islands.
             readonly property int slot: Math.max(30, Math.min(52, Math.floor((win.width - 2 * win.gap - win.leftMin - win.rightW - 2 * win.gap - fixed) / cells)))
             width: row.width + 12
             x: Math.round(Math.max(win.gap + win.leftMin, Math.min((win.width - width) / 2, win.width - win.gap - win.rightW - width)))
             y: win.height - height - win.gap
-            Behavior on width { NumberAnimation { duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase } }
+            Behavior on width { NumberAnimation { duration: Config.dur(Theme.motion.dock); easing.type: Theme.easeBase } }
 
             HoverHandler { id: hov }
 
@@ -116,14 +120,43 @@ Scope {
                     Accessible.onPressAction: Config.toggleLauncher(root.screenName)
                     Keys.onReturnPressed: Config.toggleLauncher(root.screenName)
                     Keys.onSpacePressed: Config.toggleLauncher(root.screenName)
-                    readonly property real artSize: Math.min(Theme.vista ? 46 : 38, width - 4)
+                    readonly property real artSize: Math.min(Theme.vista ? 46 : 42, width - 4)
+                    readonly property bool lit: win.withLauncher
                     Item {
+                        id: homeArt
                         anchors.centerIn: parent
                         width: home.artSize; height: width
-                        scale: hm.pressed ? Theme.pressScale : (hm.containsMouse ? 1.08 : 1)
+                        scale: hm.pressed ? Theme.pressScale : 1
                         Behavior on scale { NumberAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
+                        transform: Translate {
+                            y: hm.containsMouse && Config.motion ? -3 : 0
+                            Behavior on y { NumberAnimation { duration: Config.dur(Theme.motion.dock); easing.type: Theme.easeBase } }
+                        }
                         VistaOrb { visible: Theme.vista; size: home.artSize; hovered: hm.containsMouse; pressed: hm.pressed || Config.launcherOpen }
-                        Emblem { visible: !Theme.vista; size: home.artSize; color: Theme.fg }
+                        Shape {   // the emblem's frame, cut like the islands
+                            id: frame
+                            visible: !Theme.vista
+                            anchors.fill: parent
+                            preferredRendererType: Shape.CurveRenderer
+                            readonly property real e: homeArt.width - 0.5
+                            readonly property real cut: Math.round(homeArt.width * 0.18)
+                            ShapePath {
+                                strokeWidth: 1
+                                strokeColor: home.lit ? Theme.accent : hm.containsMouse ? Theme.lineStrong : Theme.lineMid
+                                fillColor: home.lit ? Theme.selection : hm.containsMouse ? Theme.press : Theme.hover
+                                Behavior on strokeColor { ColorAnimation { duration: Config.dur(Theme.motion.dock); easing.type: Theme.easeBase } }
+                                Behavior on fillColor { ColorAnimation { duration: Config.dur(Theme.motion.dock); easing.type: Theme.easeBase } }
+                                joinStyle: ShapePath.MiterJoin
+                                startX: 0.5; startY: 0.5
+                                PathLine { x: frame.e - frame.cut; y: 0.5 }
+                                PathLine { x: frame.e; y: 0.5 + frame.cut }
+                                PathLine { x: frame.e; y: frame.e }
+                                PathLine { x: 0.5 + frame.cut; y: frame.e }
+                                PathLine { x: 0.5; y: frame.e - frame.cut }
+                                PathLine { x: 0.5; y: 0.5 }
+                            }
+                        }
+                        Emblem { visible: !Theme.vista; anchors.centerIn: parent; size: Math.round(home.artSize * 0.76); color: home.lit ? Theme.accent : Theme.fg }
                     }
                     Rectangle { anchors.fill: parent; anchors.margins: 3; color: "transparent"; border.width: 1; border.color: Theme.accent; visible: home.activeFocus }
                     MouseArea {
@@ -131,11 +164,14 @@ Scope {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: Config.toggleLauncher(root.screenName)
+                        onEntered: homeTip.restart()
+                        onExited: { homeTip.stop(); WindowUi.hideTip(); }
+                        onClicked: { homeTip.stop(); WindowUi.hideTip(); Config.toggleLauncher(root.screenName); }
                     }
+                    Timer { id: homeTip; interval: 350; onTriggered: if (!Config.launcherOpen) WindowUi.showBarTip("Launcher", home.mapToItem(null, home.width / 2, 0).x, root.screenName) }
                 }
 
-                Item { width: 13; height: Config.dockHeight; Rectangle { anchors.centerIn: parent; width: 1; height: 28; color: Theme.divider } }
+                Item { width: apps.homeSep; height: Config.dockHeight; Rectangle { anchors.centerIn: parent; width: 1; height: 28; color: Theme.line } }
 
                 Repeater {
                     model: Pins.list

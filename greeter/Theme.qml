@@ -12,7 +12,8 @@ import Quickshell
 Singleton {
     id: root
 
-    // One of: "mine", "amber", "silver", "verdant", "sakura", "paper", "void", "frostbite", "blizzard", "vista"
+    // One of: "mine", "amber", "silver", "verdant", "sakura", "paper", "void", "frostbite", "blizzard", "vista",
+    // "obsidian", "ember", "amethyst", "solaris"
     property string skin: {
         const e = Quickshell.env("ULTIMIT_GREETER_SKIN");
         return (e && e in root.skins) ? e : "mine";
@@ -121,6 +122,46 @@ Singleton {
             ok: "#5fe0b0", warn: "#ffcf70", bad: "#ff6b7a",
             shard: "150,185,255", edge: "120,160,255", shade: "0,0,0", hexc: "110,150,230",
             light: false
+        },
+        obsidian: {
+            bg1: "#060708", bg2: "#23292b",
+            panel: [12, 15, 16, 0.82], panel2: [215, 240, 235, .05], rail: [6, 8, 9, 0.88],
+            fg: "#edf1f0", dim: "#8b9795",
+            line: [205, 230, 225, .15], lineStrong: [205, 230, 225, .46],
+            accent: "#8fd6c8", onAccent: "#06110f",
+            ok: "#8fe3b0", warn: "#ffd98f", bad: "#ff8a8a",
+            shard: "214,234,230", edge: "214,240,234", shade: "0,0,0", hexc: "180,220,212",
+            light: false
+        },
+        ember: {
+            bg1: "#0c0605", bg2: "#5a1d0e",
+            panel: [24, 11, 8, 0.82], panel2: [255, 200, 180, .06], rail: [16, 7, 5, 0.88],
+            fg: "#fff1ea", dim: "#cc9c8a",
+            line: [255, 212, 196, .18], lineStrong: [255, 212, 196, .5],
+            accent: "#ff7847", onAccent: "#210a04",
+            ok: "#9be8c0", warn: "#ffd98f", bad: "#ff5c7a",
+            shard: "255,226,212", edge: "255,212,196", shade: "70,14,0", hexc: "255,190,165",
+            light: false
+        },
+        amethyst: {
+            bg1: "#0b0616", bg2: "#43286e",
+            panel: [19, 12, 34, 0.82], panel2: [220, 200, 255, .06], rail: [12, 7, 23, 0.88],
+            fg: "#f5f0ff", dim: "#ab9cc8",
+            line: [222, 206, 255, .18], lineStrong: [222, 206, 255, .5],
+            accent: "#b794ff", onAccent: "#140829",
+            ok: "#8fe3b0", warn: "#ffd98f", bad: "#ff8a8a",
+            shard: "236,226,255", edge: "222,206,255", shade: "30,8,70", hexc: "210,190,255",
+            light: false
+        },
+        solaris: {
+            bg1: "#fffaf0", bg2: "#f0c468",
+            panel: [255, 251, 240, 0.84], panel2: [80, 55, 10, .05], rail: [247, 238, 216, 0.90],
+            fg: "#241a08", dim: "#5f4c2a",
+            line: [70, 48, 10, .16], lineStrong: [70, 48, 10, .5],
+            accent: "#8f5600", onAccent: "#ffffff",
+            ok: "#2f7d32", warn: "#a64b00", bad: "#b3261e",
+            shard: "255,253,244", edge: "120,84,20", shade: "140,100,30", hexc: "100,68,12",
+            light: true
         }
     })
 

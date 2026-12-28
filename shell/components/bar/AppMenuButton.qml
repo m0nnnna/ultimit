@@ -12,9 +12,10 @@ BarButton {
     // title / appId changes re-evaluate through the explicit reads
     readonly property string appName: { if (tl) { tl.title; tl.appId; } return BarUi.nameFor(tl); }
     name: "App menu: " + (appName !== "" ? appName : "Ultimit")
-    tip: ""
+    property real maxWidth: 260
+    tip: Config.dock && label.truncated ? appName : ""   // bottom bar: the whole name when it is cut short
     lit: BarUi.appMenuOpen
-    width: Math.min(260, label.implicitWidth + Theme.space(8))
+    width: Math.min(maxWidth, Math.ceil(label.implicitWidth) + Theme.space(8))
     onClicked: {
         if (tl) BarUi.toggleAppMenu(centerX() - width / 2 + Theme.space(8), screenName);
         else Config.toggleLauncher(screenName);
