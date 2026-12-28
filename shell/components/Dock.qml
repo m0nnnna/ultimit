@@ -6,7 +6,7 @@
 // islands, which gives grown icons room; its input region is only the islands. The space windows
 // keep clear comes from a second, empty surface: the compositor would draw a box shadow round a
 // full-width ultimit-* surface that reserves an edge.
-// Hidden while a fullscreen window covers the screen, except with the launcher open.
+// A fullscreen window covers it, except with the launcher open.
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -36,7 +36,11 @@ Scope {
         id: win
         screen: root.screen
         readonly property bool withLauncher: Config.launcherOpen && Config.isUiScreen(root.screenName)
-        visible: root.shows && (!Config.isRaisedOver(root.screenName) || withLauncher)
+        // Under a fullscreen window it stays mapped, like the rail: the window covers this layer. Never
+        // tie `visible` to that: when a fullscreen window closes, Quickshell would send its icon
+        // position (setRectangle below) again as the bar maps, to a window that is gone, and crash.
+        visible: root.shows
+        readonly property bool inSight: visible && (!Config.isRaisedOver(root.screenName) || withLauncher)
         anchors { left: true; right: true; bottom: true }
         implicitHeight: Config.insetBottom + 24
         exclusionMode: ExclusionMode.Ignore
@@ -74,13 +78,13 @@ Scope {
             x: left.x + left.width + win.gap
             y: win.height - height - win.gap
             room: Math.min(520, apps.x - win.gap - x)
-            live: win.visible
+            live: win.inSight
             screenName: root.screenName
         }
         Binding {   // volume and brightness show in the pill, not in a window of their own
             when: root.main
             target: Osd; property: "pillScreen"
-            value: win.visible ? root.screenName : ""
+            value: win.inSight ? root.screenName : ""
         }
 
         // ---- middle: launcher, pins, other windows ----
