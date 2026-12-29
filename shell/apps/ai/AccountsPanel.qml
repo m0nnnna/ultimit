@@ -136,7 +136,7 @@ Rectangle {
                                         text: (acc.st.checking ? "checking…" : acc.st.loggedIn
                                                ? "signed in" + (acc.st.email ? " as " + acc.st.email : "") + (acc.st.method ? " (" + acc.st.method + ")" : "")
                                                : "not signed in") + "   ·   " + root.host.kindLabel(acc.modelData.provider)
-                                               + (acc.modelData.provider === "antigravity" ? "   ·   helper only"
+                                               + (acc.modelData.provider === "antigravity" ? ""
                                                   : "   ·   " + root.host.tilde(acc.modelData.dir || (acc.modelData.provider === "codex" ? "~/.codex" : "~/.claude")))
                                         color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
                                     }

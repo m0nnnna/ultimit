@@ -15,8 +15,16 @@ def brain_dir(home, sid):
     return os.path.join(home, ".gemini", "antigravity-cli", "brain", sid)
 
 
+def is_crew(u):
+    """A tool call to the app's own MCP server ("ai": the helpers)."""
+    args = u.get("args") or u.get("rawInput") or {}
+    return u.get("name") == "call_mcp_tool" and args.get("ServerName") == "ai"
+
+
 def _tool(u):
     args = u.get("args") or u.get("rawInput") or {}
+    if is_crew(u):
+        return "mcp__ai__" + str(args.get("ToolName") or ""), ""
     if (args.get("TypeName") or "") == "image-generator":
         return "Image", args.get("Prompt") or ""
     kind = u.get("kind") or ""

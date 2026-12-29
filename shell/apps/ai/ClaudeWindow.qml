@@ -2,9 +2,9 @@
 // "This PC" is the built-in project for troubleshooting (the system summary goes with its first
 // message); every other project is a folder Claude works in, with its own account, model and notes.
 // The sidebar shows the account's plan limits; right-click a project, chat, message or the composer
-// for a menu. A chat that is still working keeps running when you switch to another one (the chat
-// list marks it); click the account box to carry on the open chat with another account. A normal xdg
-// toplevel (the compositor draws the frame). Created by ClaudeApp.qml.
+// for a menu. DASHBOARD (Dashboard.qml) shows every live chat and provider. Chats belong to Claude.qml,
+// so a working one keeps running when you switch away or close the window. A normal xdg toplevel
+// (the compositor draws the frame). Created by ClaudeApp.qml.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -67,43 +67,37 @@ FloatingWindow {
         });
     }
 
-    // ---- the chat on screen, and the ones still working in the background ----
-    // Switching chats never stops a turn: a working chat moves to `background` and carries on; it is let
-    // go (its Claude Code stops) once it has nothing left to do. Switching back picks it up live.
-    property ChatSession chat: firstChat
-    property var background: []
-    ChatSession { id: firstChat; onChanged: win.loadChats(); onDone: win.letGo(firstChat) }
-    Component { id: chatC; ChatSession {} }
+    // ---- the chat on screen ----
+    property bool dashboard: false
+    property ChatSession chat: blank        // borrowed from Claude.qml; blank only until the first one
+    ChatSession { id: blank }
     function showChat(pid, cid) {
+        dashboard = false;
         if (cid !== "" && chat.projectId === pid && chat.chatId === cid) return;
         const prev = chat;
-        let next = cid !== "" ? background.find(b => b.projectId === pid && b.chatId === cid) : null;
-        if (next) background = background.filter(b => b !== next);
-        else {
-            next = chatC.createObject(win);
-            next.changed.connect(win.loadChats);
-            next.done.connect(() => win.letGo(next));
-            next.load(pid, cid);
-        }
-        chat = next;
-        if (prev !== next) {
-            if (prev.working) { background = background.concat([prev]); loadChats(); }   // a new chat shows up in the list
-            else dropChat(prev);
-        }
+        chat = Claude.session(pid, cid);
+        Claude.release(prev);
+        convo.stick = true;
+        Qt.callLater(convo.positionViewAtEnd);
     }
-    function dropChat(c) { c.stopProc(); if (c !== firstChat) c.destroy(); }
-    function letGo(c) {
-        if (background.indexOf(c) < 0) return;
-        background = background.filter(b => b !== c);
-        dropChat(c);
-    }
-    // "working" / "needs you" for a chat running in the background, else ""
+    // "working" / "needs you" for a chat that is running, else ""
     function chatState(pid, cid) {
-        const b = background.find(x => x.projectId === pid && x.chatId === cid);
-        return !b ? "" : b.ask !== null ? "needs you" : "working";
+        const c = Claude.find(pid, cid);
+        return c ? c.activity : "";
     }
-    function stopChat(c) { c.stopProc(); c.busy = false; c.ask = null; c.askQueue = []; c.pending = []; }
-
+    // a chat from anywhere (the dashboard)
+    function jumpTo(pid, cid) {
+        if (projectId !== pid) { projectId = pid; chats = []; }
+        showChat(pid, cid);
+        withSysinfo = false;
+        loadChats();
+        input.forceActiveFocus();
+    }
+    // the dashboard's "new chat" on one account
+    function newChatOn(aid) {
+        selectProject(projectId);
+        if (aid) chat.account = aid;
+    }
     // ---- the account the open chat uses ----
     function kindOf(id) { const a = Claude.account(id); return a ? (a.provider || "claude") : "claude"; }
     function kindLabel(k) { return k === "codex" ? "Codex" : k === "antigravity" ? "Antigravity" : "Claude"; }
@@ -137,7 +131,7 @@ FloatingWindow {
     }
     function helperRowMenu(from, h, x, y) {
         popMenu([{ id: "unhelper:" + h.account, label: "Remove " + h.name + " from this chat",
-                   disabled: chat.helperBusy === h.account }], from, x, y, {});
+                   disabled: chat.helpersBusy.indexOf(h.account) >= 0 }], from, x, y, {});
     }
     function useAccount(aid) {
         const c = chat;
@@ -163,7 +157,7 @@ FloatingWindow {
     }
     function loadChats() {
         const pid = projectId;
-        Claude.run(["chats", pid], o => { if (win.projectId === pid) win.chats = o.chats || []; });
+        Claude.run(["chats", pid], o => { if (win && win.projectId === pid) win.chats = o.chats || []; });
     }
     function openChat(c) { showChat(projectId, c.id); withSysinfo = false; input.forceActiveFocus(); }
     function newChat() { showChat(projectId, ""); withSysinfo = projectId === "system"; input.forceActiveFocus(); }
@@ -295,10 +289,13 @@ FloatingWindow {
     // the chat goes to another project; the open one follows it there
     function moveChat(c, to) {
         const from = projectId, open = c.id === chat.chatId;
-        if (open) chat.stopProc();
+        const s = Claude.find(from, c.id);
+        if (s) s.stopProc();
         Claude.run(["chat-move", from, c.id, to], o => {
             if (!o.ok) { if (open) chat.addItem({ k: "note", kind: "error", text: o.err || "Couldn't move the chat." }); return; }
-            if (open) { selectProject(to); showChat(to, c.id); withSysinfo = false; }
+            if (open) selectProject(to);
+            Claude.drop(Claude.find(from, c.id));
+            if (open) jumpTo(to, c.id);
             else loadChats();
         });
     }
@@ -353,7 +350,7 @@ FloatingWindow {
 
     Component.onCompleted: {
         if (Claude.wantProject !== "") { selectProject(Claude.wantProject); Claude.wantProject = ""; }
-        else selectProject("system");
+        else { selectProject("system"); dashboard = Claude.handoff === null && Claude.wantDir === ""; }
         if (Claude.wantDir !== "") takeDir();
         takeHandoff();
     }
@@ -362,17 +359,13 @@ FloatingWindow {
         const h = Claude.handoff;
         Claude.handoff = null;
         if (!h) return;
-        const c = h.chat, prev = chat;
-        projectId = c.projectId;
+        const prev = chat;
+        dashboard = false;
+        projectId = h.chat.projectId;
         withSysinfo = false;
         chats = [];
-        c.changed.connect(win.loadChats);
-        c.done.connect(() => win.letGo(c));
-        chat = c;
-        if (prev !== c) {
-            if (prev.working) background = background.concat([prev]);
-            else dropChat(prev);
-        }
+        chat = h.chat;          // the panel's hold on it comes with it
+        Claude.release(prev);
         if (h.draft !== "") input.text = h.draft;
         loadChats();
         input.forceActiveFocus();
@@ -393,19 +386,20 @@ FloatingWindow {
             win.takeHandoff();
             input.forceActiveFocus();
         }
+        function onListChanged() { win.loadChats(); }
         function onProjectsChanged() { if (!Claude.project(win.projectId)) win.selectProject("system"); }
     }
 
     function doClose() {
         closing = true;
-        for (const b of background) b.stopProc();
-        chat.stopProc(); visible = false; Claude.closeWin();
+        visible = false; Claude.closeWin();     // working chats carry on (Claude.qml)
     }
     onClosed: if (!closing) doClose()
+    Component.onDestruction: Claude.release(chat)
 
     Shortcut { sequences: ["Ctrl+N"]; enabled: win.overlay === ""; onActivated: win.newChat() }
     Shortcut { sequences: ["Ctrl+W", "Ctrl+Q"]; onActivated: win.doClose() }
-    Shortcut { sequences: ["Escape"]; enabled: win.overlay === "" && chat.busy; onActivated: chat.interrupt() }
+    Shortcut { sequences: ["Escape"]; enabled: win.overlay === "" && chat.busy && !win.dashboard; onActivated: chat.interrupt() }
 
     // ================================================================ UI
     Rectangle {
@@ -435,6 +429,12 @@ FloatingWindow {
                         text: Claude.cliVersion !== "" ? "Claude Code " + Claude.cliVersion : (Claude.cliChecked ? "Claude Code not installed" : "")
                         color: Claude.cliVersion !== "" ? Theme.dim : Theme.warn
                         font.family: Theme.ui; font.pixelSize: Theme.type.label
+                    }
+                    ChamferButton {
+                        Layout.fillWidth: true; implicitHeight: 30
+                        text: Claude.workingCount > 0 ? "Dashboard  ·  " + Claude.workingCount + " working" : "Dashboard"
+                        primary: win.dashboard
+                        onClicked: win.dashboard = true
                     }
 
                     // the account this chat uses
@@ -491,7 +491,7 @@ FloatingWindow {
                             SideRow {
                                 id: helperRow
                                 Layout.fillWidth: true
-                                text: helperBox.modelData.name + (chat.helperBusy === helperBox.modelData.account ? "   ·   working" : "")
+                                text: helperBox.modelData.name + (chat.helpersBusy.indexOf(helperBox.modelData.account) >= 0 ? "   ·   working" : "")
                                 sub: win.kindLabel(helperBox.modelData.provider) + " · " + helperBox.modelData.goodAt
                                 onClicked: win.helperRowMenu(helperRow, helperBox.modelData, 0, helperRow.height)
                                 onMenu: (x, y) => win.helperRowMenu(helperRow, helperBox.modelData, x, y)
@@ -551,7 +551,7 @@ FloatingWindow {
                             sub: (running !== "" ? running + " · " : "") + win.when(modelData.updated)
                                  + (modelData.account && modelData.account !== win.proj.account
                                     ? " · " + (Claude.accountName(modelData.account) || "removed account") : "")
-                            selected: modelData.id === chat.chatId
+                            selected: !win.dashboard && modelData.id === chat.chatId
                             actions: true
                             onClicked: win.openChat(modelData)
                             onRename: { win.target = modelData; win.overlay = "rename"; }
@@ -579,11 +579,16 @@ FloatingWindow {
                     active: !win.ready
                     sourceComponent: Setup { onAccounts: win.overlay = "accounts" }
                 }
+                Loader {
+                    anchors.fill: parent
+                    active: win.ready && win.dashboard
+                    sourceComponent: Dashboard { host: win }
+                }
 
                 ColumnLayout {
                     anchors.fill: parent
                     spacing: 0
-                    visible: win.ready
+                    visible: win.ready && !win.dashboard
 
                     // header: project, folder, account, model, permissions
                     Rectangle {
@@ -669,6 +674,12 @@ FloatingWindow {
                                         interval: 400; repeat: true; running: chat.busy
                                         onTriggered: s = s.length >= 3 ? "" : s + "."
                                     }
+                                }
+                                Text {
+                                    visible: chat.tasks.length > 0
+                                    width: parent.width; wrapMode: Text.Wrap
+                                    text: ("Agents in the background: " + chat.tasks.map(t => t.name || t.type).join("  ·  ")).toUpperCase()
+                                    color: Theme.accent; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                                 }
                             }
                         }
@@ -930,6 +941,7 @@ FloatingWindow {
                                 color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                             }
                             ChamferButton { implicitHeight: 28; text: "Stop"; visible: chat.busy; onClicked: chat.interrupt() }
+                            ChamferButton { implicitHeight: 28; text: "Stop agents"; visible: !chat.busy && chat.tasks.length > 0; onClicked: chat.stop() }
                             ChamferButton { implicitHeight: 28; text: "Send"; primary: win.canSend; onClicked: win.sendNow() }
                         }
                     }
@@ -995,12 +1007,18 @@ FloatingWindow {
                             text: win.overlay === "rename" ? "Rename" : "Remove"; primary: true
                             onClicked: {
                                 const c = win.target;
+                                const title = nameEntry.text;
                                 if (win.overlay === "rename")
-                                    Claude.run(["chat-rename", win.projectId, c.id, nameEntry.text], () => win.loadChats());
+                                    Claude.run(["chat-rename", win.projectId, c.id, title], o => {
+                                        const s = Claude.find(win.projectId, c.id);
+                                        if (s) s.meta = Object.assign({}, s.meta, { title: title });
+                                        win.loadChats();
+                                    });
                                 else {
-                                    const b = win.background.find(x => x.projectId === win.projectId && x.chatId === c.id);
-                                    if (b) { win.stopChat(b); win.letGo(b); }
-                                    if (chat.chatId === c.id) { win.stopChat(chat); win.newChat(); }
+                                    const s = Claude.find(win.projectId, c.id);
+                                    if (s) s.stop();
+                                    if (chat.chatId === c.id) win.newChat();
+                                    Claude.drop(s);
                                     Claude.run(["chat-remove", win.projectId, c.id], () => win.loadChats());
                                 }
                                 win.overlay = "";

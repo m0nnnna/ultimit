@@ -74,6 +74,13 @@ class ClaudeHelper(unittest.TestCase):
         return ev
 
     # ---- accounts
+    def test_recent_lists_chats_across_projects(self):
+        os.makedirs(os.path.join(self.env["ULTIMIT_CLAUDE_HOME"], "chats", "system"))
+        with open(os.path.join(self.env["ULTIMIT_CLAUDE_HOME"], "chats", "system", "a.json"), "w") as f:
+            json.dump({"id": "a", "title": "Hi", "updated": 1}, f)
+        chats = self.j("recent")["chats"]
+        self.assertEqual([(c["project"], c["meta"]["id"]) for c in chats], [("system", "a")])
+
     def test_accounts_get_their_own_private_dirs(self):
         a = self.j("account-add", "Work stuff")["account"]
         b = self.j("account-add", "Work stuff")["account"]

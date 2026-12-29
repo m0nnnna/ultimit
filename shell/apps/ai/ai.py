@@ -128,7 +128,6 @@ PROVIDERS = ("claude", "codex", "antigravity")
 GOOD_AT = {"claude": "architecture, systems code, debugging, long multi-file changes",
            "codex": "visual design, art, UI look and styling, images", "antigravity": agy.GOOD_AT}
 DEFAULT_NAME = {"claude": "My Claude Code", "codex": "My Codex", "antigravity": agy.DEFAULT_NAME}
-HELPER_ONLY = "Antigravity can only be a helper"
 PERM_MODES = ("default", "acceptEdits", "plan", "auto", "bypassPermissions")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_EFFORT = "medium"   # the chat's own effort; subagents set theirs in SUBAGENTS
@@ -163,7 +162,7 @@ def load_json(p, default):
 
 def save_json(p, o):
     os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
-    tmp = p + ".tmp"
+    tmp = "%s.%d.tmp" % (p, threading.get_ident())      # helpers finish on threads of their own
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(o, f, ensure_ascii=False, indent=1)
     os.replace(tmp, p)
@@ -297,8 +296,11 @@ def find_codex():
     w = shutil.which("codex")
     if w:
         return w
-    c = os.path.join(HOME, ".local", "bin", "codex")
-    return c if os.access(c, os.X_OK) else ""
+    # the user's own install first, then the one the ChatGPT desktop app ships
+    for c in (os.path.join(HOME, ".local", "bin", "codex"), "/usr/lib/chatgpt/resources/codex"):
+        if os.access(c, os.X_OK):
+            return c
+    return ""
 
 
 def find_agy():
@@ -822,8 +824,6 @@ def cmd_project_save(o):
     pid = o.get("id") or ""
     if o.get("effort") and o["effort"] not in EFFORTS:
         return {"ok": False, "err": "Unknown effort level"}
-    if o.get("account") and provider(account(o["account"])) == "antigravity":
-        return {"ok": False, "err": HELPER_ONLY}
     if "art" in o and agy.safe_art(o.get("art")) is None:
         return {"ok": False, "err": "The art folder must be inside the project folder"}
     if pid == SYSTEM_ID:
@@ -890,6 +890,16 @@ def cmd_chats(pid):
                 res.append(m)
     res.sort(key=lambda m: m.get("updated", 0), reverse=True)
     return {"ok": True, "chats": res}
+
+
+def cmd_recent(limit=20):
+    """The latest chats across all projects, for the dashboard."""
+    res = []
+    for p in projects():
+        for m in cmd_chats(p["id"])["chats"]:
+            res.append({"project": p["id"], "projectName": p["name"], "meta": m})
+    res.sort(key=lambda c: c["meta"].get("updated", 0), reverse=True)
+    return {"ok": True, "chats": res[:limit]}
 
 
 def read_items(pid, cid):
@@ -992,8 +1002,6 @@ def cmd_chat_account(pid, cid, aid):
     new, old = account(aid), account(m.get("account", ""))
     if not new:
         return {"ok": False, "err": "No such account"}
-    if provider(new) == "antigravity":
-        return {"ok": False, "err": HELPER_ONLY}
     if old and provider(old) != provider(new):
         return {"ok": False, "err": "A chat can only move between accounts of the same kind"}
     sid = m.get("session") or ""
@@ -1294,7 +1302,7 @@ def sysinfo():
     return text
 
 
-ULTIMIT_PROMPT = """This session runs in the Claude app built into Ultimit (its window is titled CLAUDE). Ultimit is a gaming-first Linux \
+ULTIMIT_PROMPT = """This session runs in the AI app built into Ultimit (its window is titled AI). Ultimit is a gaming-first Linux \
 desktop on Ubuntu 26.04 LTS: its own Wayland compositor (wlroots) and a Quickshell (QML) desktop shell, installed in \
 /opt/ultimit (source: https://github.com/m0nnnna/ultimit). Its native apps (DATA files, MEMO text, IMAGE, SETTINGS, \
 STORE, FIREWALL, DISKS, BROADCAST) are QML in /opt/ultimit/shell/apps with Python helpers.
@@ -1351,11 +1359,12 @@ It is costly; use it rarely.
 - Keep your own replies short and don't restate what the person can already see."""
 
 
-LEAD_PROMPT = """You are the lead in this chat, with helpers you can hand work to (tools list_helpers and ask_helper):
+LEAD_PROMPT = """You are the lead in this chat, with helpers you can hand work to (tools list_helpers, ask_helper and ask_helpers):
 {helpers}
 Hand a part of the work to a helper when that part is what the helper is better at, not to save your own usage. \
 When the person names a helper ("have Codex do the design"), use that helper. Helpers cannot see this chat: give each \
-task the goal, the files involved and what done looks like. One helper at a time. Check a helper's result before you \
+task the goal, the files involved and what done looks like. Different helpers can work at the same time (ask_helpers): give them parts \
+that do not touch the same files. Check a helper's result before you \
 tell the person the work is done."""
 
 
@@ -1459,12 +1468,11 @@ class Session:
         self.child = None
         self.busy = False
         self.cost_seen = 0.0      # total_cost_usd is a running total for this Claude Code process
-        self.crew_lock = threading.Lock()   # one helper at a time
+        self.helper_locks = {}    # account id -> Lock: one task at a time per helper, different helpers side by side
+        self.tasks = []           # the CLI's background agents still running
         self.helper_procs = {}    # account id -> (Popen, event queue)
         self.helper_asks = {}     # an ask's rid -> the helper it came from
-        self.helper_busy = ""     # the helper working right now
-        self.helper_stopped = False
-        self.helper_stop_t = 0.0
+        self.helpers_busy = {}    # account id -> when Stop was pressed for it (0: not)
         self.crew_sock = ""
 
     # -- the crew: helpers the lead can hand work to
@@ -1572,8 +1580,8 @@ class Session:
                 pass
 
     def ask_helper(self, aid, task):
-        """Run one task on helper aid (one at a time) and return (ok, its final answer or what went wrong)."""
-        with self.crew_lock:
+        """Run one task on helper aid and return (ok, its final answer or what went wrong)."""
+        with self.helper_locks.setdefault(aid, threading.Lock()):
             if not any(h["account"] == aid for h in self.meta.get("helpers") or []) or not account(aid):
                 return False, "No helper '%s' in this chat." % aid
             name = account(aid).get("name", aid)
@@ -1583,14 +1591,14 @@ class Session:
             self.record({"k": "helper", "by": aid, "name": name, "task": task})
             p, q = self.helper_proc(aid)
             self.to_helper(aid, {"op": "send", "text": task})
-            self.helper_busy, self.helper_stopped = aid, False     # before the window hears of it: Stop goes there
+            self.helpers_busy[aid] = 0      # before the window hears of it: Stop goes there
             self.emit({"ev": "helper_start", "helper": aid, "name": name, "task": task})
             last, ok, err = "", False, ""
             while True:
                 try:
                     e = q.get(timeout=1)
                 except queue.Empty:
-                    if self.helper_stopped and time.time() - self.helper_stop_t > HELPER_STOP_WAIT:
+                    if self.helpers_busy.get(aid) and time.time() - self.helpers_busy[aid] > HELPER_STOP_WAIT:
                         p.terminate()       # it didn't stop when asked: end it (its CLI goes with it)
                         self.drop_helper(aid)
                         break
@@ -1615,8 +1623,7 @@ class Session:
                 if ev == "ask":
                     self.helper_asks[e.get("rid", "")] = aid
                 self.emit(dict(e, helper=aid))
-            self.helper_busy = ""
-            if self.helper_stopped:
+            if self.helpers_busy.pop(aid, 0):
                 ok, text = False, "Interrupted by the user."
             elif ok:
                 text = last if len(last) <= HELPER_CLIP else last[:HELPER_CLIP] + "\n[…clipped]"
@@ -1785,7 +1792,7 @@ class Session:
             if always and req.get("permission_suggestions"):
                 resp["updatedPermissions"] = req["permission_suggestions"]
         else:
-            resp = {"behavior": "deny", "message": "The person declined this in the CLAUDE window."}
+            resp = {"behavior": "deny", "message": "The person declined this in the AI window."}
         self.write({"type": "control_response",
                     "response": {"subtype": "success", "request_id": rid, "response": resp}})
         self.record({"k": "note", "text": ("Allowed" + (" (always)" if always and allow else "") if allow else "Declined")
@@ -1799,12 +1806,19 @@ class Session:
         if t == "system":
             st = m.get("subtype")
             if st == "init":
+                if not self.busy:       # Claude Code starts a turn by itself when a background agent finishes
+                    self.busy = True
+                    self.emit({"ev": "turn"})
                 if m.get("session_id") and m["session_id"] != self.meta.get("session"):
                     self.meta["session"] = m["session_id"]
                     if self.meta.get("title"):
                         self.save_meta()
                 self.emit({"ev": "init", "session": m.get("session_id", ""), "model": m.get("model", ""),
                            "mode": m.get("permissionMode", ""), "version": m.get("claude_code_version", "")})
+            elif st == "background_tasks_changed":      # the whole list of agents still running
+                self.tasks = [{"id": x.get("task_id", ""), "type": x.get("subagent_type") or x.get("task_type", ""),
+                               "name": x.get("description") or ""} for x in m.get("tasks") or []]
+                self.emit({"ev": "tasks", "tasks": self.tasks})
             elif st == "status" and m.get("status") == "compacting":
                 self.emit({"ev": "status", "text": "Compacting the conversation"})
             elif st == "compact_boundary":
@@ -1868,7 +1882,7 @@ class Session:
                            "questions": questions_of(r)})
             else:
                 self.write({"type": "control_response", "response": {"subtype": "error", "request_id": rid,
-                                                                     "error": "Not supported by CLAUDE"}})
+                                                                     "error": "Not supported by AI"}})
         elif t == "rate_limit_event":
             r = m.get("rate_limit_info") or {}
             u = plan_usage(r)
@@ -1957,9 +1971,10 @@ class Session:
                 self.permit(c.get("rid", ""), bool(c.get("allow")), bool(c.get("always")), c.get("answers"))
             elif op == "crew":
                 self.set_crew(c.get("helpers") or [])
-            elif op == "interrupt" and self.helper_busy:     # Stop while a helper works stops the helper
-                self.helper_stopped, self.helper_stop_t = True, time.time()
-                self.to_helper(self.helper_busy, {"op": "interrupt"})
+            elif op == "interrupt" and self.helpers_busy:    # Stop while helpers work stops them
+                for aid in list(self.helpers_busy):
+                    self.helpers_busy[aid] = time.time()
+                    self.to_helper(aid, {"op": "interrupt"})
             elif op == "interrupt":
                 self.interrupt()
             elif op == "close":
@@ -2190,8 +2205,8 @@ class CodexSession(Session):
 
 
 class AgySession(CodexSession):
-    """A helper on Google Antigravity: `agy acp` (ACP, JSON-RPC 2.0 over stdio), the same events to the window
-    as Session. Helper only: it gets no crew tools. meta["session"] is the ACP session id (Antigravity's
+    """A chat (lead or helper) on Google Antigravity: `agy acp` (ACP, JSON-RPC 2.0 over stdio), the same events to
+    the window as Session. A lead gets the crew tools as an ACP MCP server. meta["session"] is the ACP session id (Antigravity's
     conversation). Every edit and command it wants comes to the window as an ask; image generation doesn't ask,
     and the images it makes (in its own brain dir) are copied into the project's art folder after each turn."""
 
@@ -2201,21 +2216,19 @@ class AgySession(CodexSession):
         self.write({"jsonrpc": "2.0", "id": self.rpc_id, "method": method, "params": params})
 
     def start(self):
-        if not self.helper:
-            self.emit({"ev": "exit", "code": -1, "err": HELPER_ONLY})
-            return False
         b = find_agy()
         if not b:
             self.emit({"ev": "exit", "code": -1, "err": "Antigravity is not installed"})
             return False
         if not self.acc:
-            self.emit({"ev": "exit", "code": -1, "err": "This helper's account is gone"})
+            self.emit({"ev": "exit", "code": -1, "err": "This chat's account is gone; pick an account for the project"})
             return False
         self.perm = self.proj.get("perm") or "default"
         self.cwd = self.proj["dir"] if os.path.isdir(self.proj["dir"]) else HOME
         self.art_rel = self.proj.get("art") or "art"
         self.art = os.path.join(self.cwd, self.art_rel)
         self.text = ""
+        self.open_crew()
         try:
             self.child = subprocess.Popen([b, "acp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                           cwd=self.cwd, env=account_env(None), start_new_session=True)
@@ -2228,22 +2241,32 @@ class AgySession(CodexSession):
         self.call("initialize", {"protocolVersion": 1, "clientCapabilities": {
             "fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}}, self.on_init)
         self.emit({"ev": "started", "chat": self.cid, "meta": self.meta, "cwd": self.cwd,
-                   "account": self.acc.get("name", ""), "perm": self.perm, "crew": []})
+                   "account": self.acc.get("name", ""), "perm": self.perm, "crew": self.crew() if not self.helper else []})
         return True
 
     def on_init(self, res, err):
         if err:
             return self.fail(err.get("message") or "Antigravity did not start")
-        params = {"cwd": self.cwd, "mcpServers": []}
+        params = self.session_params()
         if self.meta.get("session"):
             self.call("session/resume", dict(params, sessionId=self.meta["session"]), self.on_resume)
         else:
             self.call("session/new", params, self.on_thread)
 
+    def session_params(self):
+        """session/new and resume: the folder, and for a lead its crew tools and the app's prompt."""
+        spec = self.crew_spec()
+        if not spec:
+            return {"cwd": self.cwd, "mcpServers": []}
+        server = dict(spec, env=[{"name": k, "value": v} for k, v in spec["env"].items()])     # ACP wants a list
+        prompt = system_prompt(self.proj, subagents=False, crew=self.lead_crew())
+        prompt += "\n\nImages you generate are copied into %s/ in the project folder after your turn." % self.art_rel
+        return {"cwd": self.cwd, "mcpServers": [server], "_meta": {"antigravity": {"systemPrompt": {"append": prompt}}}}
+
     def on_resume(self, res, err):
         if err and "auth" not in (err.get("message") or "").lower():
             self.emit({"ev": "note", "kind": "info", "text": "Antigravity no longer has this chat's earlier turns; it carries on without them."})
-            self.call("session/new", {"cwd": self.cwd, "mcpServers": []}, self.on_thread)
+            self.call("session/new", self.session_params(), self.on_thread)
             return
         self.on_thread(dict(res or {}, sessionId=(res or {}).get("sessionId") or self.meta["session"]), err)
 
@@ -2266,7 +2289,7 @@ class AgySession(CodexSession):
             ready()
 
     def deliver(self, body, blocks, paths):
-        lead_in = "Save the images you make for this in %s/ (in the project folder).\n\n" % self.art_rel
+        lead_in = "Save the images you make for this in %s/ (in the project folder).\n\n" % self.art_rel if self.helper else ""
         inp = [{"type": "text", "text": lead_in + body}]
         for b in blocks:
             src = b.get("source") or {}
@@ -2302,6 +2325,8 @@ class AgySession(CodexSession):
         text = (err or {}).get("message") or ("Interrupted" if stop == "cancelled" else stop) if failed else ""
         if failed:
             self.record({"k": "note", "text": text, "kind": "error"})
+        if self.meta.get("title"):
+            self.save_meta()
         self.emit({"ev": "result", "usage": self.meta.get("usage"), "context": self.meta.get("context"), "error": failed,
                    "cost": None, "turns": None, "ms": int((time.time() - self.t0) * 1000), "text": text, "denied": 0})
 
@@ -2380,6 +2405,11 @@ class AgySession(CodexSession):
         if "id" in m:                                        # Antigravity asks us something
             if meth == "session/request_permission":
                 rid = "ag_%s_%s" % (m["id"], secrets.token_hex(3))
+                if agy.is_crew(p.get("toolCall") or {}):        # our own crew tools: no need to ask
+                    opt = agy.reply_of(p.get("options"), True, False)
+                    self.write({"jsonrpc": "2.0", "id": m["id"],
+                                "result": {"outcome": {"outcome": "selected", "optionId": opt}}})
+                    return
                 ask = agy.ask_of(rid, p)
                 self.asks[rid] = {"id": m["id"], "options": p.get("options") or [], "tool": ask["tool"], "summary": ask["summary"]}
                 self.emit(ask)
@@ -2388,6 +2418,9 @@ class AgySession(CodexSession):
             return
         if meth != "session/update":
             return
+        u = p.get("update") or {}
+        if u.get("sessionUpdate") == "usage_update" and isinstance(u.get("used"), int) and isinstance(u.get("size"), int):
+            self.meta["context"] = {"used": u["used"], "window": u["size"], "compactAt": u["size"]}
         for e in agy.map_update(p.get("update") or {}):
             if e["ev"] == "delta":
                 self.text += e["text"]
@@ -2397,7 +2430,7 @@ class AgySession(CodexSession):
 
 
 def make_session(pid, cid, aid="", helper=""):
-    """The chat's session: a CodexSession when its account is a Codex one. helper: run as that helper."""
+    """The chat's session, by its account's provider. helper: run as that helper."""
     proj = project(pid)
     acc = account(helper) if helper else None
     if proj and not helper:
@@ -2406,11 +2439,7 @@ def make_session(pid, cid, aid="", helper=""):
         else:
             m = load_json(chat_meta_path(pid, safe_id(cid)), None) or {}
             acc = account(m.get("account", ""))
-    if provider(acc) == "antigravity":
-        if not helper:
-            raise ValueError(HELPER_ONLY)
-        return AgySession(pid, cid, aid, helper)
-    return (CodexSession if provider(acc) == "codex" else Session)(pid, cid, aid, helper)
+    return {"codex": CodexSession, "antigravity": AgySession}.get(provider(acc), Session)(pid, cid, aid, helper)
 
 
 # ---------------------------------------------------------------------------------------- main
@@ -2451,6 +2480,8 @@ def main(argv):
             out(cmd_project_save(json.loads(sys.stdin.readline() or "{}")))
         elif c == "project-remove":
             out(cmd_project_remove(a[0]))
+        elif c == "recent":
+            out(cmd_recent())
         elif c == "chats":
             out(cmd_chats(a[0]))
         elif c == "chat":

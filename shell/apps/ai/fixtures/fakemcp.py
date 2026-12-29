@@ -48,6 +48,9 @@ def lead_reply(server, text):
     if w[0] in ("delegate", "delegate-twice") and len(w) > 1 and server:
         n = 2 if w[0] == "delegate-twice" else 1
         return ["helper said: " + t for t in call(server, [("ask_helper", {"helper": w[1], "task": w[2] if len(w) > 2 else ""})] * n)]
+    if w[0] == "delegate-all" and len(w) > 1 and server:      # delegate-all <id>,<id> <task>
+        tasks = [{"helper": h, "task": w[2] if len(w) > 2 else ""} for h in w[1].split(",")]
+        return ["helpers said: " + call(server, [("ask_helpers", {"tasks": tasks})])[0]]
     if "prompt?" in text:      # what this lead was told: lead=<told it leads> text=<the message as it arrived>
         return None
     if text.strip() == "helpers?" and server:

@@ -31,20 +31,13 @@ PanelWindow {
     property ChatSession chat: null
     readonly property bool canSend: ready && chat !== null && !chat.busy && !chat.loading && input.text.trim() !== ""
 
-    // Its chats live in `keep`, not in the views, so EXPAND can hand one over (the panel itself is kept once
-    // made, see ClaudeApp.qml; the full window lets a handed-over chat go when it is done with it).
-    Item { id: keep; visible: false }
-    Component { id: chatC; ChatSession {} }
-    function fresh() {
-        const c = chatC.createObject(keep);
-        c.done.connect(() => Claude.maybeQuit());
-        c.load(projectId, "");
-        chat = c;
-    }
+    // Its chats are Claude.qml's: NEW or hiding the panel leaves a working one running, and EXPAND
+    // hands this one (and the hold on it) to the full window.
+    function fresh() { chat = Claude.session(projectId, ""); }
     function newChat() {
         const prev = chat;
         fresh();
-        if (prev) { prev.stopProc(); prev.destroy(); }
+        Claude.release(prev);
         input.forceActiveFocus();
     }
     function pickProject(id) { if (id === projectId) return; projectId = id; newChat(); }
@@ -61,9 +54,6 @@ PanelWindow {
         chat.send(input.text, projectId === "system" && chat.items.count === 0, []);
         input.text = "";
     }
-    readonly property bool working: chat !== null && chat.working
-    onWorkingChanged: Claude.miniWorking = working
-
     Component.onCompleted: fresh()
     onVisibleChanged: if (visible) input.forceActiveFocus()
     Connections {

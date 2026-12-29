@@ -1,19 +1,20 @@
-// ChatSession.qml - the chat on screen in a ClaudeWindow: its history (items), and while Claude works,
-// the running `ai.py session` (Claude Code in stream-json mode) with what it streams back.
-// load(project, chat) shows a chat ("" = a new one); send() starts or resumes Claude Code as needed.
-// The window keeps one per chat it has open or that is still working: switching chats leaves a
-// working one running (working); it says done() once it has nothing left to do, and is then let go.
+// ChatSession.qml - one chat: its history (items), and while the AI works, the running `ai.py session`
+// with what it streams back. load(project, chat) shows a chat ("" = a new one); send() starts or
+// resumes the CLI as needed. Claude.qml owns the sessions, not the windows: a window only borrows one
+// (Claude.session / release), so switching chats or closing the window never stops a working chat.
 import QtQuick
 import Quickshell
 import Quickshell.Io
 
-Item {
+Scope {
     id: root
 
     property string projectId: ""
     property string chatId: ""          // "" = a new chat, not saved until its first message
     property var meta: ({})             // { title, account, session, ... } from ai.py
     property bool loading: false
+    property string firstText: ""       // names a new chat until ai.py's title arrives
+    readonly property string title: (meta && meta.title) || firstText
     property bool busy: false           // a turn is running
     property bool live: proc !== null   // Claude Code is running for this chat
     property string liveText: ""        // the reply as it streams in
@@ -33,13 +34,23 @@ Item {
     property string account: ""         // a new chat: the account it starts with ("" = the project's)
     property var crew: []               // the helpers: [{ account, name, provider, goodAt }]
     property var crewWanted: null       // helpers picked before the chat's process was up: sent once it is
-    property string helperBusy: ""      // the helper working right now (its account id)
+    property var helpersBusy: []        // the helpers working right now (account ids)
+    property var tasks: []              // background agents the lead started: [{ id, type, name }]
+    property int views: 0               // how many windows / panels show this chat (Claude.qml)
     // a turn running, a question waiting, or a message on its way: closing this would lose something
-    readonly property bool working: busy || ask !== null || pending.length > 0
+    readonly property bool working: busy || ask !== null || pending.length > 0 || tasks.length > 0 || helpersBusy.length > 0
+    readonly property string activity: ask !== null ? "needs you" : working ? "working" : ""
+    readonly property bool unseen: views <= 0 || (Claude.ids.length === 0 && !Claude.miniShown)
+    onAskChanged: if (ask !== null && unseen) notify("Needs your answer")
+    onWorkingChanged: if (!working && unseen) notify("Finished")
+    function notify(what) {
+        Quickshell.execDetached(["notify-send", "-a", "AI", "--", what, title || "A chat"]);
+    }
+    // an idle chat nobody looks at is let go after a while (its CLI process with it); it resumes on open
+    Timer { interval: 5 * 60000; running: root.views <= 0 && !root.working; onTriggered: Claude.drop(root) }
 
     readonly property alias items: itemModel
     signal changed()                    // the chat list should reload (a new chat was saved, a title set)
-    signal done()                       // nothing running or waiting any more
 
     ListModel { id: itemModel }
 
@@ -62,8 +73,11 @@ Item {
     function setFolded(h, fold) {
         itemModel.setProperty(h, "collapsed", fold);
         const by = itemModel.get(h).by;
-        for (let i = h + 1; i < itemModel.count && itemModel.get(i).by === by && itemModel.get(i).k !== "helper"; i++)
+        for (let i = h + 1; i < itemModel.count; i++) {   // helpers work side by side: their items interleave
+            if (itemModel.get(i).by !== by) continue;
+            if (itemModel.get(i).k === "helper") break;
             itemModel.setProperty(i, "hidden", fold);
+        }
     }
     function toggleHelper(h) { if (h >= 0 && h < itemModel.count && itemModel.get(h).k === "helper") setFolded(h, !itemModel.get(h).collapsed); }
     function crewFromMeta(m) {
@@ -92,7 +106,7 @@ Item {
         stopProc();
         projectId = pid; chatId = cid || ""; meta = ({}); itemModel.clear();
         liveText = ""; statusText = ""; info = ""; limit = ""; modelName = ""; ask = null; askQueue = [];
-        usage = null; context = null; compactions = 0; crewWanted = null; helperBusy = "";
+        usage = null; context = null; compactions = 0; crewWanted = null; helpersBusy = []; tasks = [];
         const pr = Claude.project(pid);
         crew = cid ? [] : crewFromMeta({ helpers: ((pr || {}).helpers || []).map(a => ({ account: a })) });
         busy = false; thinking = false; sysinfoUsed = false; pending = [];
@@ -121,6 +135,7 @@ Item {
         text = text.trim();
         images = images || [];
         if (text === "" && images.length === 0) return;
+        if (firstText === "") firstText = text.replace(/\s+/g, " ").slice(0, 60);
         addItem({ k: "user", text: text, sysinfo: withSysinfo, images: images });
         if (withSysinfo) sysinfoUsed = true;
         busy = true; info = ""; statusText = ""; liveText = "";
@@ -142,6 +157,12 @@ Item {
         nextAsk();
     }
     function nextAsk() { ask = askQueue.length ? askQueue[0] : null; askQueue = askQueue.slice(1); }
+    // STOP: end the CLI and anything it has running; the next message resumes the chat
+    function stop() {
+        stopProc();
+        busy = false; thinking = false; statusText = ""; liveText = ""; ask = null; askQueue = []; pending = [];
+        helpersBusy = []; tasks = [];
+    }
     function stopProc() {
         if (!proc) return;
         proc.write(JSON.stringify({ op: "close" }) + "\n");
@@ -185,19 +206,27 @@ Item {
             if (crewWanted !== null) { proc.write(JSON.stringify({ op: "crew", helpers: crewWanted }) + "\n"); crewWanted = null; }
             for (const c of pending) proc.write(c + "\n");
             pending = [];
+            root.changed();
             break;
         case "crew":
             crew = o.crew || [];
             break;
         case "helper_start":
             liveText = ""; thinking = false;
-            helperBusy = o.helper;
+            helpersBusy = helpersBusy.filter(a => a !== o.helper).concat([o.helper]);
             statusText = o.name + " is working";
             addItem({ k: "helper", by: o.helper, name: o.name, text: o.task, status: "run" });
             break;
         case "helper_done":
-            helperBusy = ""; statusText = "";
+            helpersBusy = helpersBusy.filter(a => a !== o.helper);
+            if (helpersBusy.length === 0) statusText = "";
             helperDone(o.helper, o.error, o.text);
+            break;
+        case "turn":                     // the lead started a turn by itself (a background agent finished)
+            busy = true; info = "";
+            break;
+        case "tasks":
+            tasks = o.tasks || [];
             break;
         case "init":
             modelName = o.model || "";
@@ -253,7 +282,6 @@ Item {
             if (o.denied) parts.push(o.denied + " declined");
             info = parts.join(" · ");
             root.changed();
-            if (!ask && pending.length === 0) root.done();
             break;
         }
         case "compacted":
@@ -265,10 +293,9 @@ Item {
             break;
         case "exit":
             if (o.code !== 0 && (o.err || o.code === -1)) addItem({ k: "note", kind: "error", text: o.err || "Claude Code stopped." });
-            busy = false; thinking = false; liveText = ""; ask = null; askQueue = []; helperBusy = "";
+            busy = false; thinking = false; liveText = ""; ask = null; askQueue = []; helpersBusy = []; tasks = []; pending = [];
             proc = null;
             root.changed();
-            root.done();
             break;
         }
     }

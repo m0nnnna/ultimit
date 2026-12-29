@@ -60,16 +60,18 @@ class AgyAccounts(AgyHelper):
         self.assertEqual(st[acc["id"]]["goodAt"], agy.GOOD_AT)
         self.assertEqual(self.j("cli")["agy"], {"path": FAKE_AGY, "version": "1.6.1"})
 
-    def test_agy_cannot_lead(self):
+    def test_agy_can_lead(self):
         lead, pics = self.add_logged_in("Work"), self.add_agy()
-        r = self.j("project-save", stdin=json.dumps({"name": "G", "dir": self.proj_dir, "account": pics["id"]}))
-        self.assertEqual(r, {"ok": False, "err": "Antigravity can only be a helper"})
-        pid = self.project(lead, [pics])
-        ev = self.events("session", pid, "new", pics["id"], stdin="")
-        self.assertEqual(ev[-1]["ev"], "exit")
-        self.assertEqual(ev[-1]["err"], "Antigravity can only be a helper")
-        chat = self.started(self.session(pid, "new", {"op": "send", "text": "hi"}))["chat"]
-        self.assertEqual(self.j("chat-account", pid, chat, pics["id"]), {"ok": False, "err": "Antigravity can only be a helper"})
+        pid = self.project(pics, [lead])
+        ev = self.session(pid, "new", {"op": "send", "text": "prompt?"})
+        st = self.started(ev)
+        self.assertEqual([h["account"] for h in st["crew"]], [lead["id"]])
+        self.assertIn("lead=True", self.lead_texts(ev))
+        ev = self.session(pid, st["chat"], {"op": "send", "text": "delegate %s check the build" % lead["id"]})
+        self.assertFalse([e for e in ev if e["ev"] == "ask"], ev)     # its own crew tools are allowed
+        self.assertIn("mcp__ai__ask_helper", [e["name"] for e in ev if e["ev"] == "tool"])
+        self.assertTrue(any(t.startswith("helper said: config=") for t in self.lead_texts(ev)), ev)
+        self.assertEqual(self.j("chat", pid, st["chat"])["meta"]["context"]["window"], 1048576)
 
 
 class AgyHandOff(AgyHelper):

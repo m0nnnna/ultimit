@@ -113,6 +113,16 @@ class HandOff(CrewBase):
         self.assertEqual(self.j("chat", pid, chat["meta"]["id"])["meta"]["helpers"][0]["session"],
                          chat["meta"]["helpers"][0]["session"])
 
+    def test_helpers_work_together(self):
+        lead, art, two = self.add_logged_in("Work"), self.add_codex("Art"), self.add_logged_in("Two")
+        pid = self.project(lead, [art, two])
+        ev = self.session(pid, "new", {"op": "send", "text": "delegate-all %s,%s look around" % (art["id"], two["id"])})
+        order = [e["ev"] for e in ev if e["ev"] in ("helper_start", "helper_done")]
+        self.assertEqual(order, ["helper_start", "helper_start", "helper_done", "helper_done"])
+        said = self.lead_texts(ev)[-1]
+        self.assertIn("## " + art["id"], said)
+        self.assertIn("## " + two["id"], said)
+
     def test_helper_permission_goes_to_window(self):
         lead, art = self.add_logged_in("Work"), self.add_codex("Art")
         pid = self.project(lead, [art])
@@ -290,7 +300,7 @@ class LeadPrompt(CrewBase):
         import ai as claude
         p = claude.system_prompt({"id": "x", "name": "G", "dir": "/g", "notes": ""}, crew=[
             {"account": "art", "name": "Art", "provider": "codex", "goodAt": "pixel art"}])
-        self.assertIn("You are the lead in this chat, with helpers you can hand work to (tools list_helpers and ask_helper):\n"
+        self.assertIn("You are the lead in this chat, with helpers you can hand work to (tools list_helpers, ask_helper and ask_helpers):\n"
                       "- art: Art (Codex), good at: pixel art\n"
                       "Hand a part of the work to a helper when that part is what the helper is better at, not to save "
                       "your own usage.", p)

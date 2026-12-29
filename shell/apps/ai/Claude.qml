@@ -51,7 +51,7 @@ Singleton {
     function account(id) { return accounts.find(a => a.id === id) || null; }
     function accountName(id) { const a = account(id); return a ? a.name : ""; }
     // Antigravity only ever helps; every other account can lead a chat
-    function canLead(a) { return !!a && (a.provider || "claude") !== "antigravity"; }
+    function canLead(a) { return !!a; }
     readonly property var leads: accounts.filter(a => canLead(a))
     function project(id) { return projects.find(p => p.id === id) || null; }
     // The account a project's new chats use: its own, else the first one signed in, else the first one.
@@ -76,6 +76,41 @@ Singleton {
     }
     function setUsage(id, u) { const all = Object.assign({}, usage); all[id] = u; usage = all; }
 
+    // ---- the chats that are open or working: owned here so no window can cut one off ----
+    property var live: []               // ChatSession objects
+    readonly property int workingCount: live.filter(c => c.working).length
+    onWorkingCountChanged: if (workingCount === 0) maybeQuit()
+    signal listChanged()                // saved chat lists should reload
+    Component { id: sessionC; ChatSession {} }
+    function find(pid, cid) { return live.find(c => c.projectId === pid && c.chatId === cid) || null; }
+    // the chat's session, made if needed; give it back with release()
+    function session(pid, cid) {
+        let c = cid ? find(pid, cid) : null;
+        if (!c) {
+            c = sessionC.createObject(root);
+            c.changed.connect(root.listChanged);
+            live = live.concat([c]);
+            c.load(pid, cid);
+        }
+        c.views++;
+        return c;
+    }
+    function release(c) {
+        if (!c || live.indexOf(c) < 0) return;
+        c.views--;
+        if (c.views <= 0 && c.chatId === "" && !c.working) drop(c);   // an empty new chat
+        else listChanged();
+    }
+    function drop(c) {
+        if (!c || live.indexOf(c) < 0) return;
+        live = live.filter(x => x !== c);
+        c.stopProc();
+        c.destroy();
+    }
+    onProjectsChanged: {
+        for (const c of live.slice()) if (loaded && !project(c.projectId)) drop(c);
+    }
+
     // ---- the window (IPC) ----
     property var ids: []
     property int raise: 0
@@ -85,12 +120,11 @@ Singleton {
     function openProject(id) { wantProject = id; open(); }
     function openDir(d) { wantDir = d; open(); }
     function closeWin() { ids = []; maybeQuit(); }
-    function stateJson() { return JSON.stringify({ open: ids.length > 0, mini: miniShown, cli: cliVersion, accounts: accounts.length, projects: projects.length }); }
+    function stateJson() { return JSON.stringify({ open: ids.length > 0, mini: miniShown, cli: cliVersion, accounts: accounts.length, projects: projects.length, working: workingCount }); }
 
     // ---- the corner panel (MiniPanel.qml, from the tray's Claude button) ----
     property bool miniMade: false       // created on first use, then kept while the process lives
     property bool miniShown: false
-    property bool miniWorking: false    // its chat is running, so hiding it doesn't end the process
     property int miniRaise: 0
     property string miniScreen: ""      // the output it sits on (the bottom bar's)
     function showMini(screen) {
@@ -104,12 +138,12 @@ Singleton {
     property var handoff: null          // { chat: ChatSession, draft }
     function expand(chat, draft) { handoff = { chat: chat, draft: draft || "" }; miniShown = false; open(); }
 
-    // CLAUDE runs as its own quickshell process; it exits shortly after its window and corner panel close
-    // and nothing is left running.
+    // AI runs as its own quickshell process; it exits shortly after its window and corner panel close
+    // and no chat is still working.
     function maybeQuit() { quitTimer.restart(); }
     Timer {
         id: quitTimer; interval: 800
-        onTriggered: if (root.ids.length === 0 && !root.miniShown && !root.miniWorking) Qt.quit()
+        onTriggered: if (root.ids.length === 0 && !root.miniShown && root.workingCount === 0) Qt.quit()
     }
 
     Component.onCompleted: { checkCli(); reload(); loadUsage(); }

@@ -38,6 +38,9 @@ import threading
 import time
 import uuid
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fakemcp  # noqa: E402
+
 HOME = os.path.expanduser("~")
 MARK = os.path.join(HOME, ".gemini", "fake-signed-in")
 
@@ -114,7 +117,21 @@ def ask(sid, tc):
 def turn(mid, sid, text):
     s = sessions[sid]
     update(sid, {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "Thinking."}})
-    if text.startswith("draw "):
+    crew = next((x for x in s.get("mcp") or [] if x.get("name") == "ai"), None)
+    if crew:
+        crew = dict(crew, env={e["name"]: e["value"] for e in crew["env"]})
+    said = fakemcp.lead_reply(crew, text) if crew else None
+    if said is not None:                # a lead: agy calls MCP tools through call_mcp_tool, and asks first
+        tc = {"toolCallId": "call_mcp", "name": "call_mcp_tool", "kind": "other", "title": "Run call_mcp_tool",
+              "args": {"ServerName": "ai", "ToolName": "ask_helper", "Arguments": {}}}
+        update(sid, dict(tc, sessionUpdate="tool_call", status="pending"))
+        if not ask(sid, tc):
+            said = ["not allowed"]
+        update(sid, dict(tc, sessionUpdate="tool_call_update", status="completed"))
+        say(sid, " ".join(said))
+    elif text == "prompt?":
+        say(sid, "lead=%s" % ("You are the lead in this chat" in s.get("prompt", "")))
+    elif text.startswith("draw "):
         tc = {"toolCallId": "call_img", "name": "invoke_subagent", "kind": "other", "title": "Run invoke_subagent",
               "args": {"TypeName": "image-generator", "Role": "Image", "Prompt": text[5:]}}
         update(sid, dict(tc, sessionUpdate="tool_call", status="in_progress"))
@@ -185,7 +202,9 @@ def acp():
             if meth == "session/resume" and not os.path.isdir(os.path.join(HOME, ".gemini", "antigravity-cli", "brain", sid)):
                 send({"id": mid, "error": {"code": -32002, "message": "Conversation not found"}})
                 continue
-            sessions[sid] = {"cwd": p.get("cwd"), "mode": "default", "resumed": meth == "session/resume"}
+            sessions[sid] = {"cwd": p.get("cwd"), "mode": "default", "resumed": meth == "session/resume",
+                             "mcp": p.get("mcpServers"),
+                             "prompt": (((p.get("_meta") or {}).get("antigravity") or {}).get("systemPrompt") or {}).get("append", "")}
             os.makedirs(os.path.join(HOME, ".gemini", "antigravity-cli", "brain", sid), exist_ok=True)
             send({"id": mid, "result": {"sessionId": sid} if meth == "session/new" else {}})
         elif meth == "session/set_mode":
