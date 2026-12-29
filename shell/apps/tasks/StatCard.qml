@@ -33,7 +33,7 @@ Rectangle {
         elide: Text.ElideRight
         text: root.detail
         color: Theme.dim
-        font.family: Theme.mono; font.pixelSize: 11
+        font.family: Theme.mono; font.pixelSize: Theme.type.label
     }
     Item {
         id: body

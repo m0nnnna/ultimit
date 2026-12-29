@@ -78,7 +78,7 @@ Column {
             y: clock.cy + clock.rad * 0.28
             text: Qt.formatDate(clock.now, "ddd d").toUpperCase()
             color: Theme.dim
-            font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2
+            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
         }
         // hands
         Rectangle {
@@ -131,8 +131,13 @@ Column {
         anchors.right: parent.right
         chamfer: 14
         glow: 0.25
-        Component.onCompleted: SysStats.users++
-        Component.onDestruction: SysStats.users--
+        // Read the figures only while they can be seen: hidden needles would still swing (and repaint).
+        readonly property bool reading: root.live && root.visible
+        property bool counted: false
+        function count(on) { if (on !== counted) { counted = on; SysStats.users += on ? 1 : -1; } }
+        onReadingChanged: count(reading)
+        Component.onCompleted: count(reading)
+        Component.onDestruction: count(false)
 
         // Gauge: a 240-degree dial, ticks, a coloured arc to the value, a needle and a readout.
         component Gauge: Item {
@@ -144,8 +149,13 @@ Column {
             width: dial; height: dial
             readonly property real r: dial / 2 - 6
             readonly property real shown: Math.max(0, Math.min(100, value))
-            property real eased: shown
-            Behavior on eased { NumberAnimation { duration: Config.dur(700); easing.type: Easing.OutElastic; easing.amplitude: 1.0; easing.period: 0.6 } }
+            // The needle moves only for a change you can see (3 points): each swing repaints for 0.7 s,
+            // and an idle PC wobbles by a point or two all the time. The readout stays exact.
+            property real eased: 0
+            function settle() { if (Math.abs(shown - eased) >= 3 || (shown === 0) !== (eased === 0)) eased = shown; }
+            onShownChanged: settle()
+            Component.onCompleted: settle()
+            Behavior on eased { enabled: meter.reading; NumberAnimation { duration: Config.dur(700); easing.type: Easing.OutElastic; easing.amplitude: 1.0; easing.period: 0.6 } }
             readonly property real a0: 150    // start angle (deg, Qt: 0 = 3 o'clock, clockwise)
             readonly property real sweep: 240
             Shape {
@@ -204,7 +214,7 @@ Column {
                 y: g.dial * 0.76
                 text: g.label
                 color: Theme.dim
-                font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1.6
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6
             }
         }
 
@@ -224,7 +234,7 @@ Column {
             x: 18; anchors.verticalCenter: parent.verticalCenter
             text: Weather.ok ? Weather.temp : "--°"
             color: Theme.fg
-            font.family: Theme.display; font.pixelSize: Theme.ds(34)
+            font.family: Theme.ui; font.weight: Font.DemiBold; font.pixelSize: Theme.ds(34)
         }
         Column {
             anchors.left: temp.right; anchors.leftMargin: 16

@@ -377,7 +377,7 @@ static void layer_update_blur(struct ul_layer_surface *l) {
 	const char *ns = l->layer_surface->namespace;
 	struct ul_server *server = l->server;
 	struct layer_blur b = {
-		.enabled = server->config.panel_blur && !under_glass(l) &&
+		.enabled = server->config.panel_blur && !server->blur_off && !under_glass(l) &&
 			!(l->output && l->output->panel_blur_off) &&
 			ns && strncmp(ns, "ultimit-", 8) == 0 && !blur_excluded(server, ns),
 		.optimized = l->layer_surface->current.exclusive_zone > 0,

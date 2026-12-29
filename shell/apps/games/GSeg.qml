@@ -7,9 +7,24 @@ Item {
     property var options: []
     property string current: ""
     signal picked(string id)
+    // Keyboard and gamepad: the next enabled choice to the left (-1) or right (1), if there is one.
+    function step(d) {
+        for (let i = options.findIndex(o => o.id === current) + d; i >= 0 && i < options.length; i += d)
+            if (options[i].disabled !== true) { picked(options[i].id); return; }
+    }
 
     implicitHeight: 28
     implicitWidth: row.implicitWidth
+    Keys.onLeftPressed: step(-1)
+    Keys.onRightPressed: step(1)
+
+    Rectangle {   // focus
+        anchors.fill: row
+        z: 2
+        visible: root.activeFocus
+        color: "transparent"
+        border.color: Theme.accent; border.width: 1
+    }
 
     Row {
         id: row

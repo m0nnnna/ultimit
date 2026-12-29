@@ -54,13 +54,12 @@ PanelWindow {
 
     Surface {
         id: menu
-        brackets: true; bracketSize: 8
         elevation: 2; shadowNs: "ultimit-appmenu"; shadowWanted: win.visible
         x: Math.max(8, Math.min(BarUi.appMenuX - Theme.space(8), win.width - width - 8))
-        y: Config.barHeight + 6
+        y: Config.barPopupY(height, win.height)
         width: 232
         height: col.implicitHeight + Theme.space(4)
-        transformOrigin: Item.Top   // grow down from the bar, not up into it
+        transformOrigin: Config.dock ? Item.Bottom : Item.Top   // grow away from the bar, not into it
         PopIn { target: menu; shown: win.visible }
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton }
 

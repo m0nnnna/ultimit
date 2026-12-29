@@ -88,7 +88,7 @@ FocusScope {
             anchors.fill: parent
             railInset: 0
             active: view.visible && view.wallOp > .005
-            animate: Config.motion && Config.lockAnimated
+            animate: Config.motion && Config.lockAnimated && !Config.fxLight
             fps: Math.min(Config.wallpaperFps, 8)
             spinFps: 8
         }
@@ -122,7 +122,7 @@ FocusScope {
                             loops: Animation.Infinite; running: Config.motion && view.visible && view.tU === 0
                             NumberAnimation { to: .25; duration: Config.dur(Theme.motion.ambient) } NumberAnimation { to: 1; duration: Config.dur(Theme.motion.ambient) } } }
             Text { text: "SESSION LOCKED"; color: Theme.dim
-                   font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 3.3 }
+                   font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2 }
         }
 
         // centre group: emblem, clock, date. An accent line draws out from the centre of its top edge,
@@ -215,7 +215,7 @@ FocusScope {
                 Row {
                     spacing: 10
                     Text { text: "USER"; color: Theme.dim; anchors.baseline: uname.baseline
-                           font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2.4 }
+                           font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2 }
                     Text { id: uname; text: (Quickshell.env("USER") || "user").toUpperCase(); color: Theme.fg
                            font.family: Theme.ui; font.weight: Font.DemiBold; font.pixelSize: 16; font.letterSpacing: 3 }
                 }
@@ -279,7 +279,7 @@ FocusScope {
                               : (view.ctl.message !== "" ? view.ctl.message : "PRESS ENTER TO UNLOCK")
                         color: view.ctl.authState === "auth" ? Theme.accent
                                : (view.ctl.authState === "fail" ? Theme.bad : Theme.dim)
-                        font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 2.6
+                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                         QtObject {
                             id: dotsAnim
                             property int n: 0
@@ -292,7 +292,7 @@ FocusScope {
                         anchors.right: parent.right
                         visible: view.ctl.capsLock
                         text: "▲ CAPS LOCK"; color: Theme.warn
-                        font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 2.2
+                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                     }
                 }
             }
@@ -305,11 +305,11 @@ FocusScope {
             Row {
                 spacing: 8
                 visible: SysState.hasBattery
-                Text { text: "BAT"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 2 }
+                Text { text: "BAT"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2 }
                 Text {
                     text: SysState.battPct + "%" + (SysState.charging ? " CHARGING" : "")
                     color: SysState.charging ? Theme.ok : (SysState.battPct <= 15 ? Theme.bad : Theme.fg)
-                    font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 2
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                 }
             }
             Row {
@@ -322,7 +322,7 @@ FocusScope {
                     elide: Text.ElideRight
                     text: parent.p ? (parent.p.trackTitle + (parent.p.trackArtist ? " — " + parent.p.trackArtist : "")).toUpperCase() : ""
                     color: Theme.fg
-                    font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 2
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                 }
             }
         }

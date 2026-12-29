@@ -1,3 +1,4 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
 // ai-shell.qml - AI (once CLAUDE: Claude and Codex accounts in one chat) as its own Quickshell process (qs -p <shell>/ai-shell.qml),
 // separate from the desktop shell like MEMO and IMAGE, so a long chat never weighs on the desktop and
 // a desktop reload never cuts one off. Started on demand by bin/ultimit-ai; exits shortly after its

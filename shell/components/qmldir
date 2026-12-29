@@ -1,11 +1,15 @@
 Wallpaper 1.0 Wallpaper.qml
 Wordmark 1.0 Wordmark.qml
+DesktopClock 1.0 DesktopClock.qml
 Rail 1.0 Rail.qml
 RailButton 1.0 RailButton.qml
 Icon 1.0 Icon.qml
 Emblem 1.0 Emblem.qml
 Ticker 1.0 Ticker.qml
 TopBar 1.0 TopBar.qml
+Dock 1.0 Dock.qml
+DockIcon 1.0 DockIcon.qml
+Island 1.0 Island.qml
 AppMenu 1.0 AppMenu.qml
 Brackets 1.0 Brackets.qml
 Surface 1.0 Surface.qml
@@ -21,6 +25,7 @@ QuickSettings 1.0 QuickSettings.qml
 NotifCard 1.0 NotifCard.qml
 OsdOverlay 1.0 OsdOverlay.qml
 Tray 1.0 Tray.qml
+TrayIcon 1.0 TrayIcon.qml
 StatusIcon 1.0 StatusIcon.qml
 TrayMenu 1.0 TrayMenu.qml
 TrayAppCatcher 1.0 TrayAppCatcher.qml
@@ -59,3 +64,7 @@ VistaWordmark 1.0 VistaWordmark.qml
 VistaGadgets 1.0 VistaGadgets.qml
 VistaRailGloss 1.0 VistaRailGloss.qml
 VistaStartSide 1.0 VistaStartSide.qml
+OsdFace 1.0 OsdFace.qml
+Pill 1.0 Pill.qml
+PillBtn 1.0 PillBtn.qml
+MediaArt 1.0 MediaArt.qml

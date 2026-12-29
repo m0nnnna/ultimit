@@ -34,9 +34,9 @@ Scope {
             }
             if (pin && RailWindows.canOpenNew(pin)) out.push({ id: "new", label: wins.length > 0 ? "New window" : "Open" });
             if (!Pins.isLocked(Pins.menuPinId)) out.push({ id: "unpin", label: "Unpin" });
-            if (idx > 0) out.push({ id: "up", label: "Move up" });
-            if (idx < Pins.specs.length - 1) out.push({ id: "down", label: "Move down" });
-            out.push({ id: "settings", label: "Rail settings…" });
+            if (idx > 0) out.push({ id: "up", label: Config.dock ? "Move left" : "Move up" });
+            if (idx < Pins.specs.length - 1) out.push({ id: "down", label: Config.dock ? "Move right" : "Move down" });
+            out.push({ id: "settings", label: Config.dock ? "Bar settings…" : "Rail settings…" });
             return out;
         }
 
@@ -85,8 +85,8 @@ Scope {
             id: pm
             // compositor shadow: QML shadow rings in this blurred surface would turn into a glass halo
             shadowNs: "ultimit-railmenu"; shadowWanted: mwin.visible
-            x: Config.railWidth + 6
-            y: Math.max(8, Math.min(Pins.menuY - 22, mwin.height - height - 8))
+            x: Config.dock ? Math.max(8, Math.min(Pins.menuX - width / 2, mwin.width - width - 8)) : Config.railWidth + 6
+            y: Config.dock ? Config.barPopupY(height, mwin.height) : Math.max(8, Math.min(Pins.menuY - 22, mwin.height - height - 8))
             items: mwin.items
             onActivated: item => mwin.activate(item)
         }

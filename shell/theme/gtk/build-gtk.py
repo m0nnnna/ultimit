@@ -75,10 +75,31 @@ SKINS = {
         line=(190, 232, 255, .22), line2=(205, 240, 255, .58),
         accent=(79, 212, 255), on_acc=(2, 16, 25),
         ok=(124, 240, 168), warn=(255, 210, 122), bad=(255, 122, 122), light=False),
+    "obsidian": dict(
+        panel=(12, 15, 16), fg=(237, 241, 240), dim=(139, 151, 149),
+        line=(205, 230, 225, .15), line2=(205, 230, 225, .46),
+        accent=(143, 214, 200), on_acc=(6, 17, 15),
+        ok=(143, 227, 176), warn=(255, 217, 143), bad=(255, 138, 138), light=False),
+    "ember": dict(
+        panel=(24, 11, 8), fg=(255, 241, 234), dim=(204, 156, 138),
+        line=(255, 212, 196, .18), line2=(255, 212, 196, .50),
+        accent=(255, 120, 71), on_acc=(33, 10, 4),
+        ok=(155, 232, 192), warn=(255, 217, 143), bad=(255, 92, 122), light=False),
+    "amethyst": dict(
+        panel=(19, 12, 34), fg=(245, 240, 255), dim=(171, 156, 200),
+        line=(222, 206, 255, .18), line2=(222, 206, 255, .50),
+        accent=(183, 148, 255), on_acc=(20, 8, 41),
+        ok=(143, 227, 176), warn=(255, 217, 143), bad=(255, 138, 138), light=False),
+    "solaris": dict(
+        panel=(255, 251, 240), fg=(36, 26, 8), dim=(95, 76, 42),
+        line=(70, 48, 10, .16), line2=(70, 48, 10, .50),
+        accent=(143, 86, 0), on_acc=(255, 255, 255),
+        ok=(47, 125, 50), warn=(166, 75, 0), bad=(179, 38, 30), light=True),
 }
 NAMES = {"mine": "Mine", "amber": "Amber", "silver": "Silver", "verdant": "Verdant",
          "sakura": "Sakura", "paper": "Paper", "void": "Void",
-         "frostbite": "Frostbite", "blizzard": "Blizzard", "vista": "Vista"}
+         "frostbite": "Frostbite", "blizzard": "Blizzard", "vista": "Vista",
+         "obsidian": "Obsidian", "ember": "Ember", "amethyst": "Amethyst", "solaris": "Solaris"}
 
 # Mirror of Theme.qml fontSets: the families the CSS names first.
 FONTSETS = {

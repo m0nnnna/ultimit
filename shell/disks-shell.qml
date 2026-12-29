@@ -1,3 +1,4 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
 // disks-shell.qml - DISKS as its own Quickshell process (qs -p <shell>/disks-shell.qml), separate from the
 // desktop shell like FIREWALL. Started on demand by bin/ultimit-disks; exits shortly after its window closes.
 import QtQuick

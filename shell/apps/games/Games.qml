@@ -45,8 +45,8 @@ Singleton {
         return null;
     }
     function lastTs(g) {
-        const l = (settings.games[g.id] || {}).lastLaunched || 0;
-        return Math.max(g.lastPlayed || 0, l);
+        const s = settings.games[g.id] || {};
+        return Math.max(g.lastPlayed || 0, s.lastLaunched || 0, s.session ? s.session.end : 0);
     }
     // filtered + sorted list shown in the grid
     readonly property var games: {
@@ -100,6 +100,68 @@ Singleton {
         }
     }
 
+    // ---- preferences of the Games app (top level of games.json, absent = on) ----
+    // modeToast: say when Game Mode starts | summary: post-game summary | gamepad: controller navigation
+    function pref(key) { return settings[key] !== false; }
+    function setPref(key, on) {
+        const next = _clone();
+        next[key] = on;
+        settings = next;
+        _py(["top", key, JSON.stringify(on)]);
+    }
+    FileView {   // read once at startup, so they hold before the library is first opened
+        path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/ultimit/games.json"
+        printErrors: false
+        onLoaded: {
+            if (root.loaded) return;
+            try { root.settings = Object.assign({}, root.settings, JSON.parse(text())); } catch (e) {}
+        }
+    }
+
+    // ---- finished sessions (GameMode.sessionEnded, see GamesWindow) ----
+    property var sessionQueue: []
+    function recordSession(s) { sessionQueue = sessionQueue.concat([s]); _nextSession(); }
+    function _nextSession() {
+        if (recorder.running || sessionQueue.length === 0) return;
+        const s = sessionQueue[0];
+        sessionQueue = sessionQueue.slice(1);
+        recorder.session = s;
+        recorder.command = ["python3", scriptPath, "session", s.id,
+            JSON.stringify({ start: Math.round(s.start / 1000), end: Math.round(s.end / 1000), held: s.held })];
+        recorder.running = true;
+    }
+    Process {
+        id: recorder
+        property var session: null
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let r = {};
+                try { r = JSON.parse(text); } catch (e) { console.warn("Games: session not recorded:", text.slice(0, 200)); }
+                root._sessionDone(recorder.session, r.name || "", r.settings || {});
+            }
+        }
+        stderr: StdioCollector { onStreamFinished: if (text.length) console.warn("Games session:", text) }
+        onExited: Qt.callLater(root._nextSession)
+    }
+    function _sessionDone(s, name, rec) {
+        if (name !== "") {
+            const next = _clone();
+            next.games[s.id] = rec;
+            settings = next;
+        }
+        if (!pref("summary")) return;
+        const bits = [(name || s.title || "Game") + ": " + fmtSpan((s.end - s.start) / 1000)];
+        if (s.held > 0) bits.push(heldText(s.held));
+        if (rec.sessions > 1) bits.push(fmtSpan(rec.played) + " in all");
+        Toasts.show("SESSION ENDED", bits.join(" · "), "", 8000, 1, name === "" ? undefined : () => { root.query = ""; root.selectedId = s.id; root.show(); });
+    }
+    function heldText(n) { return n + (n === 1 ? " notification" : " notifications") + " held"; }
+    function fmtSpan(sec) {   // 5400 -> "1 h 30 min"
+        const m = Math.round(sec / 60), h = Math.floor(m / 60);
+        if (m < 1) return "under a minute";
+        return h === 0 ? m + " min" : h + " h" + (m % 60 ? " " + (m % 60) + " min" : "");
+    }
+
     // ---- per-game options (same defaults as scan.py effective()) ----
     // gpu: "auto" | "discrete" | "integrated"
     function setting(id) {
@@ -126,6 +188,7 @@ Singleton {
     function _clone() { return JSON.parse(JSON.stringify(settings)); }
 
     function setSetting(id, key, value) {
+        if (setting(id)[key] === value) return;   // a text field left unchanged
         const next = _clone();
         const cur = next.games[id] || {};
         cur[key] = value;
@@ -200,9 +263,14 @@ Singleton {
         settings = next;
     }
 
+    // The game just asked to start, until GameMode sees it open (GamesWindow clears it) or 20 s pass.
+    property string launching: ""
+    Timer { id: launchTimer; interval: 20000; onTriggered: root.launching = "" }
+
     function launch(id) {
         const g = byId(id);
         if (!g) return;
+        if (!dryRun) { launching = id; launchTimer.restart(); }
         _stamp(id);
         if (g.source === "steam") {
             // Steam owns the launch; options reach it through the Steam launch-options string.

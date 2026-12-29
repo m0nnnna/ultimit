@@ -121,7 +121,7 @@ Rectangle {
                             RowLayout {
                                 Layout.fillWidth: true
                                 Rectangle {
-                                    width: 8; height: 8; radius: 4
+                                    width: 8; height: 8
                                     color: acc.st.checking ? Theme.dim : acc.st.loggedIn ? Theme.ok : Theme.warn
                                 }
                                 Column {

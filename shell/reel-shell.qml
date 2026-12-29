@@ -1,3 +1,4 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
 // reel-shell.qml - the REEL picker as its own Quickshell process (qs -p <shell>/reel-shell.qml), started on
 // demand by bin/ultimit-reel; exits shortly after its window closes. Playback itself is mpv.
 import QtQuick

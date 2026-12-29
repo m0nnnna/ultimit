@@ -74,7 +74,7 @@ Rectangle {
                     color: root.sel === modelData.id ? Theme.selection : (pm.containsMouse ? Theme.hover : Theme.field)
                     Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
                     Rectangle {
-                        x: 10; y: 12; width: 7; height: 7; radius: 4
+                        x: 10; y: 12; width: 7; height: 7
                         color: Ember.usable(modelData) ? Theme.ok : Theme.dim
                     }
                     Column {

@@ -15,7 +15,7 @@ Singleton {
     property real glowPhase: 0          // 0..1, one lap of the frame
     readonly property real lapMs: 6000
     readonly property int stepMs: 40
-    readonly property bool travelOn: Config.edgeGlow === "travel" && Config.motion && !Config.desktopPaused
+    readonly property bool travelOn: Config.fxGlow === "travel" && Config.motion && !Config.desktopPaused
 
     Timer {
         interval: root.stepMs

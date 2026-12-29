@@ -283,7 +283,7 @@ FloatingWindow {
                                 width: parent.width
                                 text: row.modelData.sub
                                 elide: Text.ElideRight
-                                color: Theme.dim; font.family: Theme.mono; font.pixelSize: 11
+                                color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
                             }
                         }
                         MouseArea {
@@ -351,7 +351,7 @@ FloatingWindow {
                     anchors.verticalCenter: parent.verticalCenter; x: 12; width: parent.width - 24
                     elide: Text.ElideRight
                     text: "Player: hold Super+Alt to move · resize · close   ·   Super+Alt+G see-through   ·   Super+Alt+Space pause"
-                    color: Theme.dim; font.family: Theme.mono; font.pixelSize: 11
+                    color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
                 }
             }
         }

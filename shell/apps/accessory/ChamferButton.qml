@@ -1,5 +1,5 @@
 // ChamferButton.qml - ".btn": 1px strong outline, 8px chamfer on top-left / bottom-right,
-// caps label, hover wash. `primary` fills with the accent.
+// sentence-case label, hover wash. `primary` fills with the accent.
 import QtQuick
 import QtQuick.Shapes
 import "../.."
@@ -8,9 +8,7 @@ Item {
     id: root
     property string text: ""
     property bool primary: false
-    // Caps tracked label for a one-word button (OK, CANCEL); a phrase ("From wallpaper") reads in
-    // sentence case in the body size. Set explicitly to override.
-    property bool caps: !/\s/.test(text.trim())
+    property bool caps: false   // tracked caps label; the house style is sentence case
     signal clicked()
 
     implicitWidth: label.implicitWidth + 32
@@ -49,7 +47,7 @@ Item {
         color: root.primary ? Theme.onAccent : Theme.fg
         font.family: Theme.ui; font.weight: Font.DemiBold
         font.pixelSize: root.caps ? Theme.type.label : Theme.type.body
-        font.letterSpacing: root.caps ? 1.76 : 0
+        font.letterSpacing: root.caps ? 1.2 : 0
     }
     MouseArea {
         id: mouse

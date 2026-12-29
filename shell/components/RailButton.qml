@@ -25,8 +25,8 @@ Item {
     // axis, faster under the pointer (Config.railSpin: always | hover | off).
     property real phase: 0
     property real spinAngle: phase
-    readonly property bool spinning: !framed && Config.motion && Config.railSpin !== "off"
-        && (Config.railSpin === "always" || mouse.containsMouse || spinAngle % 360 !== 0)
+    readonly property bool spinning: !framed && Config.motion && Config.fxRailSpin !== "off"
+        && (Config.fxRailSpin === "always" || mouse.containsMouse || spinAngle % 360 !== 0)
     property bool covered: false   // a fullscreen window hides the rail: hold the spin
     property real spinSpeed: mouse.containsMouse ? 200 : 36   // degrees per second
     Behavior on spinSpeed { NumberAnimation { duration: Config.dur(Theme.motion.skin); easing.type: Theme.easeBase } }
@@ -42,7 +42,7 @@ Item {
         function onRailTickChanged() {
             let a = root.spinAngle + root.spinSpeed * 33 / 1000;
             // In hover-only mode, settle facing front once the pointer leaves.
-            if (Config.railSpin === "hover" && !mouse.containsMouse && a >= 360)
+            if (Config.fxRailSpin === "hover" && !mouse.containsMouse && a >= 360)
                 a = 0;
             root.spinAngle = a % 360;
         }
@@ -56,7 +56,7 @@ Item {
 
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
-    Accessible.name: label
+    Accessible.name: label + (missing ? ", not installed" : "")
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
             root.clicked();
@@ -131,7 +131,7 @@ Item {
             transform: Rotation {
                 axis { x: 0; y: 1; z: 0 }
                 origin.x: coreIcon.width / 2; origin.y: coreIcon.height / 2
-                angle: Config.motion && Config.railSpin !== "off" ? root.spinAngle : 0
+                angle: Config.motion && Config.fxRailSpin !== "off" ? root.spinAngle : 0
             }
         }
         Item {   // pinned desktop app: themed icon in the IconBadge
@@ -156,13 +156,6 @@ Item {
             font.weight: Font.DemiBold
             font.pixelSize: Theme.type.label
             font.letterSpacing: 1.0
-        }
-        Text {   // tiny "not installed" state
-            visible: root.missing
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "MISSING"
-            color: Theme.dim
-            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.4
         }
     }
     // Count tag: tiny chamfered accent tag at the icon's top-right (hidden at 0).
@@ -215,7 +208,7 @@ Item {
         Behavior on scale { NumberAnimation { duration: Config.dur(Theme.motion.base); easing.type: Theme.easeBase } }
         x: root.width - width - 4
         y: 4
-        width: Math.max(14, pipText.implicitWidth + 6); height: 14
+        width: Math.max(16, pipText.implicitWidth + 6); height: 16
         color: Theme.light ? Qt.rgba(1, 1, 1, 0.94) : Qt.rgba(0.02, 0.025, 0.03, 0.94)
         border.width: 1; border.color: root.minimized ? Theme.dim : Theme.accent
         Behavior on border.color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }

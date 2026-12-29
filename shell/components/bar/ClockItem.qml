@@ -17,16 +17,24 @@ BarButton {
     name: "Clock: " + timeText + ", " + dateText + ". Opens quick settings"
     tip: dateText
     lit: SysState.qsOpen
-    width: clockText.implicitWidth + 24 + 14
+    // The bottom bar keeps room for the widest time, so 9:59 to 10:00 does not move its neighbours.
+    TextMetrics { id: widest; font: clockText.font; text: "00:00 AM" }
+    readonly property real textW: Config.dock ? Math.ceil(Math.max(widest.advanceWidth, clockText.implicitWidth)) : clockText.implicitWidth
+    width: textW + 24 + 14
     onClicked: SysState.toggleQs()
+    Rectangle {   // bottom bar: sets the time apart from the icons
+        visible: Config.dock
+        anchors.verticalCenter: parent.verticalCenter
+        width: 1; height: 16; color: Theme.divider
+    }
     Text {
         id: clockText
         anchors.verticalCenter: parent.verticalCenter
-        x: Math.round((parent.width - 14 - implicitWidth) / 2)
+        x: Math.round(12 + clk.textW - implicitWidth)
         text: clk.timeText
         color: clk.lit ? Theme.accent : Theme.fg
         Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.8
+        font.family: Theme.mono; font.pixelSize: Config.dock ? Theme.type.body : Theme.type.label; font.letterSpacing: 0.8
         font.features: Theme.tnum
     }
     // small chevron: there is a whole panel behind the time (calendar of toggles, sound, power ...)

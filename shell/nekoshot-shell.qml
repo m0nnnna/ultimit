@@ -1,3 +1,4 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
 // nekoshot-shell.qml - BACKUP (NekoShot GUI) as its own Quickshell process (qs -p <shell>/nekoshot-shell.qml), separate
 // from the desktop shell like FIREWALL. Started on demand by bin/ultimit-nekoshot; exits shortly after its window closes.
 import QtQuick

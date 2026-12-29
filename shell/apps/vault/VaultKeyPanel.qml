@@ -76,7 +76,7 @@ PanelWindow {
                 Text {
                     anchors { left: sq.right; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: "VAULT  ·  PASSKEY"; color: Theme.dim
-                    font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2.2
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                 }
             }
             Text {
@@ -115,7 +115,7 @@ PanelWindow {
                             anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                             Text { width: parent.width; elide: Text.ElideRight; color: Theme.fg; font.family: Theme.ui; font.pixelSize: 13
                                    text: acc.modelData.userName || acc.modelData.userDisplayName || acc.modelData.name }
-                            Text { width: parent.width; elide: Text.ElideRight; color: Theme.dim; font.family: Theme.ui; font.pixelSize: 11
+                            Text { width: parent.width; elide: Text.ElideRight; color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
                                    text: acc.modelData.name }
                         }
                     }
@@ -137,7 +137,7 @@ PanelWindow {
                         HoverHandler { id: bh }
                         TapHandler { onTapped: btn.modelData[1] ? win.yes() : VaultKey.answer(false) }
                         Text { anchors.centerIn: parent; text: btn.modelData[0]; color: btn.main ? Theme.accent : Theme.fg
-                               font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 1.6 }
+                               font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6 }
                     }
                 }
             }

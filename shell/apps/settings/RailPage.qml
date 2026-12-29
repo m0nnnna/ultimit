@@ -31,6 +31,14 @@ Page {
         return out;
     }
 
+    SectionLabel { text: "Bar layout" }
+    Chips {   // takes effect at once
+        Layout.fillWidth: true
+        options: [{ id: "split", label: "Rail and top bar" }, { id: "dock", label: "One bar at the bottom" }]
+        current: Config.barLayout
+        onPicked: id => Config.barLayoutSetting = id
+    }
+
     SectionLabel { text: "Pinned" }
     Repeater {
         model: Pins.list

@@ -59,7 +59,7 @@ Item {
         spacing: 4
         Text {
             text: "EMBER"
-            color: Theme.dim; font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 2
+            color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
         }
         TextEdit {
             id: reply
@@ -91,14 +91,14 @@ Item {
                 x: 14; anchors.verticalCenter: parent.verticalCenter
                 text: root.name.replace(/_/g, " ").toUpperCase()
                 color: root.status === "error" ? Theme.bad : Theme.accent
-                font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 1.4
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.4
             }
             Text {
                 x: toolName.x + toolName.implicitWidth + 10; anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - x - 10
                 elide: Text.ElideMiddle
                 text: root.summary.replace(/\n/g, " ⏎ ")
-                color: Theme.dim; font.family: Theme.mono; font.pixelSize: 11
+                color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
             }
             MouseArea {
                 anchors.fill: parent
@@ -122,7 +122,7 @@ Item {
                     text: root.open ? root.out : ""
                     color: root.status === "error" ? Theme.bad : Theme.fg
                     selectionColor: Theme.accent; selectedTextColor: Theme.onAccent
-                    font.family: Theme.mono; font.pixelSize: 11
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label
                 }
             }
         }
@@ -135,6 +135,6 @@ Item {
         width: parent.width; wrapMode: Text.Wrap
         text: root.k === "note" ? (root.kind === "error" ? "⚠ " : "") + root.text : ""
         color: root.kind === "error" ? Theme.bad : Theme.dim
-        font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 0.6
+        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.6
     }
 }

@@ -1,11 +1,11 @@
-// Ticker.qml - the news ticker inside the top bar (TopBar.qml fills the bar's middle with it).
-// Accent "NEWS" tab on the left (with the number of unread notifications), then the crawl: desktop
-// notifications first (accent-marked: icon, app, summary, body; Notifs.tickerItems), then the
-// headlines. Both ends fade out. The crawl restarts when a notification arrives so the new item
-// enters from the right. Click: a headline opens its link, a notification runs its default action
-// (else opens the notification centre); right-click on a notification clears it from the ticker.
+// Ticker.qml - the headline strip inside the top bar (TopBar.qml fills the bar's middle with it).
+// Accent "NEWS" tab on the left (with the number of unread notifications), then one line that stands
+// still and fades to the next every few seconds: desktop notifications first (accent-marked: icon,
+// app, summary, body; Notifs.tickerItems), then the headlines. A notification that arrives shows at
+// once. Nothing repaints between two changes. Hovering holds the line. Click: a headline opens its
+// link, a notification runs its default action (else opens the notification centre); right-click on
+// a notification clears it from the ticker. Reduced motion: the lines switch without the fade.
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import ".."
 
@@ -13,6 +13,7 @@ Item {
     id: root
 
     property string screenName: ""
+    readonly property bool compact: width < 300   // no room (Pill.qml on a small screen): only the headline
     // Paused while a fullscreen window covers this screen (the bar is hidden then anyway).
     readonly property bool covered: Config.isCovered(root.screenName)
 
@@ -29,161 +30,142 @@ Item {
     }
     readonly property int unread: Config.tickerNotifs ? Notifs.tickerItems.length : 0
 
+    // ---- which line is up ----
+    // `shown` is what is on screen, `idx` its place in `entries`; they part only during a fade and
+    // while the pointer holds the line, so a click always acts on what was read.
+    readonly property int holdMs: 8000
+    property int idx: 0
+    property var shown: null
+    Component.onCompleted: if (!root.shown) root.settle()
+    readonly property bool notif: shown !== null && shown.kind === "notif"
+    readonly property bool actionable: shown !== null && (notif || shown.link !== "")
+    function same(a, b) { return !!a && !!b && a.kind === b.kind && (a.kind === "notif" ? a.nid === b.nid : a.h === b.h && a.link === b.link); }
+    function goTo(i) {
+        root.idx = i;
+        rotate.restart();
+        if (Config.motion && !Config.fxLight && root.visible) swap.restart(); else root.settle();
+    }
+    function settle() { root.shown = root.entries.length > 0 ? root.entries[Math.min(root.idx, root.entries.length - 1)] : null; }
+
+    // The list changed (feeds refreshed, a notification updated or cleared): stay on the line that
+    // is up if it is still there, else move to the one that took its place.
+    onEntriesChanged: {
+        const i = root.entries.findIndex(e => root.same(e, root.shown));
+        if (i >= 0 && !swap.running) { root.idx = i; root.shown = root.entries[i]; }
+        else if (i < 0) root.goTo(root.entries.length > 0 ? Math.min(root.idx, root.entries.length - 1) : 0);
+    }
+    property bool pendingNew: false   // a notification came in while the pointer held the line
     Connections {
         target: Notifs
-        function onTickerAdded() { if (Config.motion) crawl.restart(); }
+        function onTickerAdded() {
+            if (!Config.tickerNotifs) return;
+            if (hover.containsMouse) root.pendingNew = true; else root.goTo(0);
+        }
+    }
+    Timer {
+        id: rotate
+        interval: root.holdMs
+        repeat: true
+        running: root.visible && root.entries.length > 1 && !hover.containsMouse && !root.covered && !Config.desktopPaused
+        onTriggered: root.goTo((root.idx + 1) % root.entries.length)
+    }
+    SequentialAnimation {
+        id: swap
+        NumberAnimation { target: line; property: "opacity"; to: 0; duration: Config.dur(Theme.motion.base); easing.type: Theme.easeFast }
+        ScriptAction { script: root.settle() }
+        NumberAnimation { target: line; property: "opacity"; to: 1; duration: Config.dur(Theme.motion.base); easing.type: Theme.easeFast }
     }
 
     Rectangle {
         id: tab
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: tabText.implicitWidth + Theme.space(7)
-        color: Theme.accent
+        visible: !root.compact
+        width: root.compact ? 0 : tabText.implicitWidth + Theme.space(7)
+        // solid accent only while something is unread
+        color: root.unread > 0 ? Theme.accent : Theme.field
         Text {
             id: tabText
             anchors.centerIn: parent
             text: root.unread > 0 ? "NEWS " + root.unread : "NEWS"
-            color: Theme.onAccent
-            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 2.2
+            color: root.unread > 0 ? Theme.onAccent : Theme.accent
+            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.4
             font.features: Theme.tnum
         }
     }
 
-    Item {
-        id: fadeMask
-        anchors.fill: viewport
-        visible: false
-        layer.enabled: true
-        Rectangle {
-            id: ramp
-            anchors.fill: parent
-            readonly property real f: Math.min(0.5, 24 / Math.max(1, width))
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: "transparent" }
-                GradientStop { position: ramp.f; color: "black" }
-                GradientStop { position: 1 - ramp.f; color: "black" }
-                GradientStop { position: 1; color: "transparent" }
-            }
+    // Feed and notification text is untrusted: PlainText only.
+    Row {
+        id: line
+        anchors { left: tab.right; leftMargin: root.compact ? 0 : Theme.space(4); verticalCenter: parent.verticalCenter }
+        readonly property real room: root.width - tab.width - (root.compact ? 0 : Theme.space(8))   // what the line may take up
+        spacing: Theme.space(2)
+        visible: root.shown !== null
+
+        Rectangle {   // notification marker: accent bar
+            id: mark
+            visible: root.notif
+            anchors.verticalCenter: parent.verticalCenter
+            width: 3; height: Theme.icon.sm
+            color: root.notif && root.shown.urgency === 2 ? Theme.bad : Theme.accent
+        }
+        Image {
+            id: icon
+            visible: root.notif && status === Image.Ready
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.icon.sm; height: Theme.icon.sm
+            source: root.notif ? root.shown.icon : ""
+            sourceSize: Qt.size(Theme.icon.sm * 2, Theme.icon.sm * 2)
+            asynchronous: true
+        }
+        Text {   // time label (news) / app name (notification)
+            id: label
+            text: !root.shown ? "" : root.notif ? root.shown.app.toUpperCase() : root.shown.t
+            visible: text !== "" && !root.compact
+            textFormat: Text.PlainText
+            color: !root.notif ? Theme.fg : root.shown.urgency === 2 ? Theme.bad : Theme.accent
+            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.6
+        }
+        Text {
+            id: headline
+            text: root.shown ? root.shown.h : ""
+            textFormat: Text.PlainText
+            maximumLineCount: 1
+            elide: Text.ElideRight
+            width: Math.max(0, Math.min(implicitWidth, line.room - x))
+            color: hover.hot ? Theme.accent : (root.notif ? Theme.fg : Theme.dim)
+            Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
+            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.6
+            font.underline: hover.hot
+        }
+        Text {
+            text: root.notif ? root.shown.b : ""
+            visible: text !== "" && line.room - x > 60
+            textFormat: Text.PlainText
+            maximumLineCount: 1
+            elide: Text.ElideRight
+            width: Math.max(0, Math.min(implicitWidth, line.room - x))
+            color: Theme.dim
+            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.6
         }
     }
 
-    Item {
-        id: viewport
-        anchors { left: tab.right; right: parent.right; top: parent.top; bottom: parent.bottom }
-        clip: true
-
-        // Soft 24px fade at both ends instead of a hard cut: the crawl is masked by a ramp.
-        layer.enabled: true
-        layer.effect: MultiEffect { maskEnabled: true; maskSource: fadeMask }
-        // Feed and notification text is untrusted: PlainText only.
-        Row {
-            id: msg
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 0
-            x: Config.motion ? viewport.width : Theme.space(7)
-
-            // Constant speed (~48 px/s); restarts when the text or viewport changes. Paused while hovered
-            // or while a fullscreen window is up on any screen.
-            NumberAnimation on x {
-                id: crawl
-                // Not while the ticker is hidden (Config.tickerOn off, or the bar slid away): a hidden
-                // item's animation still runs, and every step repaints the whole bar.
-                running: Config.motion && root.visible && viewport.width > 0
-                paused: running && (hover.containsMouse || root.covered || Config.desktopPaused)
-                from: viewport.width
-                to: -msg.implicitWidth
-                duration: Math.max(1000, (viewport.width + msg.implicitWidth) / 48 * 1000)
-                loops: Animation.Infinite
-                // Reduce motion: the marquee stops and the text sits at the left, static.
-                onRunningChanged: if (!running) msg.x = Theme.space(7)
-            }
-
-            Repeater {
-                id: rep
-                model: root.entries
-                delegate: Row {
-                    id: item
-                    required property var modelData
-                    required property int index
-                    readonly property bool notif: modelData.kind === "notif"
-                    readonly property bool hot: hover.hoverIdx === index && (notif || modelData.link !== "")
-                    spacing: 0
-                    Rectangle {   // notification marker: accent bar
-                        visible: item.notif
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 3; height: Theme.icon.sm
-                        color: item.modelData.urgency === 2 ? Theme.bad : Theme.accent
-                    }
-                    Item { visible: item.notif; width: Theme.space(2); height: 1 }
-                    Image {
-                        visible: item.notif && status === Image.Ready
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: visible ? Theme.icon.sm : 0; height: Theme.icon.sm
-                        source: item.notif ? item.modelData.icon : ""
-                        sourceSize: Qt.size(Theme.icon.sm * 2, Theme.icon.sm * 2)
-                        asynchronous: true
-                    }
-                    Item { visible: item.notif && item.modelData.icon !== ""; width: Theme.space(2); height: 1 }
-                    Text {   // time label (news) / app name (notification)
-                        text: item.notif ? item.modelData.app.toUpperCase() : item.modelData.t
-                        textFormat: Text.PlainText
-                        color: item.notif ? (item.modelData.urgency === 2 ? Theme.bad : Theme.accent) : Theme.fg
-                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.6
-                    }
-                    Text {
-                        text: "  " + item.modelData.h
-                        textFormat: Text.PlainText
-                        color: item.hot ? Theme.accent : (item.notif ? Theme.fg : Theme.dim)
-                        Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.6
-                        font.underline: item.hot
-                    }
-                    Text {
-                        visible: item.notif && item.modelData.b !== ""
-                        text: "  " + item.modelData.b
-                        textFormat: Text.PlainText
-                        color: Theme.dim
-                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.6
-                    }
-                    Text {
-                        text: "   ◆   "
-                        visible: item.index < root.entries.length - 1
-                        color: item.notif ? Theme.accent : Theme.dim
-                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.6
-                    }
-                }
-            }
-        }
-
-        // Hover pauses the crawl; click acts on the item under the pointer.
-        MouseArea {
-            id: hover
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            property int hoverIdx: -1
-            function hit(mx) {
-                const px = mx - msg.x;
-                for (let i = 0; i < rep.count; i++) {
-                    const it = rep.itemAt(i);
-                    if (it && px >= it.x && px < it.x + it.width) return i;
-                }
-                return -1;
-            }
-            function entryAt(mx) { const i = hit(mx); return i >= 0 ? root.entries[i] : null; }
-            onPositionChanged: mouse => hoverIdx = hit(mouse.x)
-            onExited: hoverIdx = -1
-            cursorShape: hoverIdx >= 0 && root.entries[hoverIdx] && (root.entries[hoverIdx].kind === "notif" || root.entries[hoverIdx].link !== "")
-                ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: mouse => {
-                const e = entryAt(mouse.x);
-                if (!e) return;
-                if (e.kind === "notif") {
-                    if (mouse.button === Qt.RightButton) { Notifs.tickerRemove(e.nid); return; }
-                    if (!Notifs.invokeDefault(e.nid)) FlyoutState.openFlyout("clock", root.screenName);
-                } else if (mouse.button === Qt.LeftButton && e.link !== "") Feeds.open(e.link);
-            }
+    // Hover holds the line; the click area is the line itself, not the empty bar beside it.
+    MouseArea {
+        id: hover
+        readonly property bool hot: containsMouse && root.actionable
+        anchors { left: tab.right; top: parent.top; bottom: parent.bottom }
+        width: Math.min(line.width + Theme.space(8), root.width - tab.width)
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        cursorShape: root.actionable ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onContainsMouseChanged: if (!containsMouse && root.pendingNew) { root.pendingNew = false; root.goTo(0); }
+        onClicked: mouse => {
+            const e = root.shown;
+            if (!e) return;
+            if (e.kind === "notif") {
+                if (mouse.button === Qt.RightButton) { Notifs.tickerRemove(e.nid); return; }
+                if (!Notifs.invokeDefault(e.nid)) FlyoutState.openFlyout("clock", root.screenName);
+            } else if (mouse.button === Qt.LeftButton && e.link !== "") Feeds.open(e.link);
         }
     }
 }

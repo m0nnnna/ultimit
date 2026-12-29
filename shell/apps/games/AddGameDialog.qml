@@ -153,7 +153,7 @@ Item {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 color: Theme.warn
-                font.family: Theme.ui; font.pixelSize: 11
+                font.family: Theme.ui; font.pixelSize: Theme.type.label
                 text: root.errorText
             }
             GSeg {
@@ -229,7 +229,7 @@ Item {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         color: Theme.warn
-                        font.family: Theme.ui; font.pixelSize: 11
+                        font.family: Theme.ui; font.pixelSize: Theme.type.label
                         text: "umu-launcher not installed; Proton games cannot start without umu-run."
                     }
                 }
@@ -255,7 +255,7 @@ Item {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         color: Theme.dim
-                        font.family: Theme.ui; font.pixelSize: 11
+                        font.family: Theme.ui; font.pixelSize: Theme.type.label
                         text: root.prefixMode === "default"
                             ? "All games with the shared prefix live in " + Games.winePrefix + ". A custom prefix is created on first launch."
                             : "A folder for this game's own Wine prefix. It is created on first launch."
@@ -274,7 +274,7 @@ Item {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         color: Theme.dim
-                        font.family: Theme.ui; font.pixelSize: 11
+                        font.family: Theme.ui; font.pixelSize: Theme.type.label
                         text: "Click one to make it the program:"
                     }
                     Flow {
@@ -316,7 +316,7 @@ Item {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             color: Theme.dim
-                            font.family: Theme.ui; font.pixelSize: 11
+                            font.family: Theme.ui; font.pixelSize: Theme.type.label
                             text: "Old installer frameworks (InstallShield, early Inno Setup) crash on Windows 10. Try Windows 7 if the install fails; XP is for very old games and needs the Wine runner (32-bit prefix)."
                         }
                     }
@@ -329,14 +329,14 @@ Item {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         color: Theme.dim
-                        font.family: Theme.ui; font.pixelSize: 11
+                        font.family: Theme.ui; font.pixelSize: Theme.type.label
                         text: "Writes a proton log to your home directory while the installer runs. Include it when reporting a failed install."
                     }
                     Text {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         color: Theme.dim
-                        font.family: Theme.ui; font.pixelSize: 11
+                        font.family: Theme.ui; font.pixelSize: Theme.type.label
                         text: "Runs the installer in a prefix of its own (shown on the next step), then you pick the game it installed. The game launches from that prefix with the runner chosen above. If Proton keeps crashing it, try the Wine runner."
                     }
                 }
@@ -369,7 +369,7 @@ Item {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     color: Theme.dim
-                    font.family: Theme.mono; font.pixelSize: 11
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label
                     text: root.plan ? "prefix: " + root.plan.prefix : ""
                 }
                 Text {
@@ -377,7 +377,7 @@ Item {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     color: Theme.dim
-                    font.family: Theme.ui; font.pixelSize: 11
+                    font.family: Theme.ui; font.pixelSize: Theme.type.label
                     text: root.modeLine()
                 }
                 Text {
@@ -399,7 +399,7 @@ Item {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     color: Theme.warn
-                    font.family: Theme.ui; font.pixelSize: 11
+                    font.family: Theme.ui; font.pixelSize: Theme.type.label
                     text: "The installer could not start: " + root.installError
                 }
                 Text {
@@ -407,7 +407,7 @@ Item {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     color: Theme.warn
-                    font.family: Theme.ui; font.pixelSize: 11
+                    font.family: Theme.ui; font.pixelSize: Theme.type.label
                     text: "The installer exited with code " + root.installRc + " — it crashed or was cancelled."
                 }
                 Text {
@@ -415,7 +415,7 @@ Item {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     color: Theme.dim
-                    font.family: Theme.ui; font.pixelSize: 11
+                    font.family: Theme.ui; font.pixelSize: Theme.type.label
                     text: "Next attempts to try: Windows 7 above, the Wine runner instead of Proton, and the Proton log for the exact error. Files in the prefix are kept either way."
                 }
                 Text {
@@ -423,7 +423,7 @@ Item {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     color: Theme.dim
-                    font.family: Theme.ui; font.pixelSize: 11
+                    font.family: Theme.ui; font.pixelSize: Theme.type.label
                     text: "Which one is the game? Largest first — the biggest is usually it."
                 }
                 Text {
@@ -431,7 +431,7 @@ Item {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     color: Theme.warn
-                    font.family: Theme.ui; font.pixelSize: 11
+                    font.family: Theme.ui; font.pixelSize: Theme.type.label
                     text: "No executables found in the prefix. The installer may have failed or installed nothing; its files are kept at " + (root.plan ? root.plan.prefix : "") + "."
                 }
                 Column {
@@ -442,13 +442,18 @@ Item {
                         model: root.candidates
                         delegate: Rectangle {
                             required property var modelData
+                            required property int index
                             readonly property bool on: root.picked === index
+                            function activate() { root.picked = index; }     // keyboard and gamepad
+                            Keys.onReturnPressed: activate()
+                            Keys.onEnterPressed: activate()
+                            Keys.onSpacePressed: activate()
                             width: parent.width
                             height: 34
                             color: on ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
                                       : (m.containsMouse ? Theme.panel2 : "transparent")
-                            border.color: on ? Theme.accent : Theme.line
-                            border.width: 1
+                            border.color: on || activeFocus ? Theme.accent : Theme.line
+                            border.width: activeFocus ? 2 : 1
                             Row {
                                 anchors.fill: parent
                                 anchors.leftMargin: 10
@@ -466,7 +471,7 @@ Item {
                                     id: sizeLbl
                                     anchors.verticalCenter: parent.verticalCenter
                                     color: Theme.dim
-                                    font.family: Theme.mono; font.pixelSize: 10
+                                    font.family: Theme.mono; font.pixelSize: Theme.type.label
                                     text: Games.fmtSize(modelData.size)
                                 }
                             }
@@ -485,7 +490,7 @@ Item {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     color: Theme.dim
-                    font.family: Theme.ui; font.pixelSize: 11
+                    font.family: Theme.ui; font.pixelSize: Theme.type.label
                     text: "Full path: " + (root.picked >= 0 ? root.candidates[root.picked].path : "—")
                 }
                 Row {

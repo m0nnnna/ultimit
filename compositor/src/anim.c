@@ -31,7 +31,7 @@ static uint32_t now_ms(void) {
 	return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-/* OutCubic for the 100-180 ms motions, OutQuint for the 280 ms ones (motion.h). */
+/* OutCubic for the short motions, OutQuint for opening and the 280 ms ones (motion.h). */
 static double ease(double t) { return ul_ease_out_cubic(t); }
 static double ease_slow(double t) { return ul_ease_out_quint(t); }
 
@@ -42,6 +42,8 @@ static void set_chrome_enabled(struct ul_view *view, bool enabled) {
 	for (int i = 0; i < 4; i++) {
 		wlr_scene_node_set_enabled(&deco->glass[i]->node, enabled);
 		wlr_scene_node_set_enabled(&deco->brackets[i]->node, enabled);
+		wlr_scene_node_set_enabled(&deco->brackets[4 + i]->node, enabled &&
+			view->server->config.focus_brackets && deco->focus_level > 0.01f);
 	}
 }
 
@@ -86,22 +88,16 @@ static int tick(void *data) {
 		wlr_scene_rect_set_size(deco->line, w, UL_BRACKET_W);
 		wlr_scene_node_set_position(&deco->line->node, fx + (fw - w) / 2, fy);
 		wlr_scene_node_set_enabled(&deco->line->node, true);
+		wlr_scene_node_set_enabled(&deco->shadow->node, true);
 		set_chrome_enabled(view, true);
 		wlr_scene_node_set_enabled(&view->content->node, true);
 		struct wlr_box clip = { geo.x, geo.y, view->width, (int)(view->height * p) };
 		if (clip.height < 1) clip.height = 1;
 		wlr_scene_subsurface_tree_set_clip(&view->content->node, &clip);
 		/* The frame grows down with the content instead of appearing whole:
-		 * shorten the border and lift the bottom brackets by what's still
-		 * hidden (decoration_update puts everything back when done). */
-		int hidden = view->height - clip.height;
-		int fh = view->height + bar + 2 * UL_BORDER - hidden;
-		decoration_place_frame(view, fh);
-		/* Bottom-right brackets (horizontal, vertical) sit on the current bottom. */
-		wlr_scene_node_set_position(&deco->brackets[2]->node,
-			fx + fw - UL_BRACKET_LEN, fy + fh - UL_BRACKET_W);
-		wlr_scene_node_set_position(&deco->brackets[3]->node,
-			fx + fw - UL_BRACKET_W, fy + fh - UL_BRACKET_LEN);
+		 * the border, shadow and bottom brackets follow the visible height
+		 * (decoration_update puts everything back when done). */
+		decoration_place_frame(view, clip.height + bar + 2 * UL_BORDER);
 	} else {
 		finish(view);
 		return 0;
@@ -668,6 +664,7 @@ bool anim_frame(struct ul_server *server) {
 		}
 		busy |= decoration_sweep_frame(view);
 		busy |= decoration_focus_frame(view);
+		busy |= decoration_hover_frame(view);
 	}
 	struct ul_ghost *g, *tmp;
 	wl_list_for_each_safe(g, tmp, &server->ghosts, link) {

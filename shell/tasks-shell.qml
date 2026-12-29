@@ -1,3 +1,4 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
 // tasks-shell.qml - TASKS as its own Quickshell process (qs -p <shell>/tasks-shell.qml), separate from the
 // desktop shell like DISKS. Started on demand by bin/ultimit-tasks; exits shortly after its window closes.
 import QtQuick

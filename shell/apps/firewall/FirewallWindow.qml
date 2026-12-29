@@ -136,7 +136,7 @@ FloatingWindow {
                             text: tb.modelData.label.toUpperCase()
                             color: tb.on ? Theme.accent : (tm.containsMouse ? Theme.fg
                                    : tb.modelData.id === "blocked" && Firewall.blockedOpen > 0 ? Theme.warn : Theme.dim)
-                            font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 1.8
+                            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent; visible: tb.on }
                         MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor

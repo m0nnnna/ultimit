@@ -27,11 +27,50 @@ Singleton {
     // The shard wallpaper moves (when motion is on too). Off: drawn once, still, while windows and
     // panels keep their animations. Settings > Appearance > Wallpaper.
     property bool wallpaperMotion: true
+    // ---- effects level (Settings > Appearance > Effects) ----
+    // "auto" | "full" | "balanced" | "light". Auto goes by the PC (pcLevel, below). The level only caps
+    // the individual choices in the fx* values, it never overwrites them, so going back to Full
+    // brings everything back as it was. Anything that costs frames reads fx*, not the raw setting.
+    //   balanced: wallpaper at half the steps, no travelling light, rail icons turn on hover only,
+    //             the wallpaper does not listen to the sound output
+    //   light:    also a still wallpaper, no decode text, no rail spin, no glass blur (panels go
+    //             all but opaque instead). Short window and panel animations stay.
+    // ULTIMIT_EFFECTS=light (or balanced, full) wins for that run and is not saved.
+    readonly property var effectsLevels: ["auto", "full", "balanced", "light"]
+    readonly property string envEffects: {
+        const e = Quickshell.env("ULTIMIT_EFFECTS") ?? "";
+        return e !== "auto" && effectsLevels.indexOf(e) >= 0 ? e : "";
+    }
+    property string effects: "auto"
+    property string pcLevel: "full"
+    readonly property string effectsLevel: envEffects !== "" ? envEffects : effects !== "auto" ? effects : pcLevel
+    readonly property bool fxLight: effectsLevel === "light"
+    readonly property bool fxFull: effectsLevel === "full"
+    readonly property bool fxBlur: !fxLight
+    readonly property bool fxWallpaper: motion && wallpaperMotion && !fxLight
+    readonly property bool fxDecode: decodeText && !fxLight
+    readonly property bool fxReactAudio: reactAudio && fxFull
+    readonly property string fxGlow: edgeGlow === "travel" && !fxFull ? "still" : edgeGlow
+    readonly property string fxRailSpin: fxLight ? "off" : railSpin === "always" && !fxFull ? "hover" : railSpin
+    // What this PC can carry: no GPU render node (software drawing), two threads or less, or 4 GB of
+    // memory: light. Four threads or less, or 8 GB: balanced. (MemTotal is a little under the label.)
+    Process {
+        running: root.envEffects === ""
+        command: ["sh", "-c", "nproc; awk '/^MemTotal/{print $2}' /proc/meminfo; ls /dev/dri 2>/dev/null | grep -c renderD"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const [cpus, kb, gpus] = text.trim().split(/\s+/).map(Number);
+                if (!(cpus > 0) || !(kb > 0)) return;   // could not tell: leave it at full
+                root.pcLevel = gpus === 0 || cpus <= 2 || kb < 4.3e6 ? "light" : cpus <= 4 || kb < 8.5e6 ? "balanced" : "full";
+            }
+        }
+    }
+
     // Wallpaper redraw rate cap while motion is on.
-    property int wallpaperFps: 20
-    // The wallpaper's turning arc: smooth at 60 steps a second without making three monitors
-    // repaint at their full 144-180 Hz.
-    property int wallpaperSpinFps: 60
+    readonly property int wallpaperFps: fxFull ? 20 : 10
+    // The wallpaper's turning arc and the snow: steps a second, so three monitors do not repaint at
+    // their full 144-180 Hz.
+    readonly property int wallpaperSpinFps: fxFull ? 30 : 10
     // Number of main shards in the wing (mockup slider: 16..60).
     property int shardDensity: 34
     // Desktop picture: "" = the generative shards, else an image file; wallpaperFit is how it
@@ -39,6 +78,11 @@ Singleton {
     property string wallpaper: ""
     property string wallpaperFit: "fill"
     readonly property var wallpaperFits: ["fill", "fit", "stretch", "center"]
+    // Clock on the wallpaper, behind the windows (components/DesktopClock.qml; Settings > Appearance).
+    property bool desktopClock: false
+    property bool desktopClockWeather: true
+    property string desktopClockPos: "topleft"
+    readonly property var desktopClockSpots: ["topleft", "center", "bottomleft"]
 
     // Play the boot sequence overlay once at shell startup.
     property bool bootOnStart: Quickshell.env("ULTIMIT_BOOT") !== "0"
@@ -49,7 +93,7 @@ Singleton {
     // skin's colours, "original" shows the app's own icon (Settings > Appearance). Ultimit's apps,
     // and apps the Ultimit theme draws, always keep their skin icons.
     property string appIcons: "letters"
-    // Mouse cursor style (theme/cursors), Settings > Appearance: "lit" lit-edge shards (default), "izy" white darts, "shard" crystal shards, "classic".
+    // Mouse cursor style (theme/cursors), Settings > Appearance: "lit" lit-edge shards (default), "izy" white darts, "shard" crystal shards, "classic" the Paw set.
     property string cursorStyle: "lit"
     // ---- effects (Settings > Appearance > Effects; Fx.qml, UiSounds.qml, SysStats.qml, WallpaperArt.qml) ----
     // Soft accent glow along panel edges (rail, flyouts, launcher, notification cards): "off" | "still" | "travel"
@@ -84,7 +128,7 @@ Singleton {
     // pins recognise them (they all report appId "org.quickshell").
     readonly property string accessoryTitle: "SETTINGS"   // the Settings window (apps/settings) replaces Accessory
     readonly property string gamesTitle: "GAMES"
-    // Ask the Settings window to open on a page (id from SettingsWindow.pages), e.g. "rail", "news".
+    // Ask the Settings window to open on a page (id from SettingsPages.list), e.g. "rail", "news".
     property string settingsPage: ""
     property int settingsRequest: 0
     // "Add device..." in the Bluetooth flyout: Settings > Bluetooth starts a scan when it shows the page.
@@ -168,6 +212,23 @@ Singleton {
     // Layout metrics (px)
     readonly property int railWidth: 84
     readonly property int barHeight: 32   // the top bar (TopBar.qml): app menu, news ticker, status, tray, time
+    // Bar layout (Settings > Rail): "split" = rail on the left + top bar, "dock" = one floating bar
+    // along the bottom that does both jobs (components/Dock.qml). ULTIMIT_BAR=dock|split overrides the
+    // setting for one run (previews) and is never saved.
+    property string barLayoutSetting: "split"
+    readonly property string barLayout: {
+        const e = Quickshell.env("ULTIMIT_BAR");
+        return e === "dock" || e === "split" ? e : barLayoutSetting;
+    }
+    readonly property bool dock: barLayout === "dock"
+    readonly property int dockHeight: 56   // the islands
+    readonly property int dockGap: 8       // island to screen edge, and island to island
+    // What the bars take from each side of a screen; popups place themselves with these.
+    readonly property int insetLeft: dock ? 0 : railWidth
+    readonly property int insetTop: dock ? 0 : barHeight
+    readonly property int insetBottom: dock ? dockHeight + dockGap : 0
+    // y of a popup of height h that opens from the bar, in a window as tall as the screen.
+    function barPopupY(h, winH) { return dock ? Math.max(8, winH - insetBottom - 6 - h) : barHeight + 6; }
     // Right side of the top bar, left to right. Each name is a component file
     // components/bar/<Name>Item.qml (the "plugin" slot sits before the first one: TopBar.qml pluginSlot).
     // Add an item: drop a file in components/bar/ and list its name here.
@@ -429,6 +490,6 @@ Singleton {
         { t: "TIP", h: "Right-click the desktop for the menu, skins and wallpaper" },
         { t: "TIP", h: "The tray icons open flyouts for network, sound, Bluetooth, battery and the clock" },
         { t: "TIP", h: "Settings > News sets the feeds shown here" },
-        { t: "TIP", h: "Seven skins, switchable at any time or by time of day" }
+        { t: "TIP", h: "Settings > Appearance switches skins, at any time or by time of day" }
     ]
 }

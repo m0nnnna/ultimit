@@ -17,7 +17,7 @@ Column {
     Text {
         text: root.label.toUpperCase()
         color: Theme.dim
-        font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 2.4
+        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
     }
     Item {
         id: box

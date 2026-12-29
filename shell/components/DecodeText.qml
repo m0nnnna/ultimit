@@ -19,7 +19,7 @@ Item {
     property bool decode: true
 
     readonly property int steps: 5
-    readonly property bool active: root.decode && Config.decodeText && Config.motion && !Config.desktopPaused
+    readonly property bool active: root.decode && Config.fxDecode && Config.motion && !Config.desktopPaused
     property int step: root.steps
     property string shown: root.text
 

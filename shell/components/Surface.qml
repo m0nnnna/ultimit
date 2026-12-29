@@ -2,8 +2,8 @@
 // launcher, menus and notification cards (windows get the same look from the compositor):
 //   - fill: Theme.panel with a soft vertical sheen (4% darker at the bottom)
 //   - a 1px top highlight (Theme.hl), fading out over the outer 15% of the width
-//   - no other stroke: sides and bottom are defined by the shadow (elev1 / elev2)
-//   - optional corner brackets and GlowFrame, passed through
+//   - a 1px hairline (Theme.line) on floating panels, plus the shadow (elev1 / elev2)
+//   - optional corner brackets (dialogs) and GlowFrame (critical notifications), passed through
 // Children go inside it like any Item. The shadow is a few stacked rings (an even-odd Shape with
 // the panel punched out, so a glass panel is not darkened from behind): no offscreen buffer,
 // and nothing is redrawn while the surface sits still.
@@ -50,10 +50,10 @@ Item {
         const id = shadowId !== "" ? shadowId : "p";
         const scr = QsWindow.window && QsWindow.window.screen ? QsWindow.window.screen.name : "-";
         if (shadowShown) {
-            PanelShadow.report(shadowNs, scr, id, o.x, o.y, width, height, elevation, 1, Theme.motion.base);
+            PanelShadow.report(shadowNs, scr, id, o.x, o.y, width, height, elevation, 1, Theme.motion.panel);
             _reported = true;
         } else if (_reported) {
-            PanelShadow.report(shadowNs, scr, id, o.x, o.y, width, height, elevation, 0, Math.round(Theme.motion.base * 0.7));
+            PanelShadow.report(shadowNs, scr, id, o.x, o.y, width, height, elevation, 0, Math.round(Theme.motion.panel * 0.7));
             _reported = false;
         }
     }
@@ -109,6 +109,13 @@ Item {
                 color: Qt.rgba(root.fill.r * 0.96, root.fill.g * 0.96, root.fill.b * 0.96, root.fill.a)
             }
         }
+    }
+
+    // hairline: a crisp square edge, so the panel reads as an object on any wallpaper
+    Rectangle {
+        visible: root.elevation > 0 && !Theme.vista && !root.glow
+        anchors.fill: parent
+        color: "transparent"; border.width: 1; border.color: Theme.line
     }
 
     // top highlight

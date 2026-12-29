@@ -70,8 +70,8 @@ Item {
             x: 10; y: 64 + 8
             text: root.name.toUpperCase()
             color: Theme.fg
-            font.family: Theme.ui; font.weight: Font.DemiBold; font.pixelSize: 11
-            font.letterSpacing: 1.76   // .16em
+            font.family: Theme.ui; font.weight: Font.DemiBold; font.pixelSize: Theme.type.label
+            font.letterSpacing: 1.2
         }
     }
     MouseArea {

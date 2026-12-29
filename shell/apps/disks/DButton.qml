@@ -33,12 +33,11 @@ Item {
     Text {
         id: label
         anchors.centerIn: parent
-        text: root.text.toUpperCase()
+        text: root.text
         color: root.solid ? "#ffffff" : root.red
         font.family: Theme.ui
         font.weight: Font.DemiBold
-        font.pixelSize: Theme.type.label
-        font.letterSpacing: 1.76
+        font.pixelSize: Theme.type.body
     }
     MouseArea {
         id: mouse

@@ -4,8 +4,9 @@
 // seeded PRNG, so the picture matches the mockup. Also hosts the Wordmark and the photo frames.
 //
 // Cost control: WallpaperArt draws the moving parts on the GPU and the still parts once.
-// Nothing runs when motion is off, or while a fullscreen window covers this screen (that includes the
-// pointer / audio / window-change reactions of the shards, see WallpaperArt.qml).
+// Nothing runs when motion is off, while any window is open on this screen (moving glass behind text
+// costs GPU time and distracts), or while a fullscreen window is up. That includes the pointer / audio /
+// window-change reactions of the shards, see WallpaperArt.qml. It carries on where it stopped.
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -23,23 +24,35 @@ PanelWindow {
     // A picture when one is set and it loads; otherwise (or if the file is gone) the shards.
     // A fullscreen window on any screen stops the animation until it goes (Config.desktopPaused).
     readonly property bool covered: Config.isCovered(win.screen ? win.screen.name : "")
+    readonly property bool still: win.covered || win.windowsHere || Config.desktopPaused
     readonly property bool picture: Config.wallpaper !== "" && pic.status !== Image.Error
-    WallpaperArt { id: cv; anchors.fill: parent; visible: !win.picture && !Theme.vista; active: win.visible && !win.picture && !Theme.vista && !win.covered && !Config.desktopPaused
-                   animate: Config.motion && Config.wallpaperMotion
-                   reactPointer: Config.reactPointer; reactAudio: Config.reactAudio }
+    WallpaperArt { id: cv; anchors.fill: parent; visible: !win.picture && !Theme.vista; active: win.visible && !win.picture && !Theme.vista && !win.still
+                   animate: Config.fxWallpaper
+                   reactPointer: Config.reactPointer && !Config.fxLight; reactAudio: Config.fxReactAudio }
     // Ultimit Vista: the aurora takes the shards' place (a picture wallpaper still wins).
     Loader {
         id: auroraLd
         anchors.fill: parent
         active: Theme.vista && !win.picture
         sourceComponent: VistaAurora {
-            active: win.visible && !win.covered && !Config.desktopPaused
-            animate: Config.motion && Config.wallpaperMotion
+            active: win.visible && !win.still
+            animate: Config.fxWallpaper
             reactPointer: Config.reactPointer
         }
     }
     // Snow over the shards or the picture (Frostbite / Blizzard; hidden on every other skin).
-    SnowLayer { anchors.fill: parent; running: win.visible && !win.covered && !Config.desktopPaused && Config.motion && Config.wallpaperMotion }
+    // It falls on the shards' clock while they move, so both land in the same repaint.
+    SnowLayer {
+        id: snow
+        anchors.fill: parent
+        running: win.visible && !win.still && Config.fxWallpaper
+        synced: cv.running
+    }
+    Connections {
+        target: cv
+        enabled: snow.running
+        function onTicked(dt) { snow.clock += dt; }
+    }
     // Reactive shards (settings: Appearance > Effects). The position is only stored; the art reads it
     // on its own step. A picture wallpaper has nothing to react.
     HoverHandler {
@@ -54,7 +67,7 @@ PanelWindow {
     }
     Connections {   // Ultimit has no workspaces: the active window changing stands in for a switch
         target: ToplevelManager
-        enabled: Config.reactWorkspace
+        enabled: Config.reactWorkspace && !Config.fxLight
         function onActiveToplevelChanged() { cv.kick(); }
     }
     Image {
@@ -92,13 +105,13 @@ PanelWindow {
         anchors.right: parent.right
         anchors.rightMargin: 16
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 14
+        anchors.bottomMargin: Config.insetBottom + 14
     }
     Loader {   // Ultimit Vista desktop gadgets, right side under the top bar (only loaded on Vista: the meter wakes SysStats)
         active: Theme.vista
         anchors.right: parent.right
         anchors.rightMargin: 28
-        y: (Config.isMainScreen(win.screen ? win.screen.name : "") ? Config.barHeight : 0) + 28
+        y: (Config.isMainScreen(win.screen ? win.screen.name : "") ? Config.insetTop : 0) + 28
         sourceComponent: VistaGadgets {
             dimmed: win.windowsHere
             live: !win.covered && !Config.desktopPaused
@@ -110,7 +123,23 @@ PanelWindow {
         anchors.right: parent.right
         anchors.rightMargin: 30
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 50
+        anchors.bottomMargin: Config.insetBottom + 50
+    }
+
+    Loader {   // the optional desktop clock (Settings > Appearance), clear of the rail and bars
+        id: deskClock
+        readonly property string pos: Config.desktopClockPos
+        readonly property string scr: win.screen ? win.screen.name : ""
+        readonly property real insetL: Config.showsBars(scr) ? Config.insetLeft : 0
+        readonly property real insetT: Config.isMainScreen(scr) ? Config.insetTop : 0
+        active: Config.desktopClock
+        x: Math.round(pos === "center" ? insetL + (win.width - insetL - width) / 2 : insetL + 28)
+        y: Math.round(pos === "center" ? (win.height - height) / 2
+                      : pos === "bottomleft" ? win.height - Config.insetBottom - 28 - height : insetT + 28)
+        sourceComponent: DesktopClock {
+            live: !win.covered
+            screenWidth: win.width
+        }
     }
 
     Item {   // photo frames on this screen (Frames.qml), over the picture, under every window

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Stands in for flatpak in scripts/test/47_store.sh (copied to a scratch directory as "flatpak", first
+# in PATH). Never installs anything and never uses the network. install / uninstall print what the test
+# writes to the fifo $STORE_FAKE_DIR/feed, one entry per line, with \r and \n written as escapes:
+#   \rInstalling 1/2… 45%      printed as it is, no newline added
+#   exit 0                     ends the run with that status
+# Every call is noted in $STORE_FAKE_DIR/calls.
+printf '%s\n' "$*" >>"$STORE_FAKE_DIR/calls"
+case "$1" in
+    list) printf 'com.discordapp.Discord\tDiscord\t0.0.70\tflathub\t312.4 MB\n' ;;
+    remotes) echo flathub ;;
+    install | uninstall)
+        while IFS= read -r line; do
+            case "$line" in
+                "exit "*) exit "${line#exit }" ;;
+                *) printf '%b' "$line" ;;
+            esac
+        done <"$STORE_FAKE_DIR/feed"
+        exit 1 ;;   # the test went away
+    *) echo "feed-flatpak: refused: $*" >&2; exit 1 ;;
+esac

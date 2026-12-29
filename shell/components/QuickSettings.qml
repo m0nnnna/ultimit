@@ -9,6 +9,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Networking
+import Quickshell.Services.SystemTray
 import QtQuick.Shapes
 import ".."
 import "../apps/accessory"
@@ -27,7 +28,7 @@ PanelWindow {
     anchors { left: true; right: true; top: true; bottom: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
-    mask: Region { x: 0; y: Config.barHeight; width: win.width; height: Math.max(0, win.height - Config.barHeight) }
+    mask: Region { x: 0; y: Config.insetTop; width: win.width; height: Math.max(0, win.height - Config.insetTop - Config.insetBottom) }
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "ultimit-quicksettings"
     WlrLayershell.keyboardFocus: (visible && SysState.qsOpen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
@@ -39,13 +40,26 @@ PanelWindow {
     property string pwFor: ""
     Binding { target: SysState; property: "netFreeze"; value: win.pwFor !== "" }
 
-    onVisibleChanged: if (visible && SysState.qsOpen) { keys.forceActiveFocus(); }
+    // Opened with the bar's "+N": start on the first of those tray icons.
+    function takeFocus() {
+        const a = SysState.qsTray ? trayFlow.icons() : [];
+        if (a.length === 0) { keys.forceActiveFocus(); return; }
+        flick.contentY = 0;
+        a[0].forceActiveFocus(Qt.TabFocusReason);
+    }
+    onVisibleChanged: if (visible && SysState.qsOpen) { takeFocus(); }
     Connections {
         target: SysState
         function onQsOpenChanged() {
-            if (SysState.qsOpen) { Weather.touch(); win.pwFor = ""; win.wifiOpen = false; win.btOpen = false; win.outOpen = false; win.tipText = ""; powerRow.disarmAll(); keys.forceActiveFocus(); }
+            if (SysState.qsOpen) { Weather.touch(); win.pwFor = ""; win.wifiOpen = false; win.btOpen = false; win.outOpen = false; win.tipText = ""; powerRow.disarmAll(); win.takeFocus(); }
         }
+        function onQsTrayChanged() { if (SysState.qsOpen && SysState.qsTray) win.takeFocus(); }
     }
+    // An icon that goes away takes the focus with it, and Escape would no longer be heard.
+    function keepFocus() {
+        if (SysState.qsOpen && win.pwFor === "" && !trayFlow.icons().some(i => i.activeFocus)) takeFocus();
+    }
+    Connections { target: TrayUi; function onOverflowChanged() { if (SysState.qsOpen) Qt.callLater(win.keepFocus); } }
     Connections {
         target: Config
         function onLauncherOpenChanged() { if (Config.launcherOpen) SysState.closeQs(); }
@@ -269,17 +283,16 @@ PanelWindow {
 
     Surface {
         id: panel
-        glow: true; brackets: true
         elevation: 2; shadowNs: "ultimit-quicksettings"; shadowWanted: SysState.qsOpen
-        readonly property real topY: Config.barHeight + 6
-        readonly property real maxH: win.height - topY - 12
+        readonly property real topY: Config.barPopupY(height, win.height)
+        readonly property real maxH: win.height - Config.insetTop - Config.insetBottom - 6 - 12
         width: 360
         x: win.width - 8 - width
         height: Math.min(flick.contentHeight + win.pad * 2, maxH)
-        y: topY - (1 - win.reveal) * Theme.showOffset
+        y: topY + (Config.dock ? 1 : -1) * (1 - win.reveal) * Theme.showOffset
         opacity: win.reveal
         transform: Scale {
-            origin.x: panel.width; origin.y: 0
+            origin.x: panel.width; origin.y: Config.dock ? panel.height : 0
             xScale: Theme.showScale + (1 - Theme.showScale) * win.reveal
             yScale: xScale
         }
@@ -300,6 +313,7 @@ PanelWindow {
             contentHeight: col.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            Keys.onEscapePressed: SysState.closeQs()   // from a focused tray icon or slider
 
             Column {
                 id: col
@@ -309,7 +323,7 @@ PanelWindow {
                 // ================= clock header =================
                 Item {
                     id: clockHead
-                    width: parent.width; height: bigTime.implicitHeight + dateLine.implicitHeight + Theme.space(2)
+                    width: parent.width; height: dateLine.y + dateLine.implicitHeight
                     readonly property var days: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
                     readonly property var months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
                     function p2(n) { return String(n).padStart(2, "0"); }
@@ -318,14 +332,18 @@ PanelWindow {
                     readonly property date now: qsClock.date
                     Text {
                         id: bigTime
-                        anchors { left: parent.left; right: parent.right; top: parent.top }
-                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: Theme.type.head
+                        anchors { left: parent.left; top: parent.top }
                         // 12-hour, like the bar clock (ClockItem.qml)
                         text: ((clockHead.now.getHours() % 12) || 12) + ":" + clockHead.p2(clockHead.now.getMinutes())
-                            + (Config.desktopPaused ? "" : ":" + clockHead.p2(clockHead.now.getSeconds()))
-                            + (clockHead.now.getHours() < 12 ? " AM" : " PM")
                         color: Theme.fg
-                        font.family: Theme.display; font.pixelSize: Theme.type.hero; font.features: Theme.tnum
+                        font.family: Theme.display; font.pixelSize: Theme.ds(44); font.features: Theme.tnum
+                    }
+                    Text {   // seconds and AM/PM, small beside the time
+                        anchors { left: bigTime.right; leftMargin: Theme.space(2); baseline: bigTime.baseline }
+                        text: (Config.desktopPaused ? "" : ":" + clockHead.p2(clockHead.now.getSeconds()) + " ")
+                            + (clockHead.now.getHours() < 12 ? "AM" : "PM")
+                        color: Theme.dim
+                        font.family: Theme.mono; font.pixelSize: Theme.type.title; font.features: Theme.tnum
                     }
                     Text {
                         id: dateLine
@@ -333,6 +351,44 @@ PanelWindow {
                         text: clockHead.days[clockHead.now.getDay()] + ", " + clockHead.months[clockHead.now.getMonth()] + " " + clockHead.now.getDate() + ", " + clockHead.now.getFullYear()
                         color: Theme.dim
                         font.family: Theme.ui; font.pixelSize: Theme.type.body
+                    }
+                }
+
+                // ================= tray icons the bottom bar has no room for =================
+                SectionLabel { text: "Tray"; visible: TrayUi.overflow.length > 0 }
+                Flow {
+                    id: trayFlow
+                    width: parent.width
+                    visible: TrayUi.overflow.length > 0
+                    readonly property int cell: Theme.space(10)
+                    function icons() {
+                        const a = [];
+                        for (let i = 0; i < trayRep.count; i++) { const it = trayRep.itemAt(i); if (it && it.wanted) a.push(it); }
+                        return a;
+                    }
+                    Keys.onPressed: event => {   // arrows walk the icons, Tab goes on to the rest of the panel
+                        const row = Math.max(1, Math.floor(width / cell));
+                        const d = event.key === Qt.Key_Left ? -1 : event.key === Qt.Key_Right ? 1 : event.key === Qt.Key_Up ? -row : event.key === Qt.Key_Down ? row : 0;
+                        if (d === 0) return;
+                        const a = icons(), to = a.findIndex(i => i.activeFocus) + d;
+                        if (to >= 0 && to < a.length) a[to].forceActiveFocus(Qt.TabFocusReason);
+                        event.accepted = true;
+                    }
+                    Repeater {
+                        id: trayRep
+                        model: SystemTray.items
+                        delegate: TrayIcon {
+                            id: trayIcon
+                            required property var modelData
+                            readonly property bool wanted: TrayUi.overflow.indexOf(modelData) >= 0
+                            item: modelData
+                            screenName: win.screenName
+                            visible: wanted
+                            width: trayFlow.cell; height: trayFlow.cell
+                            onTipWanted: win.showTip(trayIcon.tip, trayIcon)
+                            onTipDone: if (win.tipText === trayIcon.tip) win.tipText = ""
+                            onLeaving: SysState.closeQs()   // the panel holds the keyboard; the app or its menu needs it
+                        }
                     }
                 }
 
@@ -774,6 +830,12 @@ PanelWindow {
                             }
                         }
                     }
+                }
+
+                Text {   // which Ultimit this is (was sideways on the rail)
+                    text: "Ultimit " + (Config.versionShort !== "" ? Config.versionShort + " · " : "") + Theme.skinLabel
+                    color: Theme.dim
+                    font.family: Theme.ui; font.pixelSize: Theme.type.label
                 }
             }
         }

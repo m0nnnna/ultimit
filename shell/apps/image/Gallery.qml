@@ -209,7 +209,7 @@ Item {
                                 Text {
                                     x: 12; y: 22
                                     text: tile.modelData.d ? tile.modelData.count + (tile.modelData.count === 1 ? " picture" : " pictures") : ""
-                                    color: Theme.dim; font.family: Theme.mono; font.pixelSize: 10
+                                    color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
                                 }
                             }
                         }
@@ -252,7 +252,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideMiddle
                     text: grid.currentIndex >= 0 && grid.currentIndex < gal.tiles.length ? gal.tiles[grid.currentIndex].n : ""
-                    color: Theme.dim; font.family: Theme.mono; font.pixelSize: 11
+                    color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
                 }
                 Text {
                     id: count
@@ -264,7 +264,7 @@ Item {
                         return parts.join("   ");
                     }
                     color: Theme.dim
-                    font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 0.8
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.8
                 }
             }
         }

@@ -80,7 +80,7 @@ FloatingWindow {
                         text: modelData.label.toUpperCase()
                         color: parent.on ? Theme.onAccent : Theme.fg
                         Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-                        font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.4
+                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.4
                     }
                     HoverHandler { id: ch; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: { search.text = ""; Store.search("", parent.modelData.id); } }

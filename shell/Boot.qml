@@ -269,7 +269,7 @@ Scope {
                     text: boot.logText
                     color: Theme.dim
                     font.family: Theme.mono
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.type.label
                     lineHeight: 1.7
                     wrapMode: Text.WrapAnywhere
                 }

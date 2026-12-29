@@ -1,3 +1,8 @@
+//@ pragma Env __NV_DISABLE_EXPLICIT_SYNC=1
+// ^ NVIDIA's Wayland library keeps every buffer release event (~224 bytes a frame) when explicit sync is on: this
+//   shell grew ~150 MB an hour on three screens. Fixed upstream in NVIDIA/egl-wayland2 PR 56, not released as of
+//   2026-12. Only for the shell, its app windows (*-shell.qml) and the greeter; quickshell does not pass it on to
+//   the programs it starts, so games keep explicit sync.
 // shell.qml - entry point for the Ultimit desktop shell.
 // Run with:  qs -p /path/to/ultimit/shell
 // One set of panels is created per screen.
@@ -15,7 +20,7 @@ import "apps/clipboard"
 import "apps/vault"
 
 ShellRoot {
-    Component.onCompleted: GameMode.init()               // Game Mode watcher + its IPC (qs ipc call gamemode ...)
+    Component.onCompleted: { GameMode.init(); Countdown.init(); AppUsage.init(); StoreJobs.init(); }   // Game Mode watcher, the timer and STORE's progress, with their IPC (qs ipc call gamemode | timer | storejobs ...)
     Persist { id: persist }                              // ~/.config/ultimit/shell.json
     Boot { settingsReady: persist.ready }                // boot overlay (startup + on demand)
     SettingsWindow {}                                    // Settings window (replaces Accessory; rail ACCESSORY button)
@@ -148,7 +153,7 @@ ShellRoot {
     IpcHandler {   // top bar: qs ipc call bar refresh (re-read the main display after `ultimitctl primary`) | state
         target: "bar"
         function refresh(): void { Config.refreshPrimary(); }
-        function state(): string { return JSON.stringify({ primary: Config.primaryScreen, screens: Quickshell.screens.map(s => s.name), covered: Config.coveredScreens, revealed: BarUi.revealed, slide: BarUi.slide }); }
+        function state(): string { return JSON.stringify({ primary: Config.primaryScreen, screens: Quickshell.screens.map(s => s.name), covered: Config.coveredScreens, revealed: BarUi.revealed, slide: BarUi.slide, pill: BarUi.pill }); }
     }
 
     IpcHandler {   // news ticker: qs ipc call feeds refresh | list
@@ -167,11 +172,13 @@ ShellRoot {
 
             Wallpaper   { screen: scope.modelData }   // background layer (+ wordmark)
             // rail: every display, or the main one only (Config.barsOn)
-            Rail        { screen: scope.modelData; visible: Config.showsBars(scope.modelData.name) }   // top layer, left, exclusive zone
+            Rail        { screen: scope.modelData; visible: !Config.dock && Config.showsBars(scope.modelData.name) }   // top layer, left, exclusive zone
             // top bar (app menu, news ticker, status, tray, time): the main display only, so the ticker
             // crawl runs once. Created after the rail on purpose: the compositor lays out the newest
             // layer surface first, so the bar spans the full width and the rail sits under it.
             TopBar      { screen: scope.modelData }   // top layer, top, exclusive zone
+            // the one-bar layout (Config.dock) instead of the two above
+            LazyLoader  { active: Config.dock; Dock { screen: scope.modelData } }
             Launcher    { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, app launcher (rail emblem)
             ContextMenu { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, desktop right-click menu
             RailMenu    { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, rail button right-click menu

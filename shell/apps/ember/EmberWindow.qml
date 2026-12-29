@@ -255,7 +255,7 @@ FloatingWindow {
                         Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
                         Rectangle {
                             x: 12; anchors.verticalCenter: parent.verticalCenter
-                            width: 8; height: 8; radius: 4
+                            width: 8; height: 8
                             color: Ember.ready ? Theme.ok : Theme.warn
                         }
                         Column {

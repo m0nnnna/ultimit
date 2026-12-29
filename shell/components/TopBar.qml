@@ -62,7 +62,7 @@ PanelWindow {
     WlrLayershell.namespace: "ultimit-topbar"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand   // Tab / Enter on bar buttons
     // Main display only. Mapped while sliding; away entirely (and input-transparent) while hidden over a fullscreen window.
-    visible: Config.isMainScreen(screenName) && (!covered || slide > 0.001)
+    visible: !Config.dock && Config.isMainScreen(screenName) && (!covered || slide > 0.001)
 
     Item {
         id: content
@@ -72,7 +72,7 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             color: Theme.rail
-            GlowFrame { anchors.fill: parent; edges: "bottom"; travel: false; visible: !Theme.vista }
+            Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line; visible: !Theme.vista }
             VistaRailGloss { anchors.fill: parent; horizontal: true; visible: Theme.vista }
         }
         HoverHandler { id: hov }
@@ -105,7 +105,7 @@ PanelWindow {
 
         Ticker {
             id: ticker
-            visible: Config.tickerOn
+            visible: Config.tickerOn && !Config.dock
             anchors { left: menuBtn.right; leftMargin: Theme.space(2); right: right.left; rightMargin: Theme.space(2); top: parent.top; bottom: parent.bottom }
             screenName: win.screenName
         }

@@ -18,11 +18,11 @@ FloatingWindow {
 
     component Heading: Text {
         color: Theme.dim
-        font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.6
+        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6
     }
     component FieldError: Text {
         color: Theme.bad
-        font.family: Theme.ui; font.pixelSize: 11
+        font.family: Theme.ui; font.pixelSize: Theme.type.label
         visible: text !== ""
     }
 
@@ -65,7 +65,7 @@ FloatingWindow {
                             Text {
                                 text: (devRow.modelData.present ? "● connected" : "○ not plugged in") + " · " + devRow.modelData.kind
                                 color: devRow.modelData.present ? Theme.ok : Theme.dim
-                                font.family: Theme.mono; font.pixelSize: 10
+                                font.family: Theme.mono; font.pixelSize: Theme.type.label
                             }
                         }
                         MouseArea { id: dm; anchors.fill: parent; hoverEnabled: true; onClicked: Items.select(devRow.modelData.id) }
@@ -219,7 +219,7 @@ FloatingWindow {
                                     required property int index
                                     readonly property string err: Items.prof ? Items.dpiError(Items.prof.dpi[index]) : ""
                                     spacing: 3
-                                    Text { text: "Level " + (dpiCol.index + 1); color: Theme.dim; font.family: Theme.ui; font.pixelSize: 11 }
+                                    Text { text: "Level " + (dpiCol.index + 1); color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label }
                                     GInput {
                                         width: 96
                                         value: Items.prof ? String(Items.prof.dpi[dpiCol.index]) : ""

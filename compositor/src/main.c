@@ -138,6 +138,10 @@ int main(int argc, char *argv[]) {
 	wl_list_init(&server.unmanaged);
 	wl_list_init(&server.expects);
 	server.display = wl_display_create();
+	/* libwayland's default per-client buffer is 4 KiB; a busy client (OBS,
+	 * mid-capture) that falls behind reading events gets disconnected with
+	 * "Data too big for buffer". Give clients 1 MiB of slack like sway/labwc. */
+	wl_display_set_default_max_buffer_size(server.display, 1024 * 1024);
 	server.backend = wlr_backend_autocreate(wl_display_get_event_loop(server.display),
 		&server.session);
 	if (!server.backend) {

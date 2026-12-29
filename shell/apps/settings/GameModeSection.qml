@@ -36,5 +36,5 @@ ColumnLayout {
         checked: Config.gameModeHold
         onToggled: v => Config.gameModeHold = v
     }
-    InfoRow { Layout.fillWidth: true; label: "Status"; value: GameMode.active ? "ON (" + GameMode.reason + ")" : "off" }
+    InfoRow { Layout.fillWidth: true; label: "Status"; value: GameMode.active ? "ON (" + GameMode.reason + ")" + (GameMode.profile !== "" ? ", " + GameMode.profile + " profile" : "") : "off" }
 }

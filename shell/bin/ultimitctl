@@ -11,6 +11,7 @@
   ultimitctl test-output add W H | remove NAME
                                    test hook: plug / unplug a virtual monitor (headless)
   ultimitctl motion on|off         window animations on/off (the shell sends its motion setting)
+  ultimitctl blur on|off           glass blur behind panels and windows (off on the Light effects level)
   ultimitctl skin PANEL FG DIM LINE LINE_STRONG ACCENT BAD [HL] [FONT FAMILY]
                                    window chrome colors (#rrggbb[aa]) and title font; the shell sends these
   ultimitctl chrome-gloss on|off   glass titlebars (Ultimit Vista); the shell sends it with the skin

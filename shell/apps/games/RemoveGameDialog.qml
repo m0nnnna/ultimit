@@ -80,7 +80,7 @@ Item {
                 width: parent.width
                 wrapMode: Text.WrapAnywhere
                 color: Theme.dim
-                font.family: Theme.mono; font.pixelSize: 11
+                font.family: Theme.mono; font.pixelSize: Theme.type.label
                 text: "prefix: " + root.prefix
             }
             Text {
@@ -88,7 +88,7 @@ Item {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 color: Theme.warn
-                font.family: Theme.ui; font.pixelSize: 11
+                font.family: Theme.ui; font.pixelSize: Theme.type.label
                 text: "“Remove + delete files” erases the prefix and everything in it. This cannot be undone."
             }
             Row {

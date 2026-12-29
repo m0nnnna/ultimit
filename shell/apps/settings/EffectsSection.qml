@@ -10,10 +10,33 @@ ColumnLayout {
     id: sec
     spacing: 12
 
+    readonly property var levelNames: ({ full: "Full", balanced: "Balanced", light: "Light" })
+    readonly property var levelNotes: ({
+        full: "Everything you have switched on below is shown.",
+        balanced: "The wallpaper moves in fewer steps, and the travelling light, always-turning rail icons and sound reaction are off.",
+        light: "The wallpaper stands still and glass, decoding text and turning icons are off. Best for older PCs."
+    })
+
+    SectionLabel { text: "Effects level" }
+    Chips {
+        Layout.fillWidth: true
+        options: [{ id: "auto", label: "Automatic" }, { id: "full", label: "Full" }, { id: "balanced", label: "Balanced" }, { id: "light", label: "Light" }]
+        current: Config.effects
+        onPicked: id => Config.effects = id
+    }
+    Text {
+        Layout.fillWidth: true; wrapMode: Text.WordWrap
+        text: (Config.envEffects !== "" ? "Set to " + sec.levelNames[Config.effectsLevel] + " by ULTIMIT_EFFECTS for this session. "
+               : Config.effects === "auto" ? "Automatic picked " + sec.levelNames[Config.effectsLevel] + " for this PC. " : "")
+              + sec.levelNotes[Config.effectsLevel]
+              + (Config.fxFull ? "" : " Your choices below are kept for when you go back to Full.")
+        color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
+    }
+
     SectionLabel { text: "Effects" }
     Text {
         Layout.fillWidth: true; wrapMode: Text.WordWrap
-        text: "Glow along panel edges, text that decodes in, and the wallpaper reacting. Paused while a fullscreen window is up or Animations is off."
+        text: "A glow around the window switcher and urgent notifications, text that decodes in, and the wallpaper reacting. The wallpaper only moves on a screen with no open windows. All of it pauses while a fullscreen window is up or Animations is off."
         color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
     }
     Chips {

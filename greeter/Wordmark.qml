@@ -35,7 +35,7 @@ Column {
         anchors.right: parent.right
         text: "OPERATING SYSTEM · " + Theme.skinLabel
         color: Theme.dim
-        font.family: Theme.mono; font.pixelSize: 10
-        font.letterSpacing: 5   // .5em
+        font.family: Theme.mono; font.pixelSize: Theme.type.label
+        font.letterSpacing: 1.2
     }
 }

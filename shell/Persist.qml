@@ -45,7 +45,11 @@ Scope {
         Config.shardDensity = clampDensity(a.shardDensity);
         Config.wallpaper = typeof a.wallpaper === "string" ? a.wallpaper : "";
         Config.barsOn = a.barsOn === "main" ? "main" : "all";
+        Config.barLayoutSetting = a.barLayout === "dock" ? "dock" : "split";
         Config.wallpaperFit = Config.wallpaperFits.indexOf(a.wallpaperFit) >= 0 ? a.wallpaperFit : "fill";
+        Config.desktopClock = a.desktopClock === true;
+        Config.desktopClockWeather = a.desktopClockWeather !== false;
+        Config.desktopClockPos = Config.desktopClockSpots.indexOf(a.desktopClockPos) >= 0 ? a.desktopClockPos : "topleft";
         if (!root.envDim) Config.dimAfter = a.dimAfter;
         if (!root.envLock) Config.lockAfter = a.lockAfter;
         if (!root.envSuspend) Config.suspendAfter = a.suspendAfter;
@@ -58,6 +62,7 @@ Scope {
     // ---- effects block: edge glow, decode text, wallpaper reaction, top bar ticker, UI sounds ----
     // (self-contained; the fields are the adapter's "effects" properties below)
     function applyFx(a) {
+        Config.effects = Config.effectsLevels.indexOf(a.effects) >= 0 ? a.effects : "auto";
         Config.edgeGlow = ["off", "still", "travel"].indexOf(a.edgeGlow) >= 0 ? a.edgeGlow : "travel";
         Config.decodeText = a.decodeText !== false;
         const r = a.wallpaperReact || {};
@@ -77,6 +82,7 @@ Scope {
     function pushFx(a) {
         let changed = false;
         const r = { pointer: Config.reactPointer, audio: Config.reactAudio, workspace: Config.reactWorkspace };
+        if (a.effects !== Config.effects) { a.effects = Config.effects; changed = true; }
         if (a.edgeGlow !== Config.edgeGlow) { a.edgeGlow = Config.edgeGlow; changed = true; }
         if (a.decodeText !== Config.decodeText) { a.decodeText = Config.decodeText; changed = true; }
         if (JSON.stringify(a.wallpaperReact) !== JSON.stringify(r)) { a.wallpaperReact = r; changed = true; }
@@ -129,7 +135,11 @@ Scope {
         if (a.shardDensity !== Config.shardDensity) { a.shardDensity = Config.shardDensity; changed = true; }
         if (a.wallpaper !== Config.wallpaper) { a.wallpaper = Config.wallpaper; changed = true; }
         if (a.barsOn !== Config.barsOn) { a.barsOn = Config.barsOn; changed = true; }
+        if (a.barLayout !== Config.barLayoutSetting) { a.barLayout = Config.barLayoutSetting; changed = true; }
         if (a.wallpaperFit !== Config.wallpaperFit) { a.wallpaperFit = Config.wallpaperFit; changed = true; }
+        if (a.desktopClock !== Config.desktopClock) { a.desktopClock = Config.desktopClock; changed = true; }
+        if (a.desktopClockWeather !== Config.desktopClockWeather) { a.desktopClockWeather = Config.desktopClockWeather; changed = true; }
+        if (a.desktopClockPos !== Config.desktopClockPos) { a.desktopClockPos = Config.desktopClockPos; changed = true; }
         if (!root.envBoot && a.bootOnStart !== Config.bootOnStart) { a.bootOnStart = Config.bootOnStart; changed = true; }
         if (!root.envDim && a.dimAfter !== Config.dimAfter) { a.dimAfter = Config.dimAfter; changed = true; }
         if (!root.envLock && a.lockAfter !== Config.lockAfter) { a.lockAfter = Config.lockAfter; changed = true; }
@@ -149,6 +159,7 @@ Scope {
         // Ultimit Vista's glass titlebars. A compositor older than the command just answers "unknown command".
         Quickshell.execDetached(["ultimitctl", "chrome-gloss", Theme.vista ? "on" : "off"]);
         Quickshell.execDetached(["ultimitctl", "motion", Config.motion ? "on" : "off"]);
+        Quickshell.execDetached(["ultimitctl", "blur", Config.fxBlur ? "on" : "off"]);
     }
 
     Component.onCompleted: {
@@ -176,7 +187,9 @@ Scope {
             // GTK only reloads a theme when its name changes: after the rebuild, flip it so apps
             // following gsettings (the Flatpak browsers) pick up the new files.
             Quickshell.execDetached(["sh", "-c", "\"$1\" >/dev/null 2>&1; gsettings set org.gnome.desktop.interface gtk-theme Adwaita; sleep 0.5; "
-                + "gsettings set org.gnome.desktop.interface gtk-theme " + gtk + "; \"$2\" && ultimitctl cursor-theme " + name + " >/dev/null", "sh",
+                + "gsettings set org.gnome.desktop.interface gtk-theme " + gtk + "; \"$2\" && ultimitctl cursor-theme " + name + " >/dev/null && "
+                + "gsettings set org.gnome.desktop.interface cursor-theme Adwaita && sleep 0.5 && "
+                + "gsettings set org.gnome.desktop.interface cursor-theme " + name, "sh",
                 Quickshell.shellPath("theme/install-gtk-theme.sh"), Quickshell.shellPath("theme/cursors/install-cursors.sh")]);
             fastfetchTimer.restart();
         }
@@ -225,7 +238,7 @@ Scope {
             // when nothing changed) so this skin's theme carries the current accent and style,
             // then load it.
             const name = "UltimitCursor-" + Theme.skin.charAt(0).toUpperCase() + Theme.skin.slice(1);
-            Quickshell.execDetached(["sh", "-c", "\"$1\" && [ -e \"$HOME/.local/share/icons/" + name + "/cursors/default\" ] && ultimitctl cursor-theme " + name + " && gsettings set org.gnome.desktop.interface cursor-theme " + name
+            Quickshell.execDetached(["sh", "-c", "\"$1\" && [ -e \"$HOME/.local/share/icons/" + name + "/cursors/default\" ] && ln -sfn " + name + " \"$HOME/.local/share/icons/UltimitCursor\" && ultimitctl cursor-theme " + name + " && gsettings set org.gnome.desktop.interface cursor-theme " + name
                 + " && { ! command -v flatpak >/dev/null || flatpak override --user --env=XCURSOR_THEME=" + name + "; }", "sh",
                 Quickshell.shellPath("theme/cursors/install-cursors.sh")]);
             // GTK apps started from now on, and Flatpak apps, take the skin's GTK theme and colour
@@ -253,6 +266,9 @@ Scope {
         function onShardDensityChanged() { root.push(); }
         function onWallpaperChanged() { root.push(); }
         function onWallpaperFitChanged() { root.push(); }
+        function onDesktopClockChanged() { root.push(); }
+        function onDesktopClockWeatherChanged() { root.push(); }
+        function onDesktopClockPosChanged() { root.push(); }
         function onBarsOnChanged() { root.push(); }
         function onBootOnStartChanged() { root.push(); }
         function onDimAfterChanged() { root.push(); }
@@ -263,6 +279,8 @@ Scope {
 
     Connections {   // effects block
         target: Config
+        function onEffectsChanged() { root.push(); }
+        function onFxBlurChanged() { Qt.callLater(root.pushChrome); }   // the titlebar's opacity goes with it
         function onEdgeGlowChanged() { root.push(); }
         function onDecodeTextChanged() { root.push(); }
         function onReactPointerChanged() { root.push(); }
@@ -321,7 +339,11 @@ Scope {
             property int shardDensity: 34
             property string wallpaper: ""
             property string wallpaperFit: "fill"
+            property bool desktopClock: false          // clock on the wallpaper
+            property bool desktopClockWeather: true
+            property string desktopClockPos: "topleft" // topleft | center | bottomleft
             property string barsOn: "all"
+            property string barLayout: "split"
             property bool bootOnStart: true
             property real dimAfter: 300
             property real lockAfter: 360
@@ -337,6 +359,7 @@ Scope {
             property var feeds: ["https://meowops.net/feed.xml"]   // news ticker feeds; [] = built-in headlines
             property var frames: []   // photo frames on the desktop (see Frames.qml)
             // effects block (Config: edgeGlow ... uiSoundVolume)
+            property string effects: "auto"      // auto | full | balanced | light
             property string edgeGlow: "travel"   // off | still | travel
             property bool decodeText: true
             property var wallpaperReact: ({ pointer: true, audio: true, workspace: true })

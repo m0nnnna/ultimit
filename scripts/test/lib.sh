@@ -75,8 +75,20 @@ xdisplay() {
 	sed -n 's/.*XWayland ready on DISPLAY=\(:[0-9]*\).*/\1/p' "$DEVBOX_STATE/log" | tail -1
 }
 
+# up NAMESPACE -> python expression: that layer is there and mapped
+up() { echo "(layer('$1') or {}).get('mapped')"; }
+# bar_layout -> dock | split. ULTIMIT_BAR decides (the shell obeys it too); without it the layout comes
+# from shell.json, so go by what is on screen.
+bar_layout() {
+	case ${ULTIMIT_BAR:-} in dock|split) echo "$ULTIMIT_BAR"; return ;; esac
+	if python3 "$STATE_PY" assert "$(up ultimit-dock)" >/dev/null 2>&1; then echo dock; else echo split; fi
+}
 wait_shell() { # until the shell's layers are mapped and the boot splash has come and gone
-	wait_json "layer('ultimit-rail') and layer('ultimit-topbar') and layer('ultimit-wallpaper')" "${1:-60}" || return 1
+	local split dock bars
+	split="$(up ultimit-rail) and $(up ultimit-topbar)"
+	dock="$(up ultimit-dock) and $(up ultidock-space)"
+	case ${ULTIMIT_BAR:-} in dock) bars=$dock ;; split) bars=$split ;; *) bars="($split) or ($dock)" ;; esac
+	wait_json "$(up ultimit-wallpaper) and ($bars)" "${1:-60}" || return 1
 	sleep 1.5 # the boot splash layer is created slightly after the rest
 	wait_json "not layer('ultimit-boot')" 30
 }

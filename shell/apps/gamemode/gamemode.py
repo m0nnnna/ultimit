@@ -3,12 +3,14 @@
 
   gamemode.py power on [--owner PID]   switch power-profiles-daemon to "performance", remembering the
                                        previous profile in <state>/gamemode.json; a watcher restores it
-                                       if the owner (the shell) dies
+                                       if the owner (the shell) dies. Prints "performance" once it is set
   gamemode.py power off                restore the remembered profile (no-op without a state file)
   gamemode.py power restore-stale      same as off; the shell runs it at startup
   gamemode.py power status             print the state file (JSON) or "{}"
   gamemode.py running                  print "1 <game id>" when a game started through ultimit-game-run
                                        is alive, else "0"; also cleans markers of dead games
+  gamemode.py track                    print those games as JSON [{id, pid, since}], again whenever one ends
+                                       or a line arrives on stdin; exits when none is left
   gamemode.py mark [--id ID] [--pid P] ultimit-game-run records its (exec'd, so same) pid here
 
 Never an error: without powerprofilesctl / a "performance" profile everything is skipped silently
@@ -21,6 +23,7 @@ Never an error: without powerprofilesctl / a "performance" profile everything is
 """
 import json
 import os
+import select
 import shutil
 import subprocess
 import sys
@@ -137,8 +140,8 @@ def power_on(owner=0):
         ppd_set(TARGET)
         return 0
     write_state({"prev": prev, "owner": owner, "since": int(time.time())})
-    if prev != TARGET:
-        ppd_set(TARGET)
+    if prev == TARGET or ppd_set(TARGET):
+        print(TARGET, flush=True)
     if owner:
         spawn_watcher(owner)
     return 0
@@ -197,32 +200,78 @@ def mark(game_id="", pid=None):
     pid = pid or os.getpid()
     os.makedirs(marker_dir(), exist_ok=True)
     with open(os.path.join(marker_dir(), str(pid)), "w") as f:
-        json.dump({"pid": pid, "id": game_id, "start": starttime(pid)}, f)
+        json.dump({"pid": pid, "id": game_id, "start": starttime(pid), "since": time.time()}, f)
 
 
-def running():
-    """The id of a live ultimit-game-run game, or None; dead / pid-reused markers are removed."""
-    found = None
+def zombie(pid):
+    """Exited but not reaped yet: over, as far as a game is concerned."""
+    try:
+        with open("/proc/%d/stat" % int(pid)) as f:
+            return f.read().rsplit(")", 1)[1].split()[0] in ("Z", "X")
+    except (OSError, IndexError, ValueError):
+        return False
+
+
+def live_games():
+    """Live ultimit-game-run games [{id, pid, since}]; dead / pid-reused markers are removed."""
+    out = []
     try:
         names = os.listdir(marker_dir())
     except OSError:
-        return None
+        return out
     for n in names:
         p = os.path.join(marker_dir(), n)
         try:
             with open(p) as f:
                 d = json.load(f)
-            ok = alive(d["pid"]) and (not d.get("start") or d["start"] == starttime(d["pid"]))
+            ok = alive(d["pid"]) and not zombie(d["pid"]) and (not d.get("start") or d["start"] == starttime(d["pid"]))
+            since = d.get("since") or os.path.getmtime(p)
         except (OSError, ValueError, KeyError):
             ok = False
         if ok:
-            found = d.get("id") or "game"
+            out.append({"id": d.get("id") or "game", "pid": int(d["pid"]), "since": since})
         else:
             try:
                 os.remove(p)
             except OSError:
                 pass
-    return found
+    return out
+
+
+def running():
+    """The id of a live ultimit-game-run game, or None."""
+    games = live_games()
+    return games[-1]["id"] if games else None
+
+
+def track():
+    """Print the live games (one JSON list per line) now and whenever one ends or a line arrives on
+    stdin; exit when none is left or stdin closes. Sleeps in poll() on the games' pidfds meanwhile."""
+    while True:
+        games = live_games()
+        print(json.dumps(games), flush=True)
+        if not games:
+            return 0
+        poller, fds, timeout = select.poll(), [], None
+        poller.register(0, select.POLLIN)
+        try:
+            for g in games:
+                try:
+                    fd = os.pidfd_open(g["pid"])
+                except ProcessLookupError:
+                    timeout = 0          # ended just now: look again
+                    continue
+                except (OSError, AttributeError):
+                    timeout = 3000 if timeout is None else timeout      # no pidfd here: fall back to looking
+                    continue
+                fds.append(fd)
+                poller.register(fd, select.POLLIN)
+            ready = poller.poll(timeout)
+            if any(fd == 0 for fd, _ in ready) and not os.read(0, 4096):
+                return 0
+        finally:
+            for fd in fds:
+                os.close(fd)
 
 
 def main(argv):
@@ -249,6 +298,8 @@ def main(argv):
         g = running()
         print("1 " + g if g else "0")
         return 0
+    if cmd == "track":
+        return track()
     if cmd == "mark":
         gid = args[args.index("--id") + 1] if "--id" in args else ""
         pid = int(args[args.index("--pid") + 1]) if "--pid" in args else None

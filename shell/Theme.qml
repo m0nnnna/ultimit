@@ -12,7 +12,8 @@ import Quickshell
 Singleton {
     id: root
 
-    // One of: "mine", "amber", "silver", "verdant", "sakura", "paper", "void", "frostbite", "blizzard", "vista"
+    // One of: "mine", "amber", "silver", "verdant", "sakura", "paper", "void", "frostbite", "blizzard", "vista",
+    // "obsidian", "ember", "amethyst", "solaris"
     property string skin: {
         const e = Quickshell.env("ULTIMIT_SKIN");
         return (e && e in root.skins) ? e : "mine";
@@ -24,7 +25,7 @@ Singleton {
     readonly property var skins: ({
         mine: {
             bg1: "#050607", bg2: "#1c2026",
-            panel: [13, 15, 18, .62], panel2: [255, 255, 255, .05], rail: [7, 8, 10, .72],
+            panel: [13, 15, 18, 0.82], panel2: [255, 255, 255, .05], rail: [7, 8, 10, 0.88],
             fg: "#eef1f4", dim: "#8d949e",
             line: [235, 240, 245, .16], lineStrong: [235, 240, 245, .48],
             accent: "#d4ebff", onAccent: "#07090b",
@@ -34,7 +35,7 @@ Singleton {
         },
         amber: {
             bg1: "#b84d05", bg2: "#f8cf96",
-            panel: [34, 17, 5, .60], panel2: [255, 220, 180, .07], rail: [28, 13, 3, .72],
+            panel: [34, 17, 5, 0.82], panel2: [255, 220, 180, .07], rail: [28, 13, 3, 0.88],
             fg: "#fff4e6", dim: "#dcb48c",
             line: [255, 226, 196, .2], lineStrong: [255, 226, 196, .55],
             accent: "#ffb04a", onAccent: "#2a1404",
@@ -44,7 +45,7 @@ Singleton {
         },
         silver: {
             bg1: "#f6f7f9", bg2: "#aeb5bf",
-            panel: [248, 249, 251, .66], panel2: [20, 30, 45, .05], rail: [232, 235, 239, .76],
+            panel: [248, 249, 251, 0.84], panel2: [20, 30, 45, .05], rail: [232, 235, 239, 0.90],
             fg: "#14171b", dim: "#5a626d",
             line: [20, 24, 30, .16], lineStrong: [20, 24, 30, .5],
             accent: "#2c5b88", onAccent: "#ffffff",
@@ -54,7 +55,7 @@ Singleton {
         },
         verdant: {
             bg1: "#062a0c", bg2: "#79d24f",
-            panel: [5, 20, 8, .60], panel2: [200, 255, 180, .06], rail: [3, 14, 5, .72],
+            panel: [5, 20, 8, 0.82], panel2: [200, 255, 180, .06], rail: [3, 14, 5, 0.88],
             fg: "#effbe9", dim: "#a3cc95",
             line: [220, 255, 205, .18], lineStrong: [220, 255, 205, .5],
             accent: "#b9ff8c", onAccent: "#082008",
@@ -64,7 +65,7 @@ Singleton {
         },
         sakura: {
             bg1: "#14040d", bg2: "#8c2a5c",
-            panel: [30, 9, 21, 0.6], panel2: [255, 190, 220, .06], rail: [21, 6, 14, 0.72],
+            panel: [30, 9, 21, 0.82], panel2: [255, 190, 220, .06], rail: [21, 6, 14, 0.88],
             fg: "#fff0f6", dim: "#d29bb6",
             line: [255, 205, 228, .18], lineStrong: [255, 205, 228, .5],
             accent: "#ff5fa2", onAccent: "#2a0715",
@@ -74,7 +75,7 @@ Singleton {
         },
         paper: {
             bg1: "#fbf8f1", bg2: "#d6cdb6",
-            panel: [251, 248, 241, 0.7], panel2: [60, 45, 20, .05], rail: [238, 233, 220, 0.78],
+            panel: [251, 248, 241, 0.84], panel2: [60, 45, 20, .05], rail: [238, 233, 220, 0.90],
             fg: "#1e1b15", dim: "#675f4e",
             line: [40, 32, 16, .16], lineStrong: [40, 32, 16, .5],
             accent: "#0e7c70", onAccent: "#ffffff",
@@ -84,7 +85,7 @@ Singleton {
         },
         frostbite: {
             bg1: "#040913", bg2: "#14304c",
-            panel: [9, 20, 36, .62], panel2: [190, 225, 255, .06], rail: [5, 12, 24, .72],
+            panel: [9, 20, 36, 0.82], panel2: [190, 225, 255, .06], rail: [5, 12, 24, 0.88],
             fg: "#eaf4ff", dim: "#8aa5c0",
             line: [190, 225, 255, .18], lineStrong: [190, 225, 255, .55],
             accent: "#7fe0ff", onAccent: "#04101c",
@@ -94,7 +95,7 @@ Singleton {
         },
         blizzard: {
             bg1: "#f4f9fe", bg2: "#b7cde3",
-            panel: [250, 253, 255, .66], panel2: [30, 70, 120, .05], rail: [236, 244, 251, .76],
+            panel: [250, 253, 255, 0.84], panel2: [30, 70, 120, .05], rail: [236, 244, 251, 0.90],
             fg: "#10202f", dim: "#54687d",
             line: [30, 70, 110, .16], lineStrong: [30, 70, 110, .5],
             accent: "#1f6aa8", onAccent: "#ffffff",
@@ -108,7 +109,7 @@ Singleton {
         // aurora = the three ribbon colours of the wallpaper (r,g,b).
         vista: {
             bg1: "#01040a", bg2: "#08243f",
-            panel: [6, 18, 32, .46], panel2: [170, 225, 255, .08], rail: [3, 9, 17, .52],
+            panel: [6, 18, 32, 0.58], panel2: [170, 225, 255, .08], rail: [3, 9, 17, 0.64],
             fg: "#f3f9ff", dim: "#9fb8cd",
             line: [190, 232, 255, .22], lineStrong: [205, 240, 255, .58],
             accent: "#4fd4ff", onAccent: "#021019",
@@ -119,19 +120,61 @@ Singleton {
         },
         void: {
             bg1: "#000000", bg2: "#06080e",
-            panel: [0, 0, 0, 0.72], panel2: [255, 255, 255, .04], rail: [0, 0, 0, 0.82],
+            panel: [0, 0, 0, 0.84], panel2: [255, 255, 255, .04], rail: [0, 0, 0, 0.90],
             fg: "#e8ecf2", dim: "#7c8596",
             line: [160, 185, 225, .14], lineStrong: [160, 185, 225, .42],
             accent: "#4f9dff", onAccent: "#00101f",
             ok: "#5fe0b0", warn: "#ffcf70", bad: "#ff6b7a",
             shard: "150,185,255", edge: "120,160,255", shade: "0,0,0", hexc: "110,150,230",
             light: false
+        },
+        obsidian: {
+            bg1: "#060708", bg2: "#23292b",
+            panel: [12, 15, 16, 0.82], panel2: [215, 240, 235, .05], rail: [6, 8, 9, 0.88],
+            fg: "#edf1f0", dim: "#8b9795",
+            line: [205, 230, 225, .15], lineStrong: [205, 230, 225, .46],
+            accent: "#8fd6c8", onAccent: "#06110f",
+            ok: "#8fe3b0", warn: "#ffd98f", bad: "#ff8a8a",
+            shard: "214,234,230", edge: "214,240,234", shade: "0,0,0", hexc: "180,220,212",
+            light: false
+        },
+        // The accent is red-ish, so "bad" is a rose: close / error must not read as the accent.
+        ember: {
+            bg1: "#0c0605", bg2: "#5a1d0e",
+            panel: [24, 11, 8, 0.82], panel2: [255, 200, 180, .06], rail: [16, 7, 5, 0.88],
+            fg: "#fff1ea", dim: "#cc9c8a",
+            line: [255, 212, 196, .18], lineStrong: [255, 212, 196, .5],
+            accent: "#ff7847", onAccent: "#210a04",
+            ok: "#9be8c0", warn: "#ffd98f", bad: "#ff5c7a",
+            shard: "255,226,212", edge: "255,212,196", shade: "70,14,0", hexc: "255,190,165",
+            light: false
+        },
+        amethyst: {
+            bg1: "#0b0616", bg2: "#43286e",
+            panel: [19, 12, 34, 0.82], panel2: [220, 200, 255, .06], rail: [12, 7, 23, 0.88],
+            fg: "#f5f0ff", dim: "#ab9cc8",
+            line: [222, 206, 255, .18], lineStrong: [222, 206, 255, .5],
+            accent: "#b794ff", onAccent: "#140829",
+            ok: "#8fe3b0", warn: "#ffd98f", bad: "#ff8a8a",
+            shard: "236,226,255", edge: "222,206,255", shade: "30,8,70", hexc: "210,190,255",
+            light: false
+        },
+        solaris: {
+            bg1: "#fffaf0", bg2: "#f0c468",
+            panel: [255, 251, 240, 0.84], panel2: [80, 55, 10, .05], rail: [247, 238, 216, 0.90],
+            fg: "#241a08", dim: "#5f4c2a",
+            line: [70, 48, 10, .16], lineStrong: [70, 48, 10, .5],
+            accent: "#8f5600", onAccent: "#ffffff",
+            ok: "#2f7d32", warn: "#a64b00", bad: "#b3261e",
+            shard: "255,253,244", edge: "120,84,20", shade: "140,100,30", hexc: "100,68,12",
+            light: true
         }
     })
 
     // "panel" is the frosted glass every app window, menu, flyout and the window chrome are
     // filled with; "rail" is the rail and ticker. The compositor blurs what is behind them
-    // (Aero-strength), so these alphas are the tint over that blur, not a plain see-through.
+    // (Aero-strength); the tint over that blur is strong enough that text never competes with
+    // the wallpaper. Only Ultimit Vista stays properly glassy.
     readonly property var cur: skins[skin]
 
     // Your own accent (Settings > Appearance, "accent" in shell.json), "" = the skin's own.
@@ -161,9 +204,14 @@ Singleton {
         };
     }
 
+    // Without the blur (the Light effects level) translucent panels would show raw text through, so
+    // they go all but opaque.
+    function _solid(a) { return Config.fxBlur ? a : [a[0], a[1], a[2], Math.max(a[3], 0.97)]; }
+
     // Settings from shell.json for the apps that run as their own process (MEMO, CLAUDE...).
     function load(o) {
         if (!Quickshell.env("ULTIMIT_SKIN") && o.skin in skins) skin = o.skin;
+        Config.effects = Config.effectsLevels.indexOf(o.effects) >= 0 ? o.effects : "auto";
         accentOverride = validAccent(o.accent) ? o.accent.toLowerCase() : "";
         if (!Quickshell.env("ULTIMIT_FONTSET") && o.fontSet in fontSets) fontSet = o.fontSet;
     }
@@ -196,9 +244,11 @@ Singleton {
     // ---- colors ----
     property color bg1: cur.bg1
     property color bg2: cur.bg2
-    property color panel: _rgba(cur.panel)
+    property color panel: _rgba(_solid(cur.panel))
     property color panel2: _rgba(cur.panel2)
-    property color rail: _rgba(cur.rail)
+    // For full reading surfaces (the shortcut sheet): the panel colour, all but opaque.
+    readonly property color panelSolid: Qt.rgba(panel.r, panel.g, panel.b, 0.96)
+    property color rail: _rgba(_solid(cur.rail))
     property color fg: cur.fg
     property color dim: cur.dim
     property color line: _rgba(cur.line)
@@ -277,7 +327,7 @@ Singleton {
     // Window-chrome colors for the compositor ("ultimitctl skin ..."), as
     // #rrggbbaa: panel fg dim line lineStrong accent bad hl.
     // The 8th is the top highlight (hl).
-    readonly property var chromeArgs: [cur.panel, cur.fg, cur.dim, cur.line, cur.lineStrong, eff.accent, eff.bad, hlHex].map(_hex)
+    readonly property var chromeArgs: [_solid(cur.panel), cur.fg, cur.dim, cur.line, cur.lineStrong, eff.accent, eff.bad, hlHex].map(_hex)
     function _hex(v) {
         if (typeof v === "string") return v;
         return "#" + [v[0], v[1], v[2], Math.round(v[3] * 255)].map(n => n.toString(16).padStart(2, "0")).join("");
@@ -302,6 +352,14 @@ Singleton {
     // Window-chrome highlight for the compositor, #rrggbbaa.
     readonly property string hlHex: light ? _hex([255, 255, 255, hlAlpha]) : _hex([_csv(cur.edge)[0], _csv(cur.edge)[1], _csv(cur.edge)[2], hlAlpha])
 
+    // Smoked crystal (components/Island.qml): the rail tint, lit at the top and darker at the bottom;
+    // lineMid = the edge of the strongest island, glint = the light caught on a cut corner.
+    function _mix(c, rgb, t) { return Qt.rgba(c.r + (rgb[0] / 255 - c.r) * t, c.g + (rgb[1] / 255 - c.g) * t, c.b + (rgb[2] / 255 - c.b) * t, c.a); }
+    readonly property color railHi: light ? _mix(rail, [255, 255, 255], 0.35) : _mix(rail, _csv(cur.edge), 0.07)
+    readonly property color railLo: _mix(rail, [0, 0, 0], light ? 0.05 : 0.30)
+    readonly property color lineMid: Qt.rgba(lineStrong.r, lineStrong.g, lineStrong.b, lineStrong.a * 0.6)
+    readonly property color glint: { const c = light ? [255, 255, 255] : _csv(cur.edge); return Qt.rgba(c[0] / 255, c[1] / 255, c[2] / 255, light ? 0.95 : 0.50); }
+
     // The same colour fully transparent, so a hover fade does not pass through grey.
     function clear(c) { return Qt.rgba(c.r, c.g, c.b, 0); }
 
@@ -312,7 +370,8 @@ Singleton {
     readonly property var icon: ({ sm: 16, md: 20, lg: 24, xl: 32 })
     // Motion: durations in ms (wrap in Config.dur() so reduced motion is honoured) and easings.
     // ambient = deliberately long (breathing pulses, lock dim, skin crossfade); still via Config.dur.
-    readonly property var motion: ({ fast: 100, base: 180, slow: 280, skin: 400, ambient: 900 })
+    // panel = panels and flyouts showing (ShowBehavior.qml), dock = the dock's lift and plates.
+    readonly property var motion: ({ fast: 100, dock: 140, base: 180, panel: 200, slow: 280, skin: 400, ambient: 900 })
     readonly property int easeFast: Easing.OutCubic
     readonly property int easeBase: Easing.OutCubic
     readonly property int easeSlow: Easing.OutQuint

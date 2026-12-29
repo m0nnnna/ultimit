@@ -55,7 +55,7 @@ PanelWindow {
         anchors.centerIn: parent
         width: Math.min(parent.width - 120, 1080)
         height: Math.min(parent.height - 100, flow.implicitHeight + 110)
-        color: Theme.panel
+        color: Theme.panelSolid
         border.color: Theme.lineStrong
         opacity: win.shown ? 1 : 0
         ShowBehavior on opacity {}
@@ -96,7 +96,7 @@ PanelWindow {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 text: win.filter !== "" ? "FILTER: " + win.filter.toUpperCase() + "▏" : "TYPE TO FILTER  ·  ESC CLOSES"
                 color: win.filter !== "" ? Theme.accent : Theme.dim
-                font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.6
+                font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6
             }
         }
 
@@ -121,7 +121,7 @@ PanelWindow {
                         spacing: 6
                         Text {
                             text: cat.modelData.toUpperCase(); color: Theme.accent
-                            font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 2
+                            font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                         }
                         Rectangle { width: parent.width; height: 1; color: Theme.line }
                         Repeater {
@@ -132,27 +132,27 @@ PanelWindow {
                                 height: Math.max(keyRow.height, desc.implicitHeight) + 6
                                 Flow {
                                     id: keyRow
-                                    width: 128
+                                    width: 136
                                     spacing: 3
                                     // gestures ("Drag titlebar to a screen edge") are words, not keys
                                     Text {
                                         visible: parent.parent.modelData.gesture
                                         width: parent.width; wrapMode: Text.WordWrap
                                         text: parent.parent.modelData.keys; color: Theme.dim
-                                        font.family: Theme.mono; font.pixelSize: 10
+                                        font.family: Theme.mono; font.pixelSize: Theme.type.label
                                     }
                                     Repeater {
                                         // "Super+Shift+S" -> one chip per key
                                         model: parent.parent.modelData.gesture ? [] : parent.parent.modelData.keys.split("+")
                                         delegate: Rectangle {
                                             required property string modelData
-                                            width: Math.min(kt.implicitWidth + 10, 128); height: 20
+                                            width: Math.min(kt.implicitWidth + 10, 136); height: 22
                                             color: Theme.panel2; border.color: Theme.lineStrong
                                             Text {
                                                 id: kt; anchors.centerIn: parent; width: parent.width - 8
                                                 horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
                                                 text: parent.modelData; color: Theme.fg
-                                                font.family: Theme.mono; font.pixelSize: 10
+                                                font.family: Theme.mono; font.pixelSize: Theme.type.label
                                             }
                                         }
                                     }
@@ -161,7 +161,7 @@ PanelWindow {
                                     id: desc
                                     anchors { left: keyRow.right; leftMargin: 12; right: parent.right; top: parent.top; topMargin: 2 }
                                     text: parent.modelData.description; color: Theme.fg
-                                    font.family: Theme.ui; font.pixelSize: 12; wrapMode: Text.WordWrap
+                                    font.family: Theme.ui; font.pixelSize: Theme.type.label; wrapMode: Text.WordWrap
                                 }
                             }
                         }

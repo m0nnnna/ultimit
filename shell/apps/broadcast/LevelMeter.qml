@@ -63,7 +63,7 @@ Item {
                 width: parent.width / 5
                 text: modelData
                 color: Theme.dim; opacity: 0.8
-                font.family: Theme.mono; font.pixelSize: 9
+                font.family: Theme.mono; font.pixelSize: Theme.type.label
             }
         }
     }

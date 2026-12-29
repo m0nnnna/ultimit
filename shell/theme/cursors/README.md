@@ -1,4 +1,4 @@
-# Ultimit cursors (Lit, Izy, Shard and Classic)
+# Ultimit cursors (Lit, Izy, Shard and Paw)
 
 Xcursor themes for the Ultimit desktop, one per skin in `shell/Theme.qml`:
 `UltimitCursor-Mine`, `UltimitCursor-Amber`, `UltimitCursor-Silver`, `UltimitCursor-Verdant`
@@ -34,33 +34,34 @@ is the compositor's, not the theme's: a hexagon in the skin's accent grows from 
 while a fullscreen window, a game, has focus).
 
 **Izy** (`"cursorStyle": "izy"` in
-shell.json, or `--style izy`; Settings > Appearance > Mouse cursor picks any style; `"shard"` picks the Shard set above; `"classic"` the Classic set
+shell.json, or `--style izy`; Settings > Appearance > Mouse cursor picks any style; `"shard"` picks the Shard set above; `"classic"` the Paw set
 below). A white dart with a thin rim and a wedge in the notch in the skin's accent, plain accent
 badges beside it (link chain, ?, +, ⊘, square, ...) instead of chips, and dashed round rings for
 wait/progress. The other cursors keep their shapes, drawn white with an accent rim. Everything has
 the dark outline, on every skin; where the accent is too dark to read on a dark window (Silver) the
 hairlines are white.
 
-**Classic** (`"cursorStyle": "classic"`) is the familiar set every other OS ships, with a neko
-twist befitting NekoMail and friends: a notched arrow, a **cat's paw** pointing over links
-(three toes, the middle one raised as the tip; four spread toes for grab, toes curled for
-grabbing), a white I-beam, plain double-headed resize arrows, a circle-and-slash for not-allowed
-and a ring spinner for wait — all white with a dark outline. The toes are separate parts merged
-by the outline, so a dark crease between them keeps the paw readable at 24 px, and the **toe
-beans** are pink on every skin. The accent survives in the spinner head, the badge glyphs (help,
-copy, alias, context menu, no-drop) on a white disc and a small wedge in the arrow's notch;
-since these sit on white, a pale accent (Mine, Verdant) is darkened, same hue, to 3:1 contrast.
+**Paw** (`"cursorStyle": "classic"`; the id is the style's old name) is the familiar set every other
+OS ships, drawn as one neko family: solid white shapes with a dark outline and the skin's accent.
+The arrow carries a small paw print; links, grab and grabbing are a **cat's paw** in an accent cuff
+(three toes with the middle one raised as the tip, four spread toes, a closed fist) with pink
+**toe beans** on every skin. Wait is a paw print whose toes light up in turn, progress the same print
+as a badge on the arrow. Resize, move, text and zoom are white shapes of the same weight, and
+not-allowed/no-drop are red on every skin. Since the accent sits on white, a pale one (Mine,
+Verdant) is darkened, same hue, to 3:1 contrast.
 
 Coverage: all CSS cursor-shape-v1 names (files) plus X11 and hash-named aliases (symlinks).
 
 Needs only `python3-cairo` (in `distro/packages-core.txt`); the Xcursor files are written by the
 script itself, so `xcursorgen` (x11-apps, which removing GNOME can take away) is not needed.
 
-- `build-cursors.py OUTDIR [--sheets DIR] [--skins Mine,Amber] [--theme Theme.qml] [--style izy|shard]` draws and writes the themes;
+- `build-cursors.py OUTDIR [--sheets DIR] [--skins Mine,Amber] [--theme Theme.qml] [--style lit|izy|shard|classic]` draws and writes the themes;
   `--sheets` also writes `contact-sheet-<Skin>.png` (24/48 px on dark, white, grey, amber;
   red pixel = hotspot).
 - `install-cursors.sh [DEST]` builds every skin into DEST (default `~/.local/share/icons`);
   skips when `build-cursors.py`, `Theme.qml` and the accent and cursor style in shell.json are unchanged (sha256 stamp), so it is cheap at
   login. A failed build is logged to `~/.local/state/ultimit/cursors.log`.
 
-Select with `XCURSOR_THEME=UltimitCursor-Mine XCURSOR_SIZE=24`.
+Select with `XCURSOR_THEME=UltimitCursor-Mine XCURSOR_SIZE=24`. A session uses `UltimitCursor`, a link
+to the current skin's theme (set by `session-env.sh`, moved by `Persist.qml`), so apps started after
+a skin change get the new one.

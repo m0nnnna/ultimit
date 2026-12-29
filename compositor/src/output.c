@@ -202,11 +202,31 @@ void server_update_backdrop(struct ul_server *server) {
 		if (!output->blur) continue;
 		/* A screen that is off must not leave its node over another one's area. (Duplicated
 		 * screens overlap, so one of them still blurs the slow way.) */
-		wlr_scene_node_set_enabled(&output->blur->node, in_layout(output));
+		wlr_scene_node_set_enabled(&output->blur->node, in_layout(output) && !server->blur_off);
 		wlr_scene_node_set_position(&output->blur->node, output->full_area.x, output->full_area.y);
 		wlr_scene_optimized_blur_set_size(output->blur, output->full_area.width, output->full_area.height);
 	}
 	lock_arrange(server);
+}
+
+void output_set_blur_off(struct ul_server *server, bool off) {
+	if (server->blur_off == off) {
+		return;
+	}
+	server->blur_off = off;
+	server_update_backdrop(server);
+	layer_update_all_blur(server);
+	struct ul_view *view;
+	wl_list_for_each(view, &server->views, link) {
+		if (view->deco.titlebar) {
+			decoration_update_blur(view);
+		}
+		view_update_blur(view);
+	}
+	struct ul_output *output;
+	wl_list_for_each(output, &server->outputs, link) {
+		output_refresh_blur(output, true);
+	}
 }
 
 void output_arrange(struct ul_output *output) {

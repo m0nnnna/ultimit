@@ -124,11 +124,11 @@ void view_focus(struct ul_view *view) {
 	wl_list_insert(&server->views, &view->link);
 
 	if (prev != view) {
+		server->focused_view = view; /* first: decoration_update(prev) draws by it */
 		if (prev) {
 			view_set_activated(prev, false);
 			decoration_update(prev);
 		}
-		server->focused_view = view;
 		view_set_activated(view, true);
 		decoration_update(view);
 		decoration_focus_sweep(view);
@@ -459,7 +459,7 @@ void view_update_blur(struct ul_view *view) {
 	if (!view->content) {
 		return;
 	}
-	bool blur = !view->fullscreen && view->ssd && !view->pinned;
+	bool blur = !view->server->blur_off && !view->fullscreen && view->ssd && !view->pinned;
 	wlr_scene_node_for_each_buffer(&view->content->node, set_backdrop_blur, &blur);
 }
 

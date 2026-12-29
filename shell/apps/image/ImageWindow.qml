@@ -348,7 +348,7 @@ FloatingWindow {
                         id: flashText
                         anchors.centerIn: parent; anchors.horizontalCenterOffset: 1
                         text: win.flash.toUpperCase()
-                        color: Theme.fg; font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 1.2
+                        color: Theme.fg; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.2
                     }
                 }
             }
@@ -364,7 +364,7 @@ FloatingWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideMiddle
                     text: win.path
-                    color: Theme.dim; font.family: Theme.mono; font.pixelSize: 11
+                    color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
                 }
                 Text {
                     id: info
@@ -380,7 +380,7 @@ FloatingWindow {
                         return parts.join("   ");
                     }
                     color: Theme.dim
-                    font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 0.8
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 0.8
                 }
             }
         }

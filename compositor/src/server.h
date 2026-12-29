@@ -157,6 +157,7 @@ struct ul_server {
 	struct wlr_scene_output_layout *scene_layout;
 	struct wlr_scene_tree *layers[UL_LAYER_COUNT];
 	struct wlr_scene_rect *backdrop;
+	bool blur_off;                     /* the shell turned all glass blur off (ipc "blur", the Light effects level) */
 	struct wlr_scene_tree *blur_layer; /* holds each output's optimized blur node (ul_output.blur) */
 
 	struct wlr_output_layout *output_layout;
@@ -352,15 +353,15 @@ struct ul_decoration {
 	struct wlr_scene_shadow *glow; /* accent glow of the focused window */
 	struct wlr_scene_rect *border; /* 1px outline around the frame */
 	struct wlr_scene_rect *glass[4]; /* frame sides: under the titlebar, left, right, bottom */
-	/* HUD corner marks: 0-3 top-left and bottom-right (always), 4-7 top-right and
-	 * bottom-left (the focused window only, fading with focus_level) */
+	/* Corner marks of the focused window, fading with focus_level: 0-3 top-left and
+	 * bottom-right, 4-7 top-right and bottom-left ([effects] focus_brackets) */
 	struct wlr_scene_rect *brackets[8];
 	struct wlr_scene_buffer *titlebar;
 	struct wlr_scene_rect *line; /* open animation */
 	struct wlr_scene_rect *sweep; /* focus sweep along the titlebar's bottom edge */
 	struct wl_event_source *sweep_timer;
 	uint32_t sweep_start;
-	/* Focus fade (glow, corner marks): 0 unfocused .. 1 focused, eased over ~150 ms. */
+	/* Focus fade (glow, corner marks): 0 unfocused .. 1 focused, eased over UL_FOCUS_MS. */
 	float focus_level, focus_from, focus_target;
 	uint32_t focus_start;
 	struct wl_event_source *focus_timer;
@@ -369,10 +370,14 @@ struct ul_decoration {
 	/* What the titlebar buffer was last drawn with, to skip redundant redraws. */
 	int drawn_width;
 	bool drawn_focused;
-	int drawn_hover;
+	float drawn_hover[3];
 	bool drawn_maximized;
 	char *drawn_title;
 	int hover;       /* titlebar button under the cursor: 0..2, or -1 */
+	/* Hover fade per button: 0 idle .. 1 lit, linear over UL_HOVER_MS (eased when drawn). */
+	float hover_level[3];
+	uint32_t hover_last; /* time of the last step */
+	struct wl_event_source *hover_timer;
 };
 
 enum ul_view_type {
@@ -552,6 +557,8 @@ void layer_init(struct ul_server *server);
 void layer_arrange(struct ul_output *output);
 void layer_update_output_blur(struct ul_output *output);
 void layer_update_all_blur(struct ul_server *server);
+/* Turn every backdrop blur (panels, windows, titlebars) off or back on. */
+void output_set_blur_off(struct ul_server *server, bool off);
 bool layer_panel_shadow(struct ul_server *server, const char *ns, const char *output,
 		const char *id, struct wlr_box rect, int elev, float alpha, int ms);
 struct wlr_scene_tree *layer_popup_parent(struct wlr_layer_surface_v1 *layer_surface,
@@ -643,11 +650,13 @@ void decoration_place_frame(struct ul_view *view, int fh);
 enum ul_titlebar_hit decoration_hit(struct ul_view *view, double lx, double ly);
 void skin_init(struct ul_skin *skin);
 bool skin_parse(struct ul_skin *skin, const char *args);
+void decoration_update_blur(struct ul_view *view);
 void decoration_restyle_all(struct ul_server *server);
 void decoration_set_hover(struct ul_server *server, struct ul_view *view, int button);
 void decoration_focus_sweep(struct ul_view *view);
 bool decoration_sweep_frame(struct ul_view *view);
 bool decoration_focus_frame(struct ul_view *view);
+bool decoration_hover_frame(struct ul_view *view);
 void decoration_finish(struct ul_view *view);
 
 /* capture.c */

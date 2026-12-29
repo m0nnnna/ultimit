@@ -43,7 +43,7 @@ FloatingWindow {
                 visible: !Tasks.fake && Tasks.loaded && Tasks.tab === "processes"
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 text: Tasks.shown + (Tasks.shown === 1 ? " process" : " processes")
-                color: Theme.dim; font.family: Theme.mono; font.pixelSize: 11
+                color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
             }
         }
 

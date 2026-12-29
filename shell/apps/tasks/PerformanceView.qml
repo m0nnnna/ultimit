@@ -32,7 +32,7 @@ Flickable {
             visible: !!root.s.counts
             text: root.s.counts ? "Up " + Tasks.duration(root.s.uptime) + "  ·  Load " + root.s.load.map(v => v.toFixed(2)).join("  ")
                 + "  ·  " + root.s.counts.procs + " processes  ·  " + root.s.counts.threads + " threads  ·  " + root.s.running + " running" : ""
-            color: Theme.dim; font.family: Theme.mono; font.pixelSize: 11
+            color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
         }
 
         // ---- CPU ----

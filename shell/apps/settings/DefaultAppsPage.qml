@@ -1,4 +1,4 @@
-// Default apps: browser, mail, files, terminal, text editor, images. Candidates come from the
+// Default apps: browser, mail, files, terminal, text editor, images, video player. Candidates come from the
 // installed .desktop files' MimeType= lines; the default is queried / set with xdg-mime.
 // The terminal choice has no MIME type: it is written to ~/.config/xdg-terminals.list (xdg-terminal-exec).
 import QtQuick
@@ -16,7 +16,10 @@ Page {
         { id: "files",    n: "File manager", probe: "inode/directory", set: ["inode/directory"] },
         { id: "terminal", n: "Terminal",     category: "TerminalEmulator" },
         { id: "editor",   n: "Text editor",  probe: "text/plain", set: ["text/plain", "text/markdown", "text/x-log"] },
-        { id: "images",   n: "Image viewer", probe: "image/png", set: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/svg+xml", "image/avif", "image/tiff"] }
+        { id: "images",   n: "Image viewer", probe: "image/png", set: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/svg+xml", "image/avif", "image/tiff"] },
+        // REEL (the pinned game-overlay player) claims the video types too, so ordinary videos can end up
+        // there: pick a regular player (mpv, VLC...) here. Probed on video/mp4, set for the common types.
+        { id: "video",    n: "Video player", probe: "video/mp4", set: ["video/mp4", "video/x-matroska", "video/webm", "video/x-msvideo", "video/quicktime", "video/x-ms-wmv", "video/x-flv", "video/mpeg", "video/mp2t", "video/ogg", "video/3gpp", "video/x-m4v", "video/vnd.avi"] }
     ]
     property var apps: []        // [{ id, name, mimes: ";a;b;", cats: ";X;" }]
     property var cur: ({})       // category id -> desktop file id

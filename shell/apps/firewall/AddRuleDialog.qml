@@ -102,7 +102,7 @@ Item {
                     Text {
                         visible: root.portErr !== ""
                         width: parent.width; wrapMode: Text.WordWrap
-                        color: Theme.bad; font.family: Theme.ui; font.pixelSize: 11
+                        color: Theme.bad; font.family: Theme.ui; font.pixelSize: Theme.type.label
                         text: root.portErr
                     }
                 }
@@ -118,7 +118,7 @@ Item {
                     }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        color: Theme.dim; font.family: Theme.ui; font.pixelSize: 11
+                        color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
                         text: "Not sure? The app's help page usually says. Tracking data from phones is mostly UDP."
                     }
                 }
@@ -144,7 +144,7 @@ Item {
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
                         color: root.from === "any" ? Theme.warn : Theme.dim
-                        font.family: Theme.ui; font.pixelSize: 11
+                        font.family: Theme.ui; font.pixelSize: Theme.type.label
                         text: root.from === "lan" ? "Devices on " + (Firewall.subnet || "your home network") + " only. Right for phones, consoles and other PCs at home."
                             : root.from === "any" ? "Anyone who can reach this PC, including from the internet if your router forwards the port. Only use this when you need it."
                             : "Only that address (a phone, say) or that network can connect."

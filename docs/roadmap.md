@@ -1,5 +1,7 @@
 # Roadmap: a GNOME-free Ultimit
 
+See the [desktop design roadmap](design/roadmap.md) for the December review, completed dock work and proposed design passes.
+
 The proof that Ultimit is a complete desktop: purge GNOME from this Ubuntu
 26.04 install and everything still works.
 

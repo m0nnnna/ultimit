@@ -19,7 +19,7 @@ Item {
         anchors { right: parent.right; verticalCenter: hd.verticalCenter }
         text: "OPEN UPDATES"; color: up.hovered ? Theme.fg : Theme.accent
         Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-        font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.4
+        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.4
         HoverHandler { id: up; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: Quickshell.execDetached(["ultimit-settings", "updates"]) }
     }
@@ -49,7 +49,7 @@ Item {
                 Text {
                     width: parent.width; elide: Text.ElideRight
                     text: row.modelData.id + (row.modelData.version ? "  ·  " + row.modelData.version : "") + (row.modelData.size ? "  ·  " + row.modelData.size : "")
-                    color: Theme.dim; font.family: Theme.mono; font.pixelSize: 10
+                    color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label
                 }
             }
             Row {

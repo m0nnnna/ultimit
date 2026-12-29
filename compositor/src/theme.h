@@ -2,7 +2,7 @@
  * theme.h: the "Mine" skin as the compositor sees it until the shell sends
  * its current skin (ipc "skin"). Mirrors the tokens at
  * the top of docs/design/mockup.html so window chrome matches the shell.
- * Colors are straight RGBA floats; scene rects premultiply on their own.
+ * Colors are straight RGBA floats; scene rects want them premultiplied (rect_color).
  */
 
 #ifndef ULTIMIT_THEME_H
@@ -25,8 +25,8 @@
 
 /* Mine palette. */
 #define UL_COLOR_BG            UL_RGBA(5, 6, 7, 1.0f)
-#define UL_COLOR_PANEL         UL_RGBA(13, 15, 18, 0.62f)
-#define UL_COLOR_PANEL_DIM     UL_RGBA(13, 15, 18, 0.54f)
+#define UL_COLOR_PANEL         UL_RGBA(13, 15, 18, 0.82f)
+#define UL_COLOR_PANEL_DIM     UL_RGBA(13, 15, 18, 0.76f)
 #define UL_COLOR_FG            UL_RGBA(238, 241, 244, 1.0f)
 #define UL_COLOR_DIM           UL_RGBA(141, 148, 158, 1.0f)
 #define UL_COLOR_LINE          UL_RGBA(235, 240, 245, 0.16f)

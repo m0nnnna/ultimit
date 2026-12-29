@@ -92,7 +92,7 @@ FloatingWindow {
                     anchors.left: parent.left; anchors.leftMargin: 12; anchors.bottom: parent.bottom; anchors.bottomMargin: 8
                     text: Calc.copied !== "" ? "COPIED" : (Calc.deg ? "DEGREES" : "RADIANS")
                     color: Calc.copied !== "" ? Theme.ok : Theme.dim
-                    font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.6
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6
                 }
                 Text {
                     id: copyLab
@@ -100,7 +100,7 @@ FloatingWindow {
                     text: "COPY RESULT"
                     color: copyMa.containsMouse ? Theme.accent : Theme.dim
                     Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-                    font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.6
+                    font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6
                     MouseArea { id: copyMa; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Calc.copyResult() }
                 }
             }
@@ -114,13 +114,13 @@ FloatingWindow {
                     id: histHead
                     anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                     height: 20
-                    Text { x: 8; anchors.verticalCenter: parent.verticalCenter; text: "HISTORY"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1.6 }
+                    Text { x: 8; anchors.verticalCenter: parent.verticalCenter; text: "HISTORY"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6 }
                     Text {
                         visible: Calc.history.length > 0
                         anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
                         text: "CLEAR"; color: clrMa.containsMouse ? Theme.accent : Theme.dim
                         Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
-                        font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1.4
+                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.4
                         MouseArea { id: clrMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Calc.clearHistory() }
                     }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
@@ -154,7 +154,7 @@ FloatingWindow {
                     Text {
                         anchors.centerIn: parent; visible: Calc.history.length === 0
                         text: "NO ENTRIES YET"; color: Theme.dim; opacity: 0.6
-                        font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1.6
+                        font.family: Theme.mono; font.pixelSize: Theme.type.label; font.letterSpacing: 1.6
                     }
                 }
             }
