@@ -1,5 +1,5 @@
 // PillFlyout.qml - panel of the bottom bar's pill (Pill.qml): what is playing, with its controls and
-// place in the track, what STORE is installing (StoreJobs.qml), and the timer (Countdown.qml).
+// place in the track, what STORE is installing (StoreJobs.qml), and the timer (Countdown.qml). Also the top of quick settings' Activity view.
 import QtQuick
 import "../.."
 import ".."
@@ -98,7 +98,7 @@ Column {
                 color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.body; font.features: Theme.tnum
             }
         }
-        FlyBtn { id: openBtn; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "Open Store"; onClicked: { FlyoutState.close(); StoreJobs.openStore(); } }
+        FlyBtn { id: openBtn; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "Open Store"; onClicked: { FlyoutState.close(); SysState.closeQs(); StoreJobs.openStore(); } }
     }
     Rectangle {
         visible: StoreJobs.busy

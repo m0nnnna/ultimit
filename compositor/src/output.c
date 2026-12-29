@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <wlr/backend/drm.h>
+#include <wlr/backend/session.h>
 #include "server.h"
 #include "theme.h"
 
@@ -313,6 +315,7 @@ static void output_frame(struct wl_listener *listener, void *data) {
 	struct wlr_scene_output *scene_output = output->scene_output;
 	int64_t stat_t0 = frame_stats_enabled() ? mono_ns() : 0;
 	bool stat_drawn = false, stat_failed = false;
+	output->watch.stalled = false;
 
 	/* Window animations step here, right before the frame is built, so
 	 * they move once per frame at this monitor's rate. */
@@ -351,8 +354,12 @@ static void output_frame(struct wl_listener *listener, void *data) {
 				/* Driver refused tearing or VRR; present normally. */
 				state.tearing_page_flip = false;
 				state.committed &= ~WLR_OUTPUT_STATE_ADAPTIVE_SYNC_ENABLED;
-				wlr_output_commit_state(wlr_output, &state);
+				ok = wlr_output_commit_state(wlr_output, &state);
 			}
+			if (!ok && !output->watch.commit_failed) {
+				wlr_log(WLR_ERROR, "Output %s: the driver refused a frame", wlr_output->name);
+			}
+			output->watch.commit_failed = !ok;   /* output_watch tries again */
 		}
 		wlr_output_state_finish(&state);
 	}
@@ -429,6 +436,7 @@ static void output_destroy(struct wl_listener *listener, void *data) {
  * is only brought up when no other output came up: judged after the whole connector scan, not as
  * each output appears, or the panel would be switched on just because it was enumerated first. */
 void output_ensure_one(struct ul_server *server) {
+	if (server->sleeping) return;   /* all off on purpose; output_wake checks */
 	struct ul_output *o, *off = NULL;
 	wl_list_for_each(o, &server->outputs, link) {
 		if (in_layout(o)) return;
@@ -523,6 +531,7 @@ static void new_output(struct wl_listener *listener, void *data) {
 		wlr_output_commit_state(wlr_output, &state);
 	}
 	wlr_output_state_finish(&state);
+	bool dark = enabled && !wlr_output->enabled;
 
 	struct ul_output *output = calloc(1, sizeof(*output));
 	output->server = server;
@@ -542,6 +551,20 @@ static void new_output(struct wl_listener *listener, void *data) {
 
 	output->vrr_always = have_conf && conf.adaptive_sync;
 	output->primary = have_conf && conf.primary;
+	output->watch.fresh_ns = mono_ns();
+	if (dark) {
+		/* Not up (it happens right after sleep): output_watch keeps trying. */
+		wlr_log(WLR_ERROR, "Output %s did not start; will retry", wlr_output->name);
+		output->watch.dark = output->watch.stalled = true;
+		output->watch.mode = mode;
+		output->watch.scale = have_conf ? conf.scale : 0;
+		output->watch.transform = have_conf ? conf.transform : WL_OUTPUT_TRANSFORM_NORMAL;
+		if (have_conf && conf.width > 0) {
+			output->watch.width = conf.width;
+			output->watch.height = conf.height;
+			output->watch.refresh = (int)(conf.refresh_hz * 1000);
+		}
+	}
 	output->scene_output = wlr_scene_output_create(server->scene, wlr_output);
 	output->blur = wlr_scene_optimized_blur_create(server->blur_layer, 0, 0);
 	if (!enabled) {
@@ -562,6 +585,182 @@ static void new_output(struct wl_listener *listener, void *data) {
 
 	output_arrange(output);
 	output_restore_views(server);
+}
+
+/* ---- monitors that stay black -------------------------------------------
+ *
+ * After sleep NVIDIA's driver can fail to start a monitor yet report success ("Failed to apply
+ * atomic modeset. Error code: -11" in the kernel log): the commit returns 0, but the "frame
+ * shown" event never comes. wlroots waits for it before drawing again, so the monitor stays
+ * black for good. Nothing fails that could be retried, hence this check: an output still waiting
+ * for the same frame several checks in a row is switched off and on again, which makes the
+ * driver drop the stuck frame. Counting checks rather than time matters: starting one monitor
+ * can block this loop for seconds while the others' events are merely queued. */
+#define WATCH_MS 500
+#define WATCH_FRESH_NS (60 * (int64_t)1000000000) /* "just came up", and when tries are forgotten */
+#define WATCH_TICKS_FRESH 3  /* 1.5 s */
+#define WATCH_TICKS 10       /* 5 s: a game can keep the GPU from finishing a frame for a while */
+#define WATCH_TRIES 8
+
+static bool output_power_off(struct ul_output *output) {
+	struct wlr_output_state state;
+	wlr_output_state_init(&state);
+	wlr_output_state_set_enabled(&state, false);
+	bool ok = wlr_output_commit_state(output->wlr_output, &state);
+	wlr_output_state_finish(&state);
+	return ok;
+}
+
+/* On, as it was, or with the settings new_output meant to use if it never came up. */
+static bool output_power_on(struct ul_output *output) {
+	struct wlr_output *wlr_output = output->wlr_output;
+	struct wlr_output_mode *mode = wlr_output->current_mode;
+	int width = wlr_output->width, height = wlr_output->height, refresh = wlr_output->refresh;
+	struct wlr_output_state state;
+	wlr_output_state_init(&state);
+	wlr_output_state_set_enabled(&state, true);
+	if (width <= 0) {   /* never came up */
+		mode = output->watch.mode;
+		width = output->watch.width;
+		height = output->watch.height;
+		refresh = output->watch.refresh;
+		if (output->watch.scale > 0) wlr_output_state_set_scale(&state, output->watch.scale);
+		wlr_output_state_set_transform(&state, output->watch.transform);
+	}
+	if (!mode) mode = wlr_output_preferred_mode(wlr_output);
+	if (mode) {
+		wlr_output_state_set_mode(&state, mode);
+	} else if (width > 0) {
+		wlr_output_state_set_custom_mode(&state, width, height, refresh);
+	}
+	bool ok = wlr_output_commit_state(wlr_output, &state);
+	wlr_output_state_finish(&state);
+	output->watch.dark = !ok;
+	output->watch.ticks = 0;
+	output->watch.commit_failed = false;
+	if (!ok) {
+		output->watch.stalled = true;
+		return false;
+	}
+	output_arrange(output);
+	output_refresh_blur(output, true);
+	wlr_damage_ring_add_whole(&output->scene_output->damage_ring);
+	wlr_output_schedule_frame(wlr_output);
+	return true;
+}
+
+static void output_restart(struct ul_output *output, const char *why) {
+	const char *name = output->wlr_output->name;
+	int64_t t0 = mono_ns();
+	output->watch.tries++;
+	wlr_log(WLR_ERROR, "Output %s: %s; restarting it (try %d of %d)", name, why,
+		output->watch.tries, WATCH_TRIES);
+	output->watch.stalled = true;   /* until its next frame event */
+	if (output->wlr_output->enabled && !output_power_off(output)) {
+		wlr_log(WLR_ERROR, "Output %s: could not switch it off", name);
+	}
+	bool ok = output_power_on(output);
+	output->watch.tried_ns = mono_ns();
+	/* 1, 2, 4 ... 8 s between tries */
+	output->watch.wait = 2 << (output->watch.tries < 4 ? output->watch.tries - 1 : 3);
+	wlr_log(ok ? WLR_INFO : WLR_ERROR, "Output %s: %s after %d ms", name,
+		ok ? "switched on" : "still refused", (int)((output->watch.tried_ns - t0) / 1000000));
+	if (ok) output_restore_views(output->server);
+}
+
+/* Is something wrong with this monitor, long enough to act on it? */
+static const char *output_stuck(struct ul_output *output, int64_t now) {
+	struct wlr_output *wlr_output = output->wlr_output;
+	if (output->watch.dark) return "it did not start";
+	if (!wlr_output->enabled) return NULL;   /* off on purpose */
+	bool lost = wlr_output->frame_pending && wlr_output->commit_seq == output->watch.seq;
+	output->watch.seq = wlr_output->commit_seq;
+	if (!lost && !output->watch.commit_failed) {
+		output->watch.ticks = 0;
+		if (output->watch.tries && now - output->watch.tried_ns > WATCH_FRESH_NS) {
+			output->watch.tries = 0;
+			output->watch.gave_up = false;
+		}
+		return NULL;
+	}
+	output->watch.ticks++;
+	bool fresh = now - output->watch.fresh_ns < WATCH_FRESH_NS || output->watch.tries;
+	if (output->watch.ticks < (fresh ? WATCH_TICKS_FRESH : WATCH_TICKS)) {
+		if (!lost) wlr_output_schedule_frame(wlr_output);   /* refused: try the frame again */
+		return NULL;
+	}
+	output->watch.stalled = true;
+	return lost ? "its last frame was never shown" : "the driver keeps refusing frames";
+}
+
+static int output_watch(void *data) {
+	struct ul_server *server = data;
+	int64_t now = mono_ns();
+	struct ul_output *output;
+	wl_list_for_each(output, &server->outputs, link) {
+		if (server->sleeping || !server->session->active) break;
+		if (!wlr_output_is_drm(output->wlr_output)) continue;
+		if (output->watch.wait > 0) output->watch.wait--;
+		const char *why = output_stuck(output, now);
+		if (!why || output->watch.wait > 0 || output->watch.gave_up) continue;
+		if (output->watch.tries >= WATCH_TRIES) {
+			output->watch.gave_up = true;
+			wlr_log(WLR_ERROR, "Output %s: giving up, %s", output->wlr_output->name, why);
+			continue;
+		}
+		output_restart(output, why);
+		break;   /* it may have taken seconds: let the other monitors' events in first */
+	}
+	wl_event_source_timer_update(server->watch_timer, WATCH_MS);
+	return 0;
+}
+
+/* Before the PC sleeps, while the graphics card is still ours: once it is suspending, another
+ * console takes over and wlroots can no longer switch anything off. */
+void output_sleep(struct ul_server *server) {
+	server->sleeping = true;
+	/* Every window remembers its monitor: they all go away and come back one by one. */
+	struct ul_view *view;
+	wl_list_for_each(view, &server->views, link) {
+		if ((!view->mapped && !view->minimized) || view->displaced) continue;
+		struct ul_output *home = output_at(server, view->x + view->width / 2.0,
+			view->y + view->height / 2.0);
+		if (!home || !in_layout(home)) continue;
+		view->displaced = true;
+		snprintf(view->home_output, sizeof(view->home_output), "%s", home->wlr_output->name);
+		view->home_dx = view->x - home->full_area.x;
+		view->home_dy = view->y - home->full_area.y;
+		view->home_sdx = view->saved.x - home->full_area.x;
+		view->home_sdy = view->saved.y - home->full_area.y;
+	}
+	struct ul_output *output;
+	wl_list_for_each(output, &server->outputs, link) {
+		if (!output->wlr_output->enabled) continue;
+		int64_t t0 = mono_ns();
+		output->slept = output_power_off(output);
+		wlr_log(output->slept ? WLR_INFO : WLR_ERROR, "Sleep: output %s %s (%d ms)",
+			output->wlr_output->name, output->slept ? "off" : "could not be switched off",
+			(int)((mono_ns() - t0) / 1000000));
+	}
+}
+
+/* Awake again. Usually the monitors were taken away and announced anew (new_output) by now or
+ * will be in a moment; the ones still here (sleep was called off) are switched back on. */
+void output_wake(struct ul_server *server) {
+	server->sleeping = false;
+	struct ul_output *output;
+	wl_list_for_each(output, &server->outputs, link) {
+		output->watch.fresh_ns = mono_ns();
+		output->watch.tries = 0;
+		output->watch.gave_up = false;
+		if (!output->slept) continue;
+		output->slept = false;
+		bool ok = output_power_on(output);
+		wlr_log(ok ? WLR_INFO : WLR_ERROR, "Wake: output %s %s", output->wlr_output->name,
+			ok ? "on" : "did not start; will retry");
+	}
+	output_restore_views(server);
+	if (!wl_list_empty(&server->outputs)) output_ensure_one(server);
 }
 
 /* ---- wlr-output-management ---------------------------------------------- */
@@ -603,6 +802,10 @@ static void apply_output_config(struct ul_server *server,
 			struct ul_output *output = wlr_output->data;
 			if (!output) continue;
 			output->vrr_always = head->state.enabled && head->state.adaptive_sync_enabled;
+			/* On or off as asked: nothing left to retry. */
+			memset(&output->watch, 0, sizeof(output->watch));
+			output->watch.fresh_ns = mono_ns();
+			output->slept = false;
 			if (head->state.enabled) {
 				struct wlr_output_layout_output *lo = wlr_output_layout_add(
 					server->output_layout, wlr_output, head->state.x, head->state.y);
@@ -653,6 +856,10 @@ void output_finish(struct ul_server *server) {
 	wl_list_remove(&server->output_apply.link);
 	wl_list_remove(&server->output_test.link);
 	wl_list_remove(&server->layout_change.link);
+	if (server->watch_timer) {
+		wl_event_source_remove(server->watch_timer);
+		server->watch_timer = NULL;
+	}
 }
 
 void output_init(struct ul_server *server) {
@@ -667,4 +874,9 @@ void output_init(struct ul_server *server) {
 	wl_signal_add(&server->output_layout->events.change, &server->layout_change);
 	server->new_output.notify = new_output;
 	wl_signal_add(&server->backend->events.new_output, &server->new_output);
+	if (server->session) {   /* real monitors, not a nested window */
+		server->watch_timer = wl_event_loop_add_timer(
+			wl_display_get_event_loop(server->display), output_watch, server);
+		wl_event_source_timer_update(server->watch_timer, WATCH_MS);
+	}
 }

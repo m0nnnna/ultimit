@@ -22,14 +22,23 @@ Singleton {
 
     // ---------------- panel state ----------------
     property bool qsOpen: false
-    // The one clock + quick settings panel, top right under the top bar (TopBar.qml, a click on the
-    // time; QuickSettings.qml). It always lives on the main output, where the bar is.
-    function openQs() { Config.closeLauncher(); Config.closeMenu(); qsOpen = true; }
-    function closeQs() { qsOpen = false; qsTray = false; }
+    // The one clock + quick settings panel (QuickSettings.qml), by the bar's time: a click on the time
+    // opens it on Quick, the weather on Activity, the tray's "+N" on the icons that did not fit in the
+    // bar. It always lives on the main output, where the bar is.
+    property string qsView: "quick"       // quick | activity | tray
+    readonly property bool qsTray: qsView === "tray"
+    property bool qsResume: false         // back from a tray icon's menu: start on that icon again
+    function openQs(view, resume) {
+        Config.closeLauncher(); Config.closeMenu();
+        qsResume = !!resume; qsView = view || "quick"; qsOpen = true;
+    }
+    function closeQs() { qsOpen = false; }
     function toggleQs() { if (qsOpen) closeQs(); else openQs(); }
-    // Opened with the tray's "+N" button: the panel starts on the icons that did not fit in the bar.
-    property bool qsTray: false
-    function toggleQsTray() { if (qsOpen && qsTray) closeQs(); else { qsTray = true; openQs(); } }
+    signal qsEntered()                    // the open panel was sent to another view from outside: it moves the focus there
+    function showQs(view) { if (qsOpen) { qsView = view; qsEntered(); } else openQs(view); }
+    function toggleQsView(view) {
+        if (qsOpen && qsView === view) closeQs(); else showQs(view);
+    }
     function isQsScreen(name) { return Config.isMainScreen(name); }
 
     IpcHandler {
@@ -38,7 +47,17 @@ Singleton {
         function open(): void { root.openQs(); }
         function state(): string { return root.qsOpen ? "open" : "closed"; }
         function close(): void { root.closeQs(); }
+        function view(name: string): string {
+            if (["quick", "activity", "tray"].indexOf(name) < 0 || (name === "tray" && TrayUi.overflow.length === 0)) return "error: no such view";
+            root.showQs(name);
+            return "ok";
+        }
+        function look(): string {   // where everything is, for scripts/test
+            const p = Object.values(root.qsPanels).find(w => root.isQsScreen(w.screenName));
+            return JSON.stringify(p ? p.describe() : {});
+        }
     }
+    property var qsPanels: ({})   // screen name -> its QuickSettings
 
     // ---------------- debug: fake status ----------------
     // ULTIMIT_FAKE_STATUS='{"batt":15,"charging":true,...}' (JSON, read once at startup) overrides what the

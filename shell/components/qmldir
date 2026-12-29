@@ -9,6 +9,8 @@ Ticker 1.0 Ticker.qml
 TopBar 1.0 TopBar.qml
 Dock 1.0 Dock.qml
 DockIcon 1.0 DockIcon.qml
+DockPeek 1.0 DockPeek.qml
+singleton DockUi 1.0 DockUi.qml
 Island 1.0 Island.qml
 AppMenu 1.0 AppMenu.qml
 Brackets 1.0 Brackets.qml

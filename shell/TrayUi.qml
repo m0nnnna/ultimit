@@ -14,7 +14,8 @@ Singleton {
     property string screen: ""
     property real x: -1              // >= 0: the menu opens above the bottom bar, centred on x (screen-global)
 
-    function openMenu(it, y, screen, x) { item = it; path = []; this.y = y; this.x = x === undefined ? -1 : x; this.screen = screen; open = true; }
+    property bool fromQs: false      // opened from quick settings' Tray view: Escape goes back there
+    function openMenu(it, y, screen, x, fromQs) { this.fromQs = !!fromQs; item = it; path = []; this.y = y; this.x = x === undefined ? -1 : x; this.screen = screen; open = true; }
     function close() { open = false; item = null; path = []; }
     function push(entry) { path = path.concat([entry]); }
     function pop() { path = path.slice(0, -1); }

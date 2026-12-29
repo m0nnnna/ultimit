@@ -26,6 +26,13 @@ libdrm = dependency('libdrm').partial_dependency(compile_args: true, includes: t
 cairo = dependency('cairo')
 pixman = dependency('pixman-1')
 pangocairo = dependency('pangocairo')
+# sd-bus, for turning the monitors off before sleep (sleep.c).
+libsystemd = dependency('libsystemd', required: false)
+if libsystemd.found()
+	add_project_arguments('-DHAVE_LIBSYSTEMD', language: 'c')
+else
+	warning('libsystemd not found: monitors will not be turned off cleanly before sleep')
+endif
 
 wayland_scanner = find_program(
 	dependency('wayland-scanner', native: true).get_variable('wayland_scanner'),
@@ -44,6 +51,7 @@ protocols = [
 	wp_dir / 'staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml',
 	'protocols/wlr-layer-shell-unstable-v1.xml',
 	'protocols/wlr-output-management-unstable-v1.xml',
+	'protocols/hyprland-toplevel-export-v1.xml',
 ]
 
 protocol_headers = []
@@ -57,11 +65,13 @@ foreach xml : protocols
 endforeach
 
 # wlroots 0.19 has no foreign-toplevel capture source manager, so capture.c
-# implements it and needs the interface tables for the protocols involved.
+# implements it and needs the interface tables for the protocols involved. The
+# Hyprland one is how Quickshell captures a window (the bottom bar's previews).
 protocol_sources = []
 foreach xml : [
 	wp_dir / 'staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml',
 	wp_dir / 'staging/ext-image-capture-source/ext-image-capture-source-v1.xml',
+	'protocols/hyprland-toplevel-export-v1.xml',
 ]
 	protocol_sources += custom_target(
 		xml.underscorify() + '_server_c',
@@ -87,6 +97,7 @@ executable(
 		'src/anim.c',
 		'src/ipc.c',
 		'src/lock.c',
+		'src/sleep.c',
 		'src/gamepad.c',
 		'src/config.c',
 		'src/xdg.c',
@@ -103,6 +114,7 @@ executable(
 	dependencies: [
 		# scenefx must precede wlroots: it overrides the wlr_scene_* symbols.
 		scenefx, wayland_server, wlroots, xkbcommon, xcb, libdrm, pixman, cairo, pangocairo, libinput,
+		libsystemd,
 	],
 	build_rpath: deps_libdir,
 	# Function names in the crash backtrace (main.c handle_crash).

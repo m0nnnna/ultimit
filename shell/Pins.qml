@@ -148,6 +148,12 @@ Singleton {
         const n = specs.slice(); const t = n[i]; n[i] = n[j]; n[j] = t; specs = n;
         return true;
     }
+    function moveTo(id, to) {      // dragged to another place in the bottom bar
+        const i = indexOf(id);
+        if (i < 0 || to < 0 || to >= specs.length || to === i) return false;
+        const n = specs.slice(); n.splice(to, 0, n.splice(i, 1)[0]); specs = n;
+        return true;
+    }
     function reset() { specs = defaults(); }
 
     // ---- running windows / launching (desktop pins) ----
