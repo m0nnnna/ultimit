@@ -295,6 +295,10 @@ struct ul_server {
 	struct ul_skin skin;
 	struct ul_view *hover_view; /* view whose titlebar button is under the cursor */
 	bool relayout;              /* outputs are changing: output_relocate_views moves the windows */
+
+	struct wl_event_source *watch_timer; /* output_watch: monitors that stopped showing frames */
+	struct ul_sleep *sleep;     /* sleep.c; NULL without logind */
+	bool sleeping;              /* the PC is about to sleep or asleep: monitors are off on purpose */
 };
 
 struct ul_output {
@@ -307,6 +311,24 @@ struct ul_output {
 	bool vrr_always; /* user turned adaptive sync on; else only for fullscreen */
 	bool primary;    /* the main display (displays.conf primary = true) */
 	bool conf_off;   /* off because displays.conf says so (output_ensure_one may override) */
+	bool slept;      /* output_sleep turned it off; output_wake turns it back on */
+	/* output_watch: a monitor that should be on but shows nothing */
+	struct {
+		bool dark;              /* should be on, but the driver refused to start it */
+		bool commit_failed;     /* the last frame was refused */
+		bool stalled;           /* no frame gets through: lock.c keeps its clients going */
+		bool gave_up;
+		uint32_t seq;           /* commit_seq whose frame event is awaited */
+		int ticks;              /* checks in a row that found it stuck */
+		int wait;               /* checks to sit out before the next try */
+		int tries;
+		int64_t fresh_ns, tried_ns; /* when it came up; when last restarted */
+		/* What it should come up with, while dark */
+		struct wlr_output_mode *mode;
+		int width, height, refresh; /* without a mode list */
+		float scale;
+		enum wl_output_transform transform;
+	} watch;
 	struct wlr_box prev_area; /* full_area before a layout change (output_relocate_views) */
 	/* Cached blur of what lies under the windows, for this screen only. SceneFX keeps one
 	 * "needs redrawing" flag per blur node and the first screen to draw clears it, so a node
@@ -506,6 +528,13 @@ void output_ensure_one(struct ul_server *server);
 void output_remember_layout(struct ul_server *server);
 void output_relocate_views(struct ul_server *server, struct ul_output *gone);
 void output_restore_views(struct ul_server *server);
+/* All monitors off before the PC sleeps, and back on if they are still there afterwards. */
+void output_sleep(struct ul_server *server);
+void output_wake(struct ul_server *server);
+
+/* sleep.c */
+void sleep_init(struct ul_server *server);
+void sleep_finish(struct ul_server *server);
 
 /* lock.c */
 void lock_init(struct ul_server *server);

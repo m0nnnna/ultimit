@@ -26,6 +26,13 @@ libdrm = dependency('libdrm').partial_dependency(compile_args: true, includes: t
 cairo = dependency('cairo')
 pixman = dependency('pixman-1')
 pangocairo = dependency('pangocairo')
+# sd-bus, for turning the monitors off before sleep (sleep.c).
+libsystemd = dependency('libsystemd', required: false)
+if libsystemd.found()
+	add_project_arguments('-DHAVE_LIBSYSTEMD', language: 'c')
+else
+	warning('libsystemd not found: monitors will not be turned off cleanly before sleep')
+endif
 
 wayland_scanner = find_program(
 	dependency('wayland-scanner', native: true).get_variable('wayland_scanner'),
@@ -87,6 +94,7 @@ executable(
 		'src/anim.c',
 		'src/ipc.c',
 		'src/lock.c',
+		'src/sleep.c',
 		'src/gamepad.c',
 		'src/config.c',
 		'src/xdg.c',
@@ -103,6 +111,7 @@ executable(
 	dependencies: [
 		# scenefx must precede wlroots: it overrides the wlr_scene_* symbols.
 		scenefx, wayland_server, wlroots, xkbcommon, xcb, libdrm, pixman, cairo, pangocairo, libinput,
+		libsystemd,
 	],
 	build_rpath: deps_libdir,
 	# Function names in the crash backtrace (main.c handle_crash).

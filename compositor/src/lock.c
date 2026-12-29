@@ -115,12 +115,17 @@ static void detach_lock(struct ul_server *server) {
  * hangs in a synchronous expose waiting for that render thread, and the lock screen can never
  * send its unlock (the session stays black with only a cursor). While locked, covered surfaces
  * get their frame callbacks from a slow timer instead: they keep running, throttled to 20 Hz,
- * and nothing they draw is shown. */
+ * and nothing they draw is shown. The same goes for surfaces on a monitor that is off for
+ * sleep or has stopped showing frames (output_watch): the lock screen spans all monitors, so
+ * one dead screen would otherwise hang it on the others too. */
 #define LOCK_FRAME_MS 50
 
 static void covered_frame_done(struct wlr_scene_buffer *buffer, int sx, int sy, void *data) {
 	if (buffer->primary_output != NULL) {
-		return;   /* on screen: the output's own frame event serves it */
+		struct ul_output *output = buffer->primary_output->output->data;
+		if (!output || (output->wlr_output->enabled && !output->watch.stalled)) {
+			return;   /* on screen: the output's own frame event serves it */
+		}
 	}
 	/* Not wlr_scene_buffer_send_frame_done(): it does nothing for a buffer with an empty
 	 * visible region, which is exactly what a covered buffer has. */

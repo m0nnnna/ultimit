@@ -241,6 +241,7 @@ int main(int argc, char *argv[]) {
 
 	setenv("WAYLAND_DISPLAY", socket, true);
 	ipc_init(&server, socket);
+	sleep_init(&server);
 	setenv("XDG_CURRENT_DESKTOP", "Ultimit", true);
 	setenv("XDG_SESSION_DESKTOP", "ultimit", true);
 	/* Prefer native Wayland in toolkits; games still go through XWayland
@@ -261,6 +262,7 @@ int main(int argc, char *argv[]) {
 
 	anim_finish_all(&server);
 	ipc_finish(&server);
+	sleep_finish(&server);
 	gamepad_finish(&server);
 	lock_finish(&server);
 	output_finish(&server);

@@ -25,6 +25,7 @@ libwayland-dev
 libxkbcommon-dev
 libinput-dev
 libudev-dev
+libsystemd-dev
 libdrm-dev
 libgbm-dev
 libegl-dev
