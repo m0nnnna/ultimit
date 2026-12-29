@@ -95,7 +95,7 @@ for line in sys.stdin:
         inited = True
         out({"type": "system", "subtype": "init", "session_id": session, "model": "claude-test-1",
              "permissionMode": mode, "claude_code_version": "9.9.9", "cwd": os.getcwd()})
-    if not os.path.exists(creds):
+    if not os.path.exists(creds) and not os.environ.get("ANTHROPIC_BASE_URL"):   # a local server takes any token
         out({"type": "result", "subtype": "success", "is_error": True, "session_id": session,
              "result": "Not logged in · Please run /login"})
         continue

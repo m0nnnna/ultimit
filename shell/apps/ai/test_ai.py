@@ -397,6 +397,18 @@ class ClaudeHelper(unittest.TestCase):
         self.assertEqual(self.j("dirs", "/")["parent"], "")
         self.assertFalse(self.j("dirs", os.path.join(self.home, "nope"))["ok"])
 
+    def test_local_model_account(self):
+        acc = self.j("account-add", "Local", "local")["account"]
+        self.assertFalse(acc["tools"])
+        self.assertTrue(self.j("account-local", acc["id"], "http://127.0.0.1:1", "tiny", "1")["ok"])
+        st = self.j("auth-status", acc["id"])            # nothing listens there
+        self.assertFalse(st["ok"] and st.get("loggedIn"), st)
+        ev = self.session("system", "new", {"op": "send", "text": "hi"}, account=acc["id"])
+        r = [e for e in ev if e["ev"] == "result"][0]
+        self.assertFalse(r["error"], r)
+        self.assertIsNone(r["cost"])                     # free, whatever the CLI guesses
+        self.assertEqual(r["context"]["window"], 32768)
+
 
 if __name__ == "__main__":
     unittest.main()

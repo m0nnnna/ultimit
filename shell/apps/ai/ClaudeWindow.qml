@@ -100,7 +100,7 @@ FloatingWindow {
     }
     // ---- the account the open chat uses ----
     function kindOf(id) { const a = Claude.account(id); return a ? (a.provider || "claude") : "claude"; }
-    function kindLabel(k) { return k === "codex" ? "Codex" : k === "antigravity" ? "Antigravity" : "Claude"; }
+    function kindLabel(k) { return k === "local" ? "Local" : k === "codex" ? "Codex" : k === "antigravity" ? "Antigravity" : "Claude"; }
     // who is asking: the helper an ask came from, or the lead
     function asker(a) { return a ? (Claude.accountName(a.helper || win.accountId) || "Claude") : ""; }
     function accountMenu(from, x, y) {

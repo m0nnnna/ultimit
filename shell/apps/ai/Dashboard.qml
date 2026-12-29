@@ -22,7 +22,8 @@ Flickable {
     readonly property var providers: [
         { key: "claude", name: "Claude", cli: "Claude Code", path: Claude.cliPath, version: Claude.cliVersion },
         { key: "codex", name: "ChatGPT", cli: "Codex", path: Claude.codexPath, version: Claude.codexVersion },
-        { key: "antigravity", name: "Gemini", cli: "Antigravity", path: Claude.agyPath, version: Claude.agyVersion }
+        { key: "antigravity", name: "Gemini", cli: "Antigravity", path: Claude.agyPath, version: Claude.agyVersion },
+        { key: "local", name: "Local models", cli: "Claude Code", path: Claude.cliPath, version: Claude.cliVersion }
     ]
 
     function accountsOf(kind) { return Claude.accounts.filter(a => (a.provider || "claude") === kind); }
@@ -135,7 +136,7 @@ Flickable {
         SectionLabel { text: "Providers" }
         GridLayout {
             Layout.fillWidth: true
-            columns: col.width > 780 ? 3 : 1
+            columns: col.width > 1100 ? 4 : col.width > 560 ? 2 : 1
             columnSpacing: 12
             rowSpacing: 12
             Repeater {
@@ -167,7 +168,8 @@ Flickable {
                                 Layout.fillWidth: true
                                 Line { Layout.fillWidth: true; text: acc.modelData.name; color: Theme.fg }
                                 Line {
-                                    text: !acc.st || acc.st.checking ? "checking" : acc.st.loggedIn ? "signed in" : "signed out"
+                                    text: !acc.st || acc.st.checking ? "checking" : acc.modelData.provider === "local" ? (acc.st.loggedIn ? acc.modelData.model : "not reachable")
+                                          : acc.st.loggedIn ? "signed in" : "signed out"
                                     color: !acc.st || acc.st.checking ? Theme.dim : acc.st.loggedIn ? Theme.ok : Theme.warn
                                 }
                             }

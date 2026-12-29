@@ -26,7 +26,9 @@ folder keeps it, since Claude Code files sessions by working directory.
   ai.py cli                          JSON {ok, path, version, codex{path, version}}
   ai.py install [codex]              JSON lines {ev: line|done}: Anthropic's installer, for this user
                                          (codex: OpenAI's release build into ~/.local/bin)
-  ai.py account-add <name> [codex]   JSON {ok, account}      (a new, empty configuration dir)
+  ai.py account-add <name> [codex|antigravity|local]   JSON {ok, account}   (a new, empty configuration dir)
+  ai.py account-local <id> <url> <model> <tools 0|1>   JSON {ok}   a local model server (Ollama, LM Studio,
+                                     llama.cpp); tools: may use files and commands (much slower on a CPU)
   ai.py account-default [codex]      JSON {ok, account}      (adds "My Claude Code" = ~/.claude, or
                                          "My Codex" = ~/.codex)
   ai.py account-goodat <id> <text>   JSON {ok}               what the account is good at (told to the lead)
@@ -108,6 +110,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I leaves our own folder off sys.path
 import codex  # noqa: E402
@@ -124,13 +127,17 @@ STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".lo
 COMPACT_WINDOW = "120000"   # chats compact at this many tokens (a plain number: Claude Code reads "200k" as 100k)
 DROP_PREFIXES = ("ANTHROPIC_", "CLAUDE_", "CLAUDECODE", "DISABLE_AUTO_COMPACT", "DISABLE_COMPACT", "OPENAI_", "CODEX_",
                  "GEMINI_", "GOOGLE_API_KEY", "GOOGLE_GENAI_")
-PROVIDERS = ("claude", "codex", "antigravity")
+PROVIDERS = ("claude", "codex", "antigravity", "local")
 GOOD_AT = {"claude": "architecture, systems code, debugging, long multi-file changes",
-           "codex": "visual design, art, UI look and styling, images", "antigravity": agy.GOOD_AT}
-DEFAULT_NAME = {"claude": "My Claude Code", "codex": "My Codex", "antigravity": agy.DEFAULT_NAME}
+           "codex": "visual design, art, UI look and styling, images", "antigravity": agy.GOOD_AT,
+           "local": "small, simple tasks that should stay on this network: summaries, drafts, quick questions"}
+DEFAULT_NAME = {"claude": "My Claude Code", "codex": "My Codex", "antigravity": agy.DEFAULT_NAME, "local": "Local"}
 PERM_MODES = ("default", "acceptEdits", "plan", "auto", "bypassPermissions")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_EFFORT = "medium"   # the chat's own effort; subagents set theirs in SUBAGENTS
+LOCAL_URL = "http://127.0.0.1:11434"   # Ollama; LM Studio (1234) and llama.cpp (8080) speak the same API
+LOCAL_PROMPT = ("You are a helpful assistant running as a local model on the person's Ultimit Linux PC. You have no "
+                "tools here: you cannot read files or run commands, so say so instead of pretending to.")
 DEFAULT_MODEL = "sonnet"    # the chat's own model when the project picks none; expert escalates to Opus
 SYSTEM_ID = "system"
 CREW_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "crew.py")
@@ -510,6 +517,8 @@ def cmd_account_add(name, prov="claude"):
         os.makedirs(d, mode=0o700, exist_ok=True)
         os.chmod(d, 0o700)
     acc = {"id": aid, "name": name, "dir": d, "provider": prov}
+    if prov == "local":
+        acc.update(url=LOCAL_URL, model=(local_models(LOCAL_URL) or [""])[0], tools=False)
     save_accounts(a + [acc])
     return {"ok": True, "account": acc}
 
@@ -564,6 +573,45 @@ def cmd_account_remove(aid, purge=False):
     return {"ok": True}
 
 
+def local_models(url):
+    """The models a local server offers, or None when it doesn't answer."""
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))     # never through a proxy
+        with opener.open(url.rstrip("/") + "/v1/models", timeout=5) as r:
+            return [str(m["id"]) for m in json.load(r).get("data") or [] if m.get("id")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def cmd_account_local(aid, url, model, tools):
+    """A local account's server, model, and whether it gets tools (files, commands, helpers)."""
+    a = accounts()
+    url = url.strip().rstrip("/") or LOCAL_URL
+    if "://" not in url:
+        url = "http://" + url
+    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+        return {"ok": False, "err": "The server address must be http or https"}
+    for x in a:
+        if x["id"] == aid and provider(x) == "local":
+            x.update(url=url, model=model.strip() or (local_models(url) or [""])[0], tools=tools in (True, "1", "true"))
+            save_accounts(a)
+            return {"ok": True, "account": x}
+    return {"ok": False, "err": "No such local account"}
+
+
+def local_status(a):
+    have = local_models(a.get("url") or LOCAL_URL)
+    model = a.get("model", "")
+    if have is None:
+        err = "no server at " + a.get("url", "")
+    elif not model or (model not in have and model + ":latest" not in have):
+        err = "model not found on the server: " + (model or "none picked")
+    else:
+        err = ""
+    return {"ok": True, "loggedIn": not err, "method": model, "email": "", "org": "", "problem": err,
+            "models": have or []}
+
+
 def cmd_auth_status(aid):
     a = account(aid)
     if not a:
@@ -572,6 +620,8 @@ def cmd_auth_status(aid):
         return codex_auth_status(a)
     if provider(a) == "antigravity":
         return agy_auth_status()
+    if provider(a) == "local":
+        return local_status(a)
     b = find_claude()
     if not b:
         return {"ok": False, "err": "Claude Code is not installed"}
@@ -1041,9 +1091,9 @@ def cmd_chat_move(pid, cid, to):
     moved = bool(src) and src["dir"] != dst["dir"]
     if moved:       # a Claude helper's session lives under the old folder: it starts fresh in the new one
         for h in m.get("helpers") or []:
-            if provider(account(h.get("account", ""))) == "claude":
+            if provider(account(h.get("account", ""))) in ("claude", "local"):
                 h["session"] = ""
-    if sid and a and moved and provider(a) == "claude":      # Codex threads resume by id from anywhere
+    if sid and a and moved and provider(a) in ("claude", "local"):      # Codex threads resume by id from anywhere
         if not re.fullmatch(r"[A-Za-z0-9-]{1,80}", sid):
             return {"ok": False, "err": "bad session id"}
         root = os.path.join(account_dir(a), "projects")
@@ -1368,7 +1418,7 @@ that do not touch the same files. Check a helper's result before you \
 tell the person the work is done."""
 
 
-KIND_LABEL = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity"}
+KIND_LABEL = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity", "local": "local model"}
 
 
 def helper_line(h):
@@ -1702,21 +1752,9 @@ class Session:
         ensure_auto_compact(self.acc)
         self.open_crew()
         perm = self.proj.get("perm") or "default"
-        args = [b, "-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
-                "--include-partial-messages", "--permission-prompt-tool", "stdio", "--permission-mode", perm,
-                "--append-system-prompt", system_prompt(self.proj, crew=self.lead_crew()),
-                "--effort", self.proj.get("effort") or DEFAULT_EFFORT, "--agents", json.dumps(SUBAGENTS)]
-        args += ["--model", self.proj.get("model") or DEFAULT_MODEL]
-        spec = self.crew_spec()
-        if spec:
-            args += ["--mcp-config", json.dumps({"mcpServers": {"ai": {"type": "stdio", "command": spec["command"],
-                                                                        "args": spec["args"], "env": spec["env"]}}}),
-                     "--allowedTools", "mcp__ai"]
-        if self.meta.get("session"):
-            args += ["--resume", self.meta["session"]]
+        args = self.cli_args(b, perm)
         cwd = self.proj["dir"] if os.path.isdir(self.proj["dir"]) else HOME
-        env = account_env(self.acc)
-        env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = COMPACT_WINDOW
+        env = self.cli_env()
         try:
             self.child = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                           cwd=cwd, env=env, start_new_session=True)
@@ -1730,6 +1768,26 @@ class Session:
         self.emit({"ev": "started", "chat": self.cid, "meta": self.meta, "cwd": cwd,
                    "account": self.acc.get("name", ""), "perm": perm, "crew": self.crew()})
         return True
+
+    def cli_args(self, b, perm):
+        args = [b, "-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
+                "--include-partial-messages", "--permission-prompt-tool", "stdio", "--permission-mode", perm,
+                "--append-system-prompt", system_prompt(self.proj, crew=self.lead_crew()),
+                "--effort", self.proj.get("effort") or DEFAULT_EFFORT, "--agents", json.dumps(SUBAGENTS)]
+        args += ["--model", self.proj.get("model") or DEFAULT_MODEL]
+        spec = self.crew_spec()
+        if spec:
+            args += ["--mcp-config", json.dumps({"mcpServers": {"ai": {"type": "stdio", "command": spec["command"],
+                                                                        "args": spec["args"], "env": spec["env"]}}}),
+                     "--allowedTools", "mcp__ai"]
+        if self.meta.get("session"):
+            args += ["--resume", self.meta["session"]]
+        return args
+
+    def cli_env(self):
+        env = account_env(self.acc)
+        env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = COMPACT_WINDOW
+        return env
 
     def read_err(self):
         for line in self.child.stderr:
@@ -2429,6 +2487,60 @@ class AgySession(CodexSession):
             self.emit(e)
 
 
+LOCAL_WINDOW = "32768"     # what Ollama is set to serve (OLLAMA_CONTEXT_LENGTH)
+LOCAL_COMPACT = "30000"
+LOCAL_TOOLS = "Bash,Read,Edit,Write,Glob,Grep"
+
+
+class LocalSession(Session):
+    """A model on a local server, driven by the same CLI through its Anthropic-compatible API. The account's
+    own empty config dir keeps the person's Claude login away from that server."""
+
+    def open_crew(self):
+        if self.acc.get("tools"):
+            super().open_crew()
+
+    def cli_args(self, b, perm):
+        args = [b, "-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
+                "--include-partial-messages", "--permission-prompt-tool", "stdio", "--permission-mode", perm,
+                "--model", self.acc.get("model", "")]
+        # A small prompt either way: the CLI's own, with every tool, is ~27k tokens (minutes on a small PC)
+        args += ["--strict-mcp-config", "--disable-slash-commands"]
+        if not self.acc.get("tools"):
+            args += ["--tools", "", "--system-prompt", LOCAL_PROMPT]
+        else:
+            args += ["--tools", LOCAL_TOOLS, "--system-prompt",
+                     system_prompt(self.proj, subagents=False, crew=self.lead_crew())
+                     + "\n\nYour working folder is %s." % (self.proj["dir"] if os.path.isdir(self.proj["dir"]) else HOME)]
+            spec = self.crew_spec()
+            if spec:
+                args += ["--mcp-config", json.dumps({"mcpServers": {"ai": {"type": "stdio", "command": spec["command"],
+                                                                            "args": spec["args"], "env": spec["env"]}}}),
+                         "--allowedTools", "mcp__ai"]
+        if self.meta.get("session"):
+            args += ["--resume", self.meta["session"]]
+        return args
+
+    def cli_env(self):
+        env = account_env(self.acc)
+        model = self.acc.get("model", "")
+        url = self.acc.get("url") or LOCAL_URL
+        env.update(ANTHROPIC_BASE_URL=url, ANTHROPIC_AUTH_TOKEN="ollama", ANTHROPIC_MODEL=model,
+                   ANTHROPIC_DEFAULT_HAIKU_MODEL=model, ANTHROPIC_DEFAULT_SONNET_MODEL=model,
+                   ANTHROPIC_DEFAULT_OPUS_MODEL=model, CLAUDE_CODE_SUBAGENT_MODEL=model,
+                   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", MAX_THINKING_TOKENS="0",
+                   API_TIMEOUT_MS="1800000", CLAUDE_CODE_AUTO_COMPACT_WINDOW=LOCAL_COMPACT)
+        host = urllib.parse.urlsplit(url).hostname or ""
+        env["NO_PROXY"] = env["no_proxy"] = ",".join(x for x in (env.get("NO_PROXY", ""), host) if x)
+        return env
+
+    def count_usage(self, m):
+        m["total_cost_usd"] = None                  # the CLI prices unknown models; this one is free
+        super().count_usage(m)
+        if self.meta.get("context"):                # and it guesses their window too
+            self.meta["context"].update(window=int(LOCAL_WINDOW), compactAt=int(LOCAL_COMPACT))
+
+
 def make_session(pid, cid, aid="", helper=""):
     """The chat's session, by its account's provider. helper: run as that helper."""
     proj = project(pid)
@@ -2439,7 +2551,7 @@ def make_session(pid, cid, aid="", helper=""):
         else:
             m = load_json(chat_meta_path(pid, safe_id(cid)), None) or {}
             acc = account(m.get("account", ""))
-    return {"codex": CodexSession, "antigravity": AgySession}.get(provider(acc), Session)(pid, cid, aid, helper)
+    return {"codex": CodexSession, "antigravity": AgySession, "local": LocalSession}.get(provider(acc), Session)(pid, cid, aid, helper)
 
 
 # ---------------------------------------------------------------------------------------- main
@@ -2462,6 +2574,8 @@ def main(argv):
             cmd_install(a[0] if a else "claude")
         elif c == "account-add":
             out(cmd_account_add(a[0] if a else "", a[1] if len(a) > 1 else "claude"))
+        elif c == "account-local":
+            out(cmd_account_local(a[0], a[1], a[2], a[3]))
         elif c == "account-default":
             out(cmd_account_default(a[0] if a else "claude"))
         elif c == "account-goodat":

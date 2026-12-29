@@ -51,10 +51,14 @@ Rectangle {
     function cancelLogin() { if (login) { login.onEvent = null; login.running = false; login = null; } loginId = ""; loginErr = ""; }
     Component.onDestruction: cancelLogin()
     function add(kind) {
-        if (newName.text.trim() === "" && kind !== "antigravity") return;
-        Claude.run(["account-add", newName.text.trim() || "Antigravity", kind], o => {
+        if (newName.text.trim() === "" && kind !== "antigravity" && kind !== "local") return;
+        Claude.run(["account-add", newName.text.trim() || (kind === "local" ? "Local" : "Antigravity"), kind], o => {
             newName.text = "";
             if (!o.ok) return;
+            if (kind === "local") {   // nothing to sign in to: show its server and model
+                Claude.reload(() => { Claude.checkAccount(o.account.id); root.localEdit = o.account.id; });
+                return;
+            }
             // Antigravity uses this PC's one sign-in: only sign in when it isn't already
             if (kind === "antigravity")
                 Claude.reload(() => Claude.run(["auth-status", o.account.id], st => {
@@ -67,6 +71,7 @@ Rectangle {
     property string renaming: ""
     property string removing: ""
     property string goodAtEdit: ""
+    property string localEdit: ""   // the local account whose server and model are being set
 
     // Codex isn't installed: install OpenAI's build for this user
     property var installing: null
@@ -133,7 +138,10 @@ Rectangle {
                                     }
                                     Text {
                                         width: parent.width; elide: Text.ElideMiddle
-                                        text: (acc.st.checking ? "checking…" : acc.st.loggedIn
+                                        text: acc.modelData.provider === "local"
+                                              ? (acc.st.checking ? "checking…" : acc.st.problem ? acc.st.problem : "ready · " + acc.modelData.model)
+                                                + "   ·   " + acc.modelData.url + (acc.modelData.tools ? "   ·   with tools" : "   ·   chat only")
+                                              : (acc.st.checking ? "checking…" : acc.st.loggedIn
                                                ? "signed in" + (acc.st.email ? " as " + acc.st.email : "") + (acc.st.method ? " (" + acc.st.method + ")" : "")
                                                : "not signed in") + "   ·   " + root.host.kindLabel(acc.modelData.provider)
                                                + (acc.modelData.provider === "antigravity" ? ""
@@ -229,6 +237,43 @@ Rectangle {
                                 }
                             }
                             // actions
+                            // a local model's server and model
+                            Loader {
+                                Layout.fillWidth: true
+                                active: root.localEdit === acc.modelData.id
+                                visible: active
+                                sourceComponent: ColumnLayout {
+                                    id: form
+                                    property bool tools: !!acc.modelData.tools
+                                    function save() {
+                                        const id = acc.modelData.id;
+                                        root.localEdit = "";
+                                        Claude.run(["account-local", id, url.text, model.text, form.tools ? "1" : "0"],
+                                                   () => Claude.reload(() => Claude.checkAccount(id)));
+                                    }
+                                    Entry { id: url; Layout.fillWidth: true; placeholder: "Server, e.g. http://127.0.0.1:11434"; Component.onCompleted: text = acc.modelData.url; onAccepted: form.save() }
+                                    Entry { id: model; Layout.fillWidth: true; placeholder: "Model name"; Component.onCompleted: text = acc.modelData.model; onAccepted: form.save() }
+                                    Flow {
+                                        Layout.fillWidth: true; spacing: 6
+                                        Repeater {
+                                            model: acc.st.models || []
+                                            SmallLink { required property string modelData; text: modelData; onClicked: model.text = modelData }
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true; wrapMode: Text.Wrap
+                                        text: form.tools ? "With tools: it can read and edit files, run commands and lead helpers. Much slower without a graphics card, and small models make mistakes."
+                                                         : "Chat only: quick answers, no access to your files or commands."
+                                        color: Theme.dim; font.family: Theme.ui; font.pixelSize: Theme.type.label
+                                    }
+                                    Flow {
+                                        Layout.fillWidth: true; spacing: 6
+                                        ChamferButton { implicitHeight: 28; text: form.tools ? "Tools: on" : "Tools: off"; onClicked: form.tools = !form.tools }
+                                        ChamferButton { implicitHeight: 28; text: "Save"; primary: true; onClicked: form.save() }
+                                        ChamferButton { implicitHeight: 28; text: "Cancel"; onClicked: root.localEdit = "" }
+                                    }
+                                }
+                            }
                             Flow {
                                 visible: root.loginId !== acc.modelData.id && root.renaming !== acc.modelData.id && root.removing !== acc.modelData.id
                                 Layout.fillWidth: true
@@ -240,12 +285,13 @@ Rectangle {
                                         Claude.saveProject({ id: p.id, name: p.name, dir: p.dir, account: acc.modelData.id, model: p.model, perm: p.perm, notes: p.notes });
                                     }
                                 }
-                                ChamferButton { implicitHeight: 28; text: "Sign in"; visible: !acc.st.loggedIn; onClicked: root.signIn(acc.modelData.id, false) }
+                                ChamferButton { implicitHeight: 28; text: "Sign in"; visible: !acc.st.loggedIn && acc.modelData.provider !== "local"; onClicked: root.signIn(acc.modelData.id, false) }
                                 ChamferButton { implicitHeight: 28; text: "Sign in with Console"; visible: !acc.st.loggedIn && (acc.modelData.provider || "claude") === "claude"; onClicked: root.signIn(acc.modelData.id, true) }
                                 ChamferButton {
-                                    implicitHeight: 28; text: "Sign out"; visible: !!acc.st.loggedIn
+                                    implicitHeight: 28; text: "Sign out"; visible: !!acc.st.loggedIn && acc.modelData.provider !== "local"
                                     onClicked: Claude.run(["logout", acc.modelData.id], () => Claude.checkAccount(acc.modelData.id))
                                 }
+                                ChamferButton { implicitHeight: 28; text: "Server and model…"; visible: acc.modelData.provider === "local"; onClicked: { root.localEdit = acc.modelData.id; Claude.checkAccount(acc.modelData.id); } }
                                 ChamferButton { implicitHeight: 28; text: "Good at…"; onClicked: root.goodAtEdit = acc.modelData.id }
                                 ChamferButton { implicitHeight: 28; text: "Rename"; onClicked: root.renaming = acc.modelData.id }
                                 ChamferButton { implicitHeight: 28; text: "Remove"; onClicked: root.removing = acc.modelData.id }
@@ -275,6 +321,7 @@ Rectangle {
                 enabled: !Claude.accounts.some(a => a.provider === "antigravity")
                 onClicked: root.add("antigravity")
             }
+            ChamferButton { implicitHeight: 32; text: "Add local"; onClicked: root.add("local") }
         }
         RowLayout {
             visible: Claude.codexPath === "" && Claude.cliChecked

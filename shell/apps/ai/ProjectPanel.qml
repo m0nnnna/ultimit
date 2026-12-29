@@ -99,7 +99,7 @@ Rectangle {
                 model: Claude.accounts.filter(a => a.id !== root.account)
                 delegate: Chip {
                     required property var modelData
-                    text: modelData.name + (modelData.provider === "codex" ? " · Codex" : modelData.provider === "antigravity" ? " · Antigravity" : "")
+                    text: modelData.name + (modelData.provider === "codex" ? " · Codex" : modelData.provider === "antigravity" ? " · Antigravity" : modelData.provider === "local" ? " · Local" : "")
                     sel: root.helpers.indexOf(modelData.id) >= 0
                     onClicked: root.helpers = sel ? root.helpers.filter(h => h !== modelData.id) : root.helpers.concat([modelData.id])
                 }
