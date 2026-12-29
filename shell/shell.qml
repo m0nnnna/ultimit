@@ -41,7 +41,7 @@ ShellRoot {
         target: AltTabState
         function onDismiss(keep) {
             FlyoutState.close(); SysState.closeQs(); TrayUi.close(); BarUi.closeAppMenu();
-            Config.closeMenu(); Pins.closeMenu(); WindowUi.closeMenu();
+            Config.closeMenu(); Pins.closeMenu(); WindowUi.closeMenu(); DockUi.close();
             if (keep !== "launcher") Config.closeLauncher();
             if (keep !== "clipboard") Clipboard.open = false;
             if (keep !== "vaultfill") VaultFill.open = false;
@@ -179,6 +179,7 @@ ShellRoot {
             TopBar      { screen: scope.modelData }   // top layer, top, exclusive zone
             // the one-bar layout (Config.dock) instead of the two above
             LazyLoader  { active: Config.dock; Dock { screen: scope.modelData } }
+            LazyLoader  { active: Config.dock; DockPeek { screen: scope.modelData; screenName: scope.modelData.name } }   // overlay, the bottom bar's window list
             Launcher    { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, app launcher (rail emblem)
             ContextMenu { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, desktop right-click menu
             RailMenu    { screen: scope.modelData; screenName: scope.modelData.name }   // overlay, rail button right-click menu

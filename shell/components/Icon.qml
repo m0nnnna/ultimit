@@ -19,6 +19,7 @@ Item {
         audio:     ["M3 12h2M7 8v8M11 4v16M15 9v6M19 11v2"],
         term:      ["M3 5h18v14H3z", "M7 9l3 3-3 3M12 15h5"],
         data:      ["M12 3l8 4.5v9L12 21l-8-4.5v-9z", "M4 7.5l8 4.5 8-4.5M12 12v9"],
+        windows:   ["M8 8V4h13v11h-4", "M3 8h14v12H3zM3 11.5h14"],
         accessory: ["M12 3l9 16H3z", "M12 9.5l3.5 6.5h-7z"]
     })
 

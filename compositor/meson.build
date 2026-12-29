@@ -51,6 +51,7 @@ protocols = [
 	wp_dir / 'staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml',
 	'protocols/wlr-layer-shell-unstable-v1.xml',
 	'protocols/wlr-output-management-unstable-v1.xml',
+	'protocols/hyprland-toplevel-export-v1.xml',
 ]
 
 protocol_headers = []
@@ -64,11 +65,13 @@ foreach xml : protocols
 endforeach
 
 # wlroots 0.19 has no foreign-toplevel capture source manager, so capture.c
-# implements it and needs the interface tables for the protocols involved.
+# implements it and needs the interface tables for the protocols involved. The
+# Hyprland one is how Quickshell captures a window (the bottom bar's previews).
 protocol_sources = []
 foreach xml : [
 	wp_dir / 'staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml',
 	wp_dir / 'staging/ext-image-capture-source/ext-image-capture-source-v1.xml',
+	'protocols/hyprland-toplevel-export-v1.xml',
 ]
 	protocol_sources += custom_target(
 		xml.underscorify() + '_server_c',

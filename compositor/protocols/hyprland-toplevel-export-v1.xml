@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Wire description of Hyprland's toplevel export protocol (BSD-3-Clause, Copyright (c) 2022
+     Vaxry), which is what Quickshell's ScreencopyView speaks for single windows. Only the
+     interface is described here; src/capture.c implements it. -->
+<protocol name="hyprland_toplevel_export_v1">
+  <interface name="hyprland_toplevel_export_manager_v1" version="2">
+    <request name="capture_toplevel">
+      <arg name="frame" type="new_id" interface="hyprland_toplevel_export_frame_v1"/>
+      <arg name="overlay_cursor" type="int"/>
+      <arg name="handle" type="uint" summary="Hyprland's own window number"/>
+    </request>
+    <request name="destroy" type="destructor"/>
+    <request name="capture_toplevel_with_wlr_toplevel_handle" since="2">
+      <arg name="frame" type="new_id" interface="hyprland_toplevel_export_frame_v1"/>
+      <arg name="overlay_cursor" type="int"/>
+      <arg name="handle" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+    </request>
+  </interface>
+
+  <interface name="hyprland_toplevel_export_frame_v1" version="2">
+    <event name="buffer">
+      <arg name="format" type="uint" summary="wl_shm format"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="stride" type="uint"/>
+    </event>
+    <request name="copy">
+      <arg name="buffer" type="object" interface="wl_buffer"/>
+      <arg name="ignore_damage" type="int"/>
+    </request>
+    <event name="damage">
+      <arg name="x" type="uint"/>
+      <arg name="y" type="uint"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </event>
+    <enum name="error">
+      <entry name="already_used" value="0"/>
+      <entry name="invalid_buffer" value="1"/>
+    </enum>
+    <enum name="flags" bitfield="true">
+      <entry name="y_invert" value="1"/>
+    </enum>
+    <event name="flags">
+      <arg name="flags" type="uint" enum="flags"/>
+    </event>
+    <event name="ready">
+      <arg name="tv_sec_hi" type="uint"/>
+      <arg name="tv_sec_lo" type="uint"/>
+      <arg name="tv_nsec" type="uint"/>
+    </event>
+    <event name="failed"/>
+    <request name="destroy" type="destructor"/>
+    <event name="linux_dmabuf">
+      <arg name="format" type="uint" summary="fourcc code"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </event>
+    <event name="buffer_done"/>
+  </interface>
+</protocol>
