@@ -1,5 +1,5 @@
 // WeatherItem.qml - top bar: the weather glyph and current temperature (Weather.qml). Hidden until
-// the first figure arrives. Click opens the clock + quick settings panel, whose weather card has the detail.
+// the first figure arrives. Click opens the clock + quick settings panel on Activity, whose weather card has the detail.
 import QtQuick
 import "../.."
 import ".."
@@ -9,9 +9,9 @@ BarButton {
     visible: Weather.ok
     name: "Weather: " + Weather.desc + ", " + Weather.tempFull + ". Opens the clock panel"
     tip: Weather.desc.toUpperCase() + "  " + Weather.tempFull + (Weather.place !== "" ? "\n" + Weather.place.toUpperCase() : "") + (Weather.stale ? "  (OFFLINE)" : "")
-    lit: SysState.qsOpen
+    lit: SysState.qsOpen && SysState.qsView === "activity"
     width: visible ? row.implicitWidth + 20 : 0
-    onClicked: SysState.toggleQs()
+    onClicked: SysState.toggleQsView("activity")
     Row {
         id: row
         anchors.centerIn: parent

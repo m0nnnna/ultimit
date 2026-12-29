@@ -14,7 +14,18 @@ Item {
     property var item: null            // SystemTray item; null for a moment while it goes away
     property string screenName: ""
     readonly property string tip: item ? (item.tooltipTitle || item.title || item.id) : ""
-    readonly property string iconSrc: item ? item.icon : ""
+    // While it asks for attention an app may name another icon. Many do not, and then Quickshell hands
+    // out its "missing" square: keep the usual icon, the marker below says enough.
+    readonly property bool alert: item !== null && item !== undefined && item.status === Status.NeedsAttention
+    readonly property string given: item ? item.icon : ""
+    property string usual: ""
+    function keepUsual() { if (!alert) usual = given; }
+    onGivenChanged: Qt.callLater(keepUsual)
+    onAlertChanged: Qt.callLater(keepUsual)
+    Component.onCompleted: keepUsual()
+    readonly property string iconSrc: alert && usual !== "" && !/^image:\/\/icon\/./.test(given) ? usual : given
+    property bool named: false         // icon on the left with its name beside it (quick settings)
+    property bool fromQs: false        // in quick settings: Escape in its menu goes back there
     signal tipWanted()                 // hovered for a while
     signal tipDone()
     signal leaving()                   // about to open the app or a menu: a panel round this icon closes
@@ -43,10 +54,10 @@ Item {
         if (button === Qt.MiddleButton) { it.secondaryActivate(); return; }
         ent.leaving();
         if (button === Qt.RightButton) {
-            if (it.hasMenu) TrayUi.openMenu(it, 0, ent.screenName, cx);
+            if (it.hasMenu) TrayUi.openMenu(it, 0, ent.screenName, cx, ent.fromQs);
             else ent.appMenu(cx);
         } else if (it.onlyMenu && it.hasMenu) {
-            TrayUi.openMenu(it, 0, ent.screenName, cx);
+            TrayUi.openMenu(it, 0, ent.screenName, cx, ent.fromQs);
         } else {
             it.activate();
         }
@@ -62,9 +73,16 @@ Item {
         color: "transparent"; border.width: 1; border.color: Theme.accent
         visible: ent.activeFocus
     }
+    Item { id: slot; width: ent.named ? height : ent.width; height: ent.height }   // where the icon goes
+    Text {
+        visible: ent.named
+        anchors { left: slot.right; right: parent.right; rightMargin: Theme.space(2); verticalCenter: parent.verticalCenter }
+        text: ent.tip || "Tray item"; textFormat: Text.PlainText; elide: Text.ElideRight
+        color: Theme.fg; font.family: Theme.ui; font.pixelSize: Theme.type.body
+    }
     Image {
         id: img
-        anchors.centerIn: parent
+        anchors.centerIn: slot
         width: Theme.icon.md; height: Theme.icon.md
         source: ent.iconSrc
         sourceSize: Qt.size(Theme.icon.md * 2, Theme.icon.md * 2)
@@ -101,7 +119,7 @@ Item {
     }
     Connections { target: Theme; function onLightChanged() { if (Theme.light && img.status === Image.Ready) probe.loadImage(ent.iconSrc); else ent.tintDark = false; } }
     MultiEffect {
-        anchors.centerIn: parent
+        anchors.centerIn: slot
         width: Theme.icon.md; height: Theme.icon.md
         source: img
         visible: ent.tintDark
@@ -111,7 +129,7 @@ Item {
         Behavior on scale { NumberAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
     }
     Rectangle {   // fallback when the icon cannot be resolved
-        anchors.centerIn: parent
+        anchors.centerIn: slot
         width: Theme.icon.md; height: Theme.icon.md
         visible: !img.visible
         color: Theme.field
@@ -122,8 +140,8 @@ Item {
         }
     }
     Rectangle {   // needs-attention marker
-        visible: ent.item !== null && ent.item.status === Status.NeedsAttention
-        anchors.right: parent.right; anchors.top: parent.top
+        visible: ent.alert
+        anchors.right: slot.right; anchors.top: slot.top
         anchors.margins: 4
         width: 5; height: 5; color: Theme.warn
     }

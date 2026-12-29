@@ -28,6 +28,11 @@ PanelWindow {
     QsMenuOpener { id: opener; menu: win.handle }
 
     function close() { TrayUi.close(); }
+    function cancel() {
+        const back = TrayUi.fromQs && TrayUi.overflow.length > 0;
+        TrayUi.close();
+        if (back) SysState.openQs("tray", true);
+    }
     onVisibleChanged: if (visible) keys.forceActiveFocus()
 
     MouseArea {
@@ -40,7 +45,7 @@ PanelWindow {
         anchors.fill: parent
         focus: true
         Keys.onPressed: event => {
-            if (event.key === Qt.Key_Escape) { if (win.inSub) TrayUi.pop(); else win.close(); event.accepted = true; }
+            if (event.key === Qt.Key_Escape) { if (win.inSub) TrayUi.pop(); else win.cancel(); event.accepted = true; }
             else if (event.key === Qt.Key_Left && win.inSub) { TrayUi.pop(); event.accepted = true; }
         }
     }

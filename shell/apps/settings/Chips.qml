@@ -20,7 +20,8 @@ Flow {
             color: sel ? Theme.accent : (m.containsMouse ? Theme.press : Theme.field)
             Behavior on color { ColorAnimation { duration: Config.dur(Theme.motion.fast); easing.type: Theme.easeFast } }
             activeFocusOnTab: true
-            Keys.onPressed: e => { if (e.key === Qt.Key_Return || e.key === Qt.Key_Space) { root.picked(String(modelData.id)); e.accepted = true; } }
+            border.width: activeFocus ? 1 : 0; border.color: sel ? Theme.fg : Theme.accent
+            Keys.onPressed: e => { if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) { root.picked(String(modelData.id)); e.accepted = true; } }
             Text {
                 id: t
                 anchors.centerIn: parent

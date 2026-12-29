@@ -1,8 +1,8 @@
 # Ultimit desktop design roadmap
 
-December 28, 2026 · [Project roadmap](../roadmap.md) · [Design rules](polish.md) · [Implementation notes](ultimit-upgrade.md)
+December 29, 2026 · [Project roadmap](../roadmap.md) · [Design rules](polish.md) · [Implementation notes](ultimit-upgrade.md)
 
-**Next up is window overflow.** At 1280 × 720, twelve extra windows fit alongside the default pins, a long app name, music, a countdown and fourteen tray items. The thirteenth window overlaps the status area. The limit varies with display scale, pin count and content. Use available space to decide when to group windows.
+**Next up is Settings and personalization (03).** Quick Settings now has Quick, Activity and Tray views with the power row always in sight. The dock pass is done: windows are grouped by application when space runs short, and what still does not fit goes behind an overflow button. At 1280 × 720 with the default pins, a long app name, music, a countdown and fourteen tray items, fifteen separate apps show as twelve icons plus a button for three.
 
 The numbered passes give a suggested order. Unchecked items are proposals. Reuse existing features and validate each change before moving on.
 
@@ -14,17 +14,20 @@ The numbered passes give a suggested order. Unchecked items are proposals. Reuse
 
 ## 01 · Finish the dock
 
-- [ ] Group windows by application under pressure. Keep pins and the focused window visible. Offer a selectable list of titles and on-demand previews for grouped windows.
-- [ ] Put remaining windows behind an overflow control distinct from the tray count. Support keyboard, pointer and wheel navigation and return focus on dismissal.
-- [ ] Allow drag reordering of pins with an equivalent keyboard action.
-- [ ] Repeat the 5–15 window test in both directions, including multiple windows of one app and separate apps. Verify every window stays reachable, no hit targets overlap and the dock remains mapped through fullscreen transitions.
+- [x] Group windows by application under pressure. Pins and the focused window stay visible. A group, or a pin with several windows, opens a list of titles with a still picture of the highlighted window.
+- [x] Put remaining windows behind an overflow control distinct from the tray count: a window stack with a number. Pointer, wheel and keyboard work, and Escape returns the focus to where it came from.
+- [x] Allow drag reordering of pins. Ctrl+Left and Ctrl+Right do the same on a focused pin.
+- [x] Repeat the 5–15 window test in both directions, with one app and with separate apps (`dock_overflow`, `dock_groups`, `dock_busy`). Every window stays reachable, no hit targets overlap and the dock stays mapped through fullscreen.
+- [ ] Choose a shortcut that gives the dock the keyboard. Today that takes a click in the bar or `qs ipc call dock focus`.
+- [ ] Check previews and dragging on hardware: NVIDIA buffers, a high-DPI window and a touchpad.
 
 ## 02 · Quick Settings
 
-At 720p, opening the overflow tray pushes everyday controls below the visible area without a clear scroll cue.
+At 720p, opening the overflow tray used to push everyday controls below the visible area without a clear scroll cue. Now only the view between the clock and the power row scrolls, and Quick fits at 1280 × 720 with battery, output device and microphone.
 
-- [ ] Prototype Quick, Activity and Tray views. Open Tray directly from +N. Keep connectivity, levels, Game Mode and power easy to reach.
-- [ ] Indicate scrollable content, keep keyboard focus in view and check Escape, right-click menus, attention indicators and disappearing icons. Test a live layout switch between dock and rail.
+- [x] Quick, Activity and Tray views. +N opens Tray, the bar's weather opens Activity, the time opens Quick. Activity has the player, Store's job, the timer and the weather. Tray names its icons and is only there while some do not fit in the bar.
+- [x] A faded edge with a chevron and a position mark show that a view goes on. Every control in the panel can be reached with Tab and scrolls into view. Escape, menus, attention marks, disappearing icons and a live switch between dock and rail are tested (`qs_views`, `qs_tab`, `qs_keys`, `qs_tray`, `qs_split`, `qs_switch`).
+- [ ] Check on hardware: a real Wi-Fi list with its password field, a backlight slider, a touchpad, and tray apps that draw their own menu.
 
 ## 03 · Settings and personalization
 

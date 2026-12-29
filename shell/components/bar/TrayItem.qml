@@ -20,13 +20,14 @@ Row {
     Tray { id: appTray; screenName: root.screenName; room: root.room; height: root.height }
     BarButton {
         id: more
+        objectName: "tray-more"   // Dock.describe()
         visible: appTray.over > 0
         width: appTray.moreW
         screenName: root.screenName
         name: appTray.over + (appTray.over === 1 ? " more tray icon" : " more tray icons") + ". Opens quick settings"
         tip: appTray.over + (appTray.over === 1 ? " MORE TRAY ICON" : " MORE TRAY ICONS")
         lit: SysState.qsOpen && SysState.qsTray
-        onClicked: SysState.toggleQsTray()
+        onClicked: SysState.toggleQsView("tray")
         Text {
             anchors.centerIn: parent
             text: "+" + appTray.over
