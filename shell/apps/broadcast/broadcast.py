@@ -6,7 +6,7 @@ com.github.wwmm.easyeffects) and OBS Studio with the Background Removal plugin (
 com.obsproject.Studio, output to the v4l2loopback camera "Ultimit Camera"). Every command prints one JSON object.
 
   broadcast.py status                         everything the UI shows (engines, devices, settings)
-  broadcast.py mic set [--enabled on|off] [--strength strong|light] [--echo on|off]
+  broadcast.py mic set [--enabled on|off] [--strength strong|light] [--echo on|off] [--leftOnly on|off]
   broadcast.py mic use ID                     make the microphone ID the system default (only on the user's click)
   broadcast.py speakers set [--enabled on|off] [--strength strong|light]
   broadcast.py route mic|speakers             make "Easy Effects Source/Sink" the default device (user's click)
@@ -61,7 +61,7 @@ FAKE_PORT = 14455
 PREVIEW_W, PREVIEW_H = 480, 270
 
 DEFAULTS = {
-    "mic": {"enabled": False, "strength": "strong", "echo": False},
+    "mic": {"enabled": False, "strength": "strong", "echo": False, "leftOnly": False},
     "speakers": {"enabled": False, "strength": "strong"},
     "camera": {"enabled": False, "device": "", "effect": "blur", "blur": 60, "image": "", "vcam": False},
 }
@@ -472,9 +472,17 @@ def plugin_dereverb():
                        "enable-dereverb": True, "input-gain": 0.0, "output-gain": 0.0}
 
 
-def build_preset(pipeline, enabled, strength, echo=False):
+def plugin_left_only():
+    """Left input to both channels, for one microphone on a stereo interface."""
+    return "stereo_tools#0", {"bypass": False, "input-gain": 0.0, "output-gain": 0.0,
+                              "mode": "LR > LL (Mono Left Channel)"}
+
+
+def build_preset(pipeline, enabled, strength, echo=False, left_only=False):
     """EasyEffects preset JSON. Off = no plugins at all (EasyEffects defaults every key not written)."""
     plugins = []
+    if left_only and pipeline == "input":   # first, and also without noise removal
+        plugins.append(plugin_left_only())
     if enabled:
         plugins.append(plugin_noise(strength))
         if echo and pipeline == "input":
@@ -492,7 +500,8 @@ def preset_path(pipeline):
 def write_preset(pipeline, s):
     sec = s["mic"] if pipeline == "input" else s["speakers"]
     p = preset_path(pipeline)
-    write_json(p, build_preset(pipeline, sec["enabled"], sec["strength"], sec.get("echo", False)))
+    write_json(p, build_preset(pipeline, sec["enabled"], sec["strength"], sec.get("echo", False),
+                               sec.get("leftOnly", False)))
     return p
 
 
@@ -579,7 +588,10 @@ def apply_preset(pipeline, s, start_engine):
 
 
 def pipeline_enabled(s, pipeline):
-    return s["mic" if pipeline == "input" else "speakers"]["enabled"]
+    """Does this pipeline have anything to do? Left-only works without noise removal."""
+    if pipeline == "input":
+        return s["mic"]["enabled"] or s["mic"]["leftOnly"]
+    return s["speakers"]["enabled"]
 
 
 def cmd_mic_set(a):
@@ -590,6 +602,8 @@ def cmd_mic_set(a):
             m["enabled"] = parse_bool(a.enabled)
         if a.echo is not None:
             m["echo"] = parse_bool(a.echo)
+        if a.leftOnly is not None:
+            m["leftOnly"] = parse_bool(a.leftOnly)
     except ValueError as e:
         return fail(str(e))
     if a.strength:
@@ -598,7 +612,7 @@ def cmd_mic_set(a):
         m["strength"] = a.strength
     save_settings(s)
     # any change while on, or switching on, starts the engine; switching off only loads when it already runs
-    r = apply_preset("input", s, start_engine=m["enabled"])
+    r = apply_preset("input", s, start_engine=pipeline_enabled(s, "input"))
     return {"ok": r["ok"], "error": r.get("error"), "mic": m, "preset": r}
 
 
@@ -1151,7 +1165,7 @@ def cmd_restore(a=None):
     s = load_settings()
     res = {"ok": True, "mic": None, "speakers": None, "camera": None}
     for pipe, key in (("input", "mic"), ("output", "speakers")):
-        if s[key]["enabled"]:
+        if pipeline_enabled(s, pipe):
             res[key] = apply_preset(pipe, s, start_engine=True)
             res["ok"] = res["ok"] and res[key]["ok"]
     if s["camera"]["enabled"] and s["camera"]["vcam"]:
@@ -1178,6 +1192,7 @@ def build_parser():
     ms.add_argument("--enabled")
     ms.add_argument("--strength")
     ms.add_argument("--echo")
+    ms.add_argument("--leftOnly")
     mu = m.add_parser("use")
     mu.add_argument("id")
     sp = sub.add_parser("speakers").add_subparsers(dest="sub", required=True)

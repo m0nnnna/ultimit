@@ -120,6 +120,13 @@ Flickable {
             }
             EffectCard {
                 width: parent.width
+                title: "Left channel to both"
+                desc: "For one microphone on a stereo interface that is only heard in the left ear."
+                checked: root.mic.leftOnly === true
+                onToggled: v => { if (root.idle) Broadcast.micSet("leftOnly", v); }
+            }
+            EffectCard {
+                width: parent.width
                 title: "Hear yourself"
                 desc: "Plays your cleaned voice back in your speakers or headphones, to check how you sound."
                 checked: Broadcast.monitorOn

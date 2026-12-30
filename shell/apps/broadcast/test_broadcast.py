@@ -103,6 +103,20 @@ class Presets(Base):
         self.assertEqual(list(p), ["output"])
         self.assertEqual(p["output"]["plugins_order"], ["deepfilternet#0"])
 
+    def test_left_only(self):
+        p = bc.build_preset("input", True, "strong", left_only=True)["input"]
+        self.assertEqual(p["plugins_order"], ["stereo_tools#0", "deepfilternet#0"])
+        self.assertEqual(p["stereo_tools#0"]["mode"], "LR > LL (Mono Left Channel)")
+        self.assertEqual(bc.build_preset("input", False, "strong", left_only=True)["input"]["plugins_order"], ["stereo_tools#0"])
+        self.assertEqual(bc.build_preset("output", True, "strong", left_only=True)["output"]["plugins_order"], ["deepfilternet#0"])
+
+    def test_left_only_survives_restore(self):
+        f = Fake(ee=True); install(f)
+        s = bc.load_settings(); s["mic"].update(leftOnly=True); bc.save_settings(s)
+        r = bc.cmd_restore()
+        self.assertTrue(r["mic"]["loaded"])
+        self.assertEqual(json.load(open(r["mic"]["preset"]))["input"]["plugins_order"], ["stereo_tools#0"])
+
     def test_write_preset_paths(self):
         s = bc.load_settings(); s["mic"].update(enabled=True)
         path = bc.write_preset("input", s)
@@ -387,7 +401,7 @@ class Monitor(Base):
 class Settings(Base):
     def test_roundtrip_and_garbage(self):
         s = bc.load_settings(); s["mic"].update(enabled=True, strength="light", echo=True); bc.save_settings(s)
-        self.assertEqual(bc.load_settings()["mic"], {"enabled": True, "strength": "light", "echo": True})
+        self.assertEqual(bc.load_settings()["mic"], {"enabled": True, "strength": "light", "echo": True, "leftOnly": False})
         open(bc.settings_path(), "w").write('{"mic": {"strength": "weird", "enabled": "yes"}, "camera": {"blur": 500}}')
         s = bc.load_settings()
         self.assertEqual(s["mic"]["strength"], "strong"); self.assertFalse(s["mic"]["enabled"]); self.assertEqual(s["camera"]["blur"], 100)
