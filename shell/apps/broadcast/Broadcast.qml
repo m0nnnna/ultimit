@@ -35,8 +35,9 @@ Singleton {
     readonly property bool camStarting: busy === "camera" && !camRunning
     readonly property bool monitorOn: st.monitor ? st.monitor.on === true : false
     readonly property var webcams: st.webcams || []
-    // The microphone level shown: the processed one while the engine runs, else the raw device.
-    readonly property string meterNode: mic.enabled && audioRunning && mic.eeNode ? mic.eeNode.name : (mic.device ? mic.device.name : "")
+    // The microphone level shown. Always name the hardware mic: Quickshell can't meter Easy Effects' own node (its class,
+    // Audio/Source/Virtual, is untracked), and while the engine runs Easy Effects moves the meter to its cleaned output.
+    readonly property string meterNode: mic.device ? mic.device.name : ""
 
     function say(text, kind) { note = text; noteKind = kind || "info"; }
     function dump() { return JSON.stringify(st); }
